@@ -10,6 +10,7 @@ from .rules import duration, money
 INK = "#111a31"
 COLORS = {"высокий": "#d32f4b", "средний": "#b05c00", "низкий": "#5b6d8c"}
 PER_COLUMN = 12
+COLUMN, STAGGER, ROW = 330, 230, 74  # расстояния на графе связей: между счетами помещается подпись с суммой
 MAX_NODES = 40  # больше человек на экране не разберёт
 
 
@@ -85,9 +86,9 @@ def layout_account(graph: nx.DiGraph, focus: str) -> dict:
             columns = -(-len(nodes) // PER_COLUMN)
             for index, node in enumerate(nodes):
                 in_column = len(range(index % columns, len(nodes), columns))
-                y = (index // columns - (in_column - 1) / 2) * 66
-                places[node] = (direction * (x + 260 + 150 * (index % columns)), y)
-            x += 260 + 150 * max(columns - 1, 0)
+                y = (index // columns - (in_column - 1) / 2) * ROW
+                places[node] = (direction * (x + COLUMN + STAGGER * (index % columns)), y)
+            x += COLUMN + STAGGER * max(columns - 1, 0)
     return places
 
 

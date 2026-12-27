@@ -5,7 +5,7 @@
 сигнала оценка не поднимается выше WEAK_LIMIT (см. scoring.py).
 """
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from math import asin, cos, radians, sin, sqrt
 
@@ -308,25 +308,31 @@ def find_gathering(account, incoming, out: Findings):
 
 
 def find_series(ctx: Context, out: Findings):
-    """Дневная серия переводов разным людям: слабый признак, похоже на выплату зарплаты.
-
-    Ночную серию отдельным правилом не считаем: ночной перевод и так даёт свой слабый сигнал.
-    """
-    window, minimum = timedelta(minutes=60), 6
+    """Серия переводов разным людям: ночью - сильный признак, днём похоже на зарплату."""
     for account, rows in ctx.sent.items():
+        night = [r for r in rows if r.timestamp.hour < NIGHT_END_HOUR]
         day = [r for r in rows if r.timestamp.hour >= NIGHT_END_HOUR]
-        series = {}
-        for first in day:
-            near = [r for r in day if timedelta(0) <= r.timestamp - first.timestamp <= window]
-            if len({r.receiver_account for r in near}) >= minimum:
-                series.update({r.transaction_id: r for r in near})
-        if not series:
-            continue
-        signal = Signal("day_series", 25, f"Серия из {plural(len(series), 'перевода', 'переводов', 'переводов')} за короткое время. "
-                        "Может быть выплатой зарплаты, проверьте назначение")
-        for tx_id in series:
-            out.transactions[tx_id].append(signal)
-        out.accounts[account].append(signal)
+        for group, window, minimum, is_night in (
+            (night, timedelta(minutes=30), 4, True), (day, timedelta(minutes=60), 6, False),
+        ):
+            series = {}
+            for first in group:
+                near = [r for r in group if timedelta(0) <= r.timestamp - first.timestamp <= window]
+                if len({r.receiver_account for r in near}) >= minimum:
+                    series.update({r.transaction_id: r for r in near})
+            if not series:
+                continue
+            if is_night:
+                signal = Signal("night_series", 75, f"Серия из {plural(len(series), 'перевода', 'переводов', 'переводов')} разным "
+                                f"получателям ночью, с {min(r.timestamp for r in series.values()):%H:%M}", True)
+                out.schemes.append(Scheme("Ночная серия", list(series), [account] + [
+                    r.receiver_account for r in series.values()]))
+            else:
+                signal = Signal("day_series", 25, f"Серия из {plural(len(series), 'перевода', 'переводов', 'переводов')} за короткое время. "
+                                "Может быть выплатой зарплаты, проверьте назначение")
+            for tx_id in series:
+                out.transactions[tx_id].append(signal)
+            out.accounts[account].append(signal)
 
 
 def find_below_limit(ctx: Context, out: Findings):
@@ -427,8 +433,21 @@ ALL_RULES = [
 ]
 
 
+def soften_victims(out: Findings):
+    """Счёт, с которого увели деньги, может принадлежать пострадавшему.
+
+    Крупный перевод, ночную серию или оплату в другом городе мог сделать мошенник, который получил доступ
+    к счёту. Поэтому сами операции остаются рискованными, а счёт владельца только за это красным не становится.
+    """
+    for account, signals in out.accounts.items():
+        if any(s.rule == "chain_start" for s in signals):
+            out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
+                                     for s in signals]
+
+
 def run_rules(df: pd.DataFrame) -> Findings:
     ctx, findings = Context(df), Findings()
     for rule in ALL_RULES:
         rule(ctx, findings)
+    soften_victims(findings)
     return findings

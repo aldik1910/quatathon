@@ -19,6 +19,27 @@ function border(node, toward, gap) {
   return { x: node.x + dx * scale, y: node.y + dy * scale };
 }
 
+// Подпись с суммой ставим на стрелку там, где она не закрывает счета и другие подписи
+const SUM_W = 96, SUM_H = 38, SPOTS = [0.5, 0.55, 0.45, 0.6, 0.4, 0.65, 0.35, 0.7, 0.3, 0.75, 0.25, 0.8, 0.2, 0.85, 0.15, 0.9, 0.1];
+const overlap = (a, b) => Math.max(0, (a.w + b.w) / 2 - Math.abs(a.x - b.x)) * Math.max(0, (a.h + b.h) / 2 - Math.abs(a.y - b.y));
+// Подпись может чуть сдвинуться вверх или вниз, но всегда касается своей стрелки
+const SHIFTS = [0, 14, -14];
+function placeSums(sums, cards) {
+  const spots = sums.map(() => null);
+  for (let round = 0; round < 4; round++) {  // первые подписи уступают место следующим
+    sums.forEach((point, index) => {
+      const others = cards.concat(spots.filter((spot, i) => spot && i !== index));
+      let least = Infinity;
+      for (const shift of SHIFTS) for (const t of SPOTS) {
+        const { x, y } = point(t), spot = { x, y: y + shift, w: SUM_W + 4, h: SUM_H + 4 };
+        const covered = others.reduce((sum, other) => sum + overlap(spot, other), 0) + Math.abs(t - 0.5) + Math.abs(shift) / 100;
+        if (covered < least) { spots[index] = { ...spot, covered }; least = covered; }
+      }
+    });
+  }
+  return spots;
+}
+
 const cut = text => (text.length > 12 ? text.slice(0, 11) + "…" : text);
 
 /* data: { nodes, edges, steps? } с сервера. options: { focus, onNode, autoplay, zoom, minScale } */
@@ -45,20 +66,22 @@ function moneyGraph(data, options = {}) {
   const pairs = new Set(data.edges.map(e => JSON.stringify([e.from, e.to])));
   const edges = new Map(), nodes = new Map();
   const lines = svg("g"), labels = svg("g"), cards = svg("g");
+  const sums = [];
   const showLabels = data.edges.length <= 24;
   for (const edge of data.edges) {
     const a = places.get(edge.from), b = places.get(edge.to), risky = edge.risk >= 70;
     const both = edge.from !== edge.to && pairs.has(JSON.stringify([edge.to, edge.from]));
-    let d, middle;
+    let d, point;
     if (a === b) {  // перевод самому себе рисуем петлёй
       d = `M${a.x - 22} ${a.y - NODE_H / 2} c-14 -40 58 -40 44 -4`;
-      middle = { x: a.x, y: a.y - NODE_H / 2 - 28 };
+      point = () => ({ x: a.x, y: a.y - NODE_H / 2 - 28 });
     } else {
       const length = Math.hypot(b.x - a.x, b.y - a.y), bend = both ? 34 : 0;
       const turn = { x: (a.x + b.x) / 2 - (b.y - a.y) / length * bend, y: (a.y + b.y) / 2 + (b.x - a.x) / length * bend };
       const start = border(a, turn, 2), end = border(b, turn, 5);
       d = `M${start.x} ${start.y} Q${turn.x} ${turn.y} ${end.x} ${end.y}`;
-      middle = { x: (start.x + 2 * turn.x + end.x) / 4, y: (start.y + 2 * turn.y + end.y) / 4 };
+      const along = (t, axis) => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * turn[axis] + t ** 2 * end[axis];
+      point = t => ({ x: along(t, "x"), y: along(t, "y") });
     }
     const line = svg("path", { d, class: "edge" + (risky ? " risk" : ""),
       "marker-end": `url(#${uid}-${risky ? "risk" : "calm"})` });
@@ -67,13 +90,19 @@ function moneyGraph(data, options = {}) {
     let label = null;
     if (showLabels && (risky || data.steps)) {
       const under = edge.count > 1 ? `переводов: ${edge.count}` : edge.time;
-      label = svg("g", { class: "sum", transform: `translate(${middle.x} ${middle.y})` },
-        svg("rect", { x: -48, y: -19, width: 96, height: 38, rx: 0 }),
+      label = svg("g", { class: "sum" },
+        svg("rect", { x: -SUM_W / 2, y: -SUM_H / 2, width: SUM_W, height: SUM_H, rx: 0 }),
         svg("text", { y: -3 }, edge.amount), svg("text", { y: 13, class: "when" }, under));
       labels.append(label);
+      sums.push({ label, point });
     }
     edges.set(JSON.stringify([edge.from, edge.to]), { line, label });
   }
+  placeSums(sums.map(sum => sum.point), data.nodes.map(n => ({ x: n.x, y: n.y, w: NODE_W, h: NODE_H })))
+    .forEach((spot, i) => {
+      sums[i].label.setAttribute("transform", `translate(${spot.x} ${spot.y})`);
+      if (spot.covered > SUM_W * SUM_H / 8) sums[i].label.remove();  // места нет: сумма видна при наведении и в таблице
+    });
   const levels = { "высокий": "high", "средний": "mid", "низкий": "low" };
   for (const node of data.nodes) {
     const card = svg("g", { class: `node ${levels[node.level]}` + (node.id === options.focus ? " focus" : ""),

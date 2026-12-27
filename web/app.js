@@ -41,9 +41,36 @@ function lasted(item) {
 const badge = (score, small) => h("span", { class: `badge ${LEVELS[levelOf(score)]}${small ? " s" : ""}`, title: `Риск ${score} из 100` }, String(score));
 const go = (...parts) => { location.hash = parts.map(encodeURIComponent).join("/"); };
 
-async function ask(url, options) {
-  let answer;
-  try { answer = await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
+// Свой файл держим в памяти браузера: он переживёт и обновление страницы, и перезапуск сервера
+let ownFile = null;  // { id, name, csv }
+function storage(mode, action) {
+  return new Promise((done, fail) => {
+    const opening = indexedDB.open("outflow", 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("files");
+    opening.onerror = () => fail(opening.error);
+    opening.onsuccess = () => {
+      const deal = opening.result.transaction("files", mode), request = action(deal.objectStore("files"));
+      deal.oncomplete = () => { opening.result.close(); done(request.result); };
+      deal.onabort = () => { opening.result.close(); fail(deal.error); };
+    };
+  });
+}
+const keepFile = file => storage("readwrite", files => files.put(file, "own"));
+const readFile = () => storage("readonly", files => files.get("own"));
+const forgetFile = () => storage("readwrite", files => files.delete("own"));
+
+async function send(url, options) {
+  try { return await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
+}
+async function ask(url, options = {}) {
+  let answer = await send(url, options);
+  if (answer.status === 410 && ownFile) {  // сервер забыл файл: повторяем запрос вместе с ним
+    const form = new FormData();
+    form.append("csv", ownFile.csv, "own.csv");
+    if (options.body) form.append("json", options.body);
+    answer = await send(url, { method: "POST", body: form });
+  }
+  if (answer.status === 413) throw new Error("Файл слишком большой для сервера. Разделите его на части.");
   if (!answer.ok) {
     const body = await answer.json().catch(() => ({}));
     throw new Error(body.error || "Ошибка на сервере. Попробуйте ещё раз.");
@@ -52,8 +79,8 @@ async function ask(url, options) {
 }
 const api = (name, params = {}) => ask(`/api/${name}?` + new URLSearchParams({ file: state.file, ...params })).then(a => a.json());
 
-function say(text, kind = "") {
-  const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
+function say(text, kind = "", action = null) {
+  const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), action, h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
   messages.append(line);
 }
 
@@ -104,7 +131,7 @@ const accountLink = account => h("button", { type: "button", class: "linkish", t
 const legend = () => h("div", { class: "legend" }, [["#d92c10", "высокий риск"], ["#9a5a00", "средний"], ["#5a686f", "низкий"]].map(([color, text]) =>
   h("span", {}, h("i", { style: `background:${color}` }), text)), h("span", {}, "Красная стрелка: операция с риском 70+"));
 
-function pdfButton(label, filename, request, style = "btn violet") {
+function downloadButton(label, filename, request, style = "btn violet") {
   return h("button", { type: "button", class: style, onclick: async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -117,9 +144,9 @@ function pdfButton(label, filename, request, style = "btn violet") {
     button.disabled = false;
   } }, label);
 }
-const reportButton = body => pdfButton("Скачать отчёт PDF", "outflow-report.pdf", () =>
+const reportButton = body => downloadButton("Скачать отчёт PDF", "outflow-report.pdf", () =>
   ["/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, ...body() }) }]);
-const summaryButton = (style = "btn violet") => pdfButton("Общий отчёт по файлу, PDF", "outflow-summary.pdf", () =>
+const summaryButton = (style = "btn violet") => downloadButton("Общий отчёт по файлу, PDF", "outflow-summary.pdf", () =>
   [`/api/summary.pdf?${new URLSearchParams({ file: state.file || "", name: state.name || "" })}`], style);
 function markButton(id) {
   const button = h("button", { type: "button", class: "btn", onclick: () => {
@@ -205,7 +232,7 @@ function homePage() {
   const page = h("div", {}, state.cases.length ? null : h("section", { class: "wrap page" }, h("h1", {}, "Операций с высоким риском нет"), h("p", { class: "lead" }, "Операции со средним риском смотрите в разделе «Операции».")),
     tale, h("section", { class: "wrap page" }, h("h2", {}, "Как получается оценка"),
       h("div", { class: "how", style: "margin-top:24px" },
-        h("div", { class: "card strong" }, h("h3", {}, "Сильный признак даёт 70 и больше"), h("p", {}, "Это целая схема: цепочка посредников, кольцо, сбор и вывод, дробление.")),
+        h("div", { class: "card strong" }, h("h3", {}, "Сильный признак даёт 70 и больше"), h("p", {}, "Это целая схема: цепочка посредников, кольцо, сбор и вывод, дробление, ночная серия.")),
         h("div", { class: "card weak" }, h("h3", {}, "Слабые признаки дают не больше 65"), h("p", {}, "Ночь, новый счёт или крупная сумма бывают и у честных людей, поэтому одних их мало.")))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
@@ -305,7 +332,7 @@ function risksPage() {
   search.value = query.text;
   draw();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, h("a", { class: "btn quiet", href: `/api/results.csv?file=${state.file}`, download: "results.csv" }, "Скачать results.csv"), summaryButton("btn quiet"))),
+    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
     }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
@@ -415,8 +442,10 @@ async function upload(file) {
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
     const data = await (await ask("/api/file", { method: "POST", body: file })).json();
+    ownFile = { id: data.file, name: file.name, csv: file };
+    await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
     open(data, file.name);
-    say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good");
+    say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
     if (location.hash === "#home" || !location.hash) show(); else go("home");
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
@@ -435,5 +464,19 @@ addEventListener("dragleave", event => { if (!event.relatedTarget) drop.hidden =
 addEventListener("drop", event => { event.preventDefault(); drop.hidden = true; upload(event.dataTransfer.files[0]); });
 addEventListener("hashchange", show);
 addEventListener("pointerdown", event => document.querySelectorAll(".picker").forEach(box => box.closeIfOutside(event.target)));
-fetch("/api/file").then(answer => (answer.ok ? answer.json() : Promise.reject())).then(data => { open(data); show(); })
-  .catch(() => { main.replaceChildren(simple("Данные не открылись", "Перезапустите программу командой python app.py и обновите страницу.")); });
+const demoButton = () => h("button", { type: "button", onclick: async () => { await forgetFile().catch(() => {}); location.hash = "home"; location.reload(); } }, "Вернуть демо-данные");
+async function start() {
+  ownFile = await readFile().catch(() => null) || null;
+  if (ownFile) {
+    try {
+      const data = await (await ask(`/api/file?file=${ownFile.id}`)).json();
+      open(data, ownFile.name);
+      show();
+      say(`Открыт ваш файл ${ownFile.name}.`, "good", demoButton());
+      return;
+    } catch (error) { ownFile = null; }  // файл не открылся: показываем демо-данные
+  }
+  open(await (await ask("/api/file")).json());
+  show();
+}
+start().catch(() => { main.replaceChildren(simple("Данные не открылись", "Перезапустите программу командой python app.py и обновите страницу.")); });

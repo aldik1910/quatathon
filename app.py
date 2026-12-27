@@ -89,7 +89,12 @@ def demo() -> Workspace:
 
 
 def current(key: str | None) -> Workspace:
-    """Файл, который открыт на странице. Без номера берём демо-файл."""
+    """Файл, который открыт на странице. Без номера берём демо-файл.
+
+    Память сервера может очиститься. Тогда страница повторяет запрос и прикладывает сам CSV.
+    """
+    if "csv" in request.files:
+        return open_file(request.files["csv"].read())
     if not key:
         return demo()
     with _lock:
@@ -126,24 +131,24 @@ def get_file():
 @app.post("/api/file")
 def upload():
     try:
-        return as_json(open_file(request.get_data()))
+        return as_json(open_file(request.files["csv"].read() if "csv" in request.files else request.get_data()))
     except DataError as error:
         abort(400, str(error))
 
 
-@app.get("/api/case")
+@app.route("/api/case", methods=["GET", "POST"])
 def get_case():
     work, key = current(request.args.get("file")), request.args.get("key")
     case = next((c for c in work.cases if c.key == key), None) or abort(404, "Такого дела нет в этом файле.")
     return jsonify(work.flow(case.tx_ids))
 
 
-@app.get("/api/paths")
+@app.route("/api/paths", methods=["GET", "POST"])
 def get_paths():
     return jsonify(current(request.args.get("file")).paths)
 
 
-@app.get("/api/path")
+@app.route("/api/path", methods=["GET", "POST"])
 def get_path():
     work, tx_id = current(request.args.get("file")), request.args.get("tx")
     if tx_id not in work.tracer.rows:
@@ -154,7 +159,7 @@ def get_path():
                    returned=path.returned)
 
 
-@app.get("/api/account")
+@app.route("/api/account", methods=["GET", "POST"])
 def get_account():
     work, account = current(request.args.get("file")), request.args.get("account")
     if account not in work.scores:
@@ -167,7 +172,7 @@ def get_account():
 
 @app.post("/api/report")
 def report():
-    asked = request.get_json()
+    asked = json.loads(request.form["json"]) if "json" in request.form else request.get_json()
     work = current(asked.get("file"))
     note = str(asked.get("note") or "")[:MAX_NOTE]
     status = asked.get("status") if asked.get("status") in STATUSES else ""
@@ -190,7 +195,7 @@ def report():
     return Response(pdf, mimetype="application/pdf")
 
 
-@app.get("/api/summary.pdf")
+@app.route("/api/summary.pdf", methods=["GET", "POST"])
 def get_summary():
     work = current(request.args.get("file"))
     name = str(request.args.get("name") or "")[:120]
@@ -199,7 +204,7 @@ def get_summary():
                     headers={"Content-Disposition": "attachment; filename=outflow-summary.pdf"})
 
 
-@app.get("/api/results.csv")
+@app.route("/api/results.csv", methods=["GET", "POST"])
 def get_results():
     return Response(results_csv(current(request.args.get("file")).analysis), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=results.csv"})

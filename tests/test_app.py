@@ -1,8 +1,11 @@
 """Проверяем ответы сервера без браузера."""
+import io
+import json
 from pathlib import Path
 
 import pytest
 
+import app as app_module
 from app import app
 from trace_lite.graph import MAX_NODES, build_graph, layout_account, layout_flow, neighborhood
 from trace_lite.loader import REQUIRED, load_csv
@@ -39,7 +42,7 @@ def test_scores_on_page_match_results_csv(client, demo):
 
 
 def test_every_case_has_graph_and_report(client, demo):
-    assert len(demo["cases"]) == 22
+    assert len(demo["cases"]) == 25
     for case in demo["cases"]:
         graph = client.get("/api/case", query_string={"key": case["key"]}).json
         assert len(graph["steps"]) == len(case["tx_ids"])
@@ -113,3 +116,24 @@ def test_summary_report_for_uploaded_file(client):
     pdf = client.get("/api/summary.pdf", query_string={"file": uploaded["file"], "name": "demo.csv"})
     assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
     assert client.get("/api/summary.pdf", query_string={"file": "0000000000000000"}).status_code == 410
+
+
+def test_server_restores_forgotten_file(client):
+    """Сервер перезапустился: страница повторяет запрос и прикладывает файл, номер файла не меняется."""
+    csv = (ROOT / "data/demo.csv").read_bytes()
+    key = client.post("/api/file", data=csv).get_json()["file"]
+    saved = client.get(f"/api/results.csv?file={key}").data
+
+    def again(url, **fields):
+        app_module._opened.clear()
+        return client.post(url, data={"csv": (io.BytesIO(csv), "own.csv"), **fields})
+
+    assert again(f"/api/results.csv?file={key}").data == saved
+    opened = again(f"/api/file?file={key}").get_json()
+    account = opened["cases"][0]["accounts"][0]
+    assert opened["file"] == key
+    for url in (f"/api/case?file={key}&key={opened['cases'][0]['key']}", f"/api/paths?file={key}",
+                f"/api/account?file={key}&account={account}", f"/api/summary.pdf?file={key}"):
+        assert again(url).status_code == 200, url
+    asked = json.dumps({"file": key, "account": account})
+    assert again("/api/report", json=asked).data.startswith(b"%PDF")
