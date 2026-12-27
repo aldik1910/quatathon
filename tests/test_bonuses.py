@@ -113,6 +113,20 @@ def test_crypto_sample_links(work):
         assert sum(edge["guess"] for edge in link["graph"]["edges"]) == 1
 
 
+def test_crypto_sample_shows_solana(work):
+    found = study(work.tx, work.accounts, SAMPLE)
+    data, _ = load_crypto(SAMPLE)
+    assert (data["amount"] / data["sol"]).round(-3).eq(80_000).all()  # условный курс, о нём написано на странице
+    assert all("SOL" in link["text"] for link in found["links"])
+    assert found["total_sol"] == pytest.approx(found["total"] / 80_000, abs=0.01)
+
+
+def test_solana_column_is_optional(work):
+    header = "timestamp,to_wallet,amount_kzt,amount_sol\n"
+    found = study(work.tx, work.accounts, (header + "2026-11-15 16:08:20,W1,658900,\n").encode())
+    assert len(found["links"]) == 1 and "SOL" not in found["links"][0]["text"] and found["total_sol"] is None
+
+
 def test_crypto_does_not_change_bank_scores(work):
     before = work.tx["risk_score"].tolist(), work.accounts["risk_score"].tolist()
     study(work.tx, work.accounts, SAMPLE)

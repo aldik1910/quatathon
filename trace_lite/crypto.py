@@ -32,6 +32,7 @@ NAMES = {
     "id": ["transaction_id", "transfer_id", "tx_id", "tx_hash", "hash", "id"],
     "account": ["bank_account", "account", "счет", "счёт"],
     "currency": ["currency", "token", "валюта"],
+    "sol": ["amount_sol", "sol"],   # монеты Solana: только показываем, считаем по тенге
 }
 
 
@@ -65,7 +66,8 @@ def load_crypto(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     df = pd.DataFrame({
         "transaction_id": column("id"), "timestamp": dates, "sender_account": column("from").replace("", OUTSIDE),
         "receiver_account": column("to"), "amount": parse_amounts(column("amount")), "channel": "crypto",
-        "city": "не указан", "sender_account_age_days": float("nan"), "bank_account": column("account")})
+        "city": "не указан", "sender_account_age_days": float("nan"), "bank_account": column("account"),
+        "sol": parse_amounts(column("sol"))})
     unnamed = df["transaction_id"].eq("")
     df.loc[unnamed, "transaction_id"] = [f"крипто-{i + 1}" for i in df.index[unnamed]]
     foreign = ~column("currency").str.upper().isin(["", "KZT", "ТЕНГЕ", "₸"])
@@ -92,6 +94,11 @@ def load_crypto(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     if has_zone:
         warnings.append("В датах указан часовой пояс. Мы его не учитываем и берём время как написано.")
     return df.sort_values("timestamp", kind="stable").reset_index(drop=True), warnings
+
+
+def _coins(value: float) -> str:
+    """Сколько это монет Solana, если такая колонка есть в файле."""
+    return f" ({value:.2f} SOL)".replace(".", ",") if value > 0 else ""
 
 
 def _passed_on(row, incoming: dict) -> bool:
@@ -144,7 +151,7 @@ def find_links(bank: pd.DataFrame, crypto: pd.DataFrame) -> tuple[list[Link], in
             wait = minutes(row.timestamp - max(move.timestamp for move in part))
             links.append(Link(account, row.receiver_account, [move.transaction_id for move in part], row.transaction_id,
                               f"На счёт {account} пришло {money(total)}. Через {wait} мин на кошельке {row.receiver_account} "
-                              f"появилась похожая сумма: {money(row.amount)}.", False))
+                              f"появилась похожая сумма: {money(row.amount)}{_coins(row.sol)}.", False))
     return links, unclear
 
 
@@ -157,7 +164,7 @@ def _wallet_words(story: str) -> str:
 def study(bank: pd.DataFrame, bank_accounts: pd.DataFrame, content: bytes) -> dict:
     """Всё для раздела «Крипта»: связи со счетами и схемы между кошельками, каждая со своим графом."""
     crypto, warnings = load_crypto(content)
-    analysis = analyze(crypto.drop(columns="bank_account"))
+    analysis = analyze(crypto.drop(columns=["bank_account", "sol"]))
     moves = analysis.transactions
     wallets = set(moves["sender_account"]) | set(moves["receiver_account"])
     everyone = pd.concat([bank_accounts, analysis.accounts]).drop_duplicates("account")
@@ -186,7 +193,9 @@ def study(bank: pd.DataFrame, bank_accounts: pd.DataFrame, content: bytes) -> di
                       "graph": picture(rows, (link.account, link.wallet))})
 
     schemes = [case for case in build_cases(analysis) if case.scheme_index is not None]
-    return {"count": len(moves), "wallets": len(wallets), "total": float(moves["amount"].sum()), "warnings": warnings,
+    return {"count": len(moves), "wallets": len(wallets), "total": float(moves["amount"].sum()),
+            # сумму в SOL показываем, только если она указана в каждой строке
+            "total_sol": round(float(crypto["sol"].sum()), 2) if crypto["sol"].gt(0).all() else None, "warnings": warnings,
             "links": shown, "links_total": len(links), "unclear": unclear, "schemes_total": len(schemes),
             "schemes": [{"kind": case.kind, "risk": case.risk, "text": _wallet_words(case.story),
                          "graph": picture(moves[moves["transaction_id"].isin(case.tx_ids)])} for case in schemes[:MAX_SHOWN]]}

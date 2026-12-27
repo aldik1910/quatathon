@@ -350,11 +350,11 @@ function cryptoPage() {
   const top = [pageHead("Из банка в крипту", h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма."), bridgeScene()),
     h("div", { class: "row" }, choose, sample)];
   const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
-  if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Подключаться к настоящему блокчейну не нужно.")));
+  if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Для Solana можно добавить колонку amount_sol: сайт покажет и монеты. Подключаться к настоящему блокчейну не нужно.")));
   const { data, name } = cryptoState;
   const item = (title, risk, text, graph, extra) => h("article", { class: "card detail" }, h("div", { class: "row between" }, h("h2", {}, title), risk), h("p", {}, text), moneyGraph(graph, { maxScale: 1 }), extra);
   return wrap(
-    h("p", { class: "mute" }, `${name ? `Файл ${name}` : "Учебный пример, все кошельки вымышлены"}: ${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}.`),
+    h("p", { class: "mute" }, `${name ? `Файл ${name}: ` : "Учебный пример: вымышленные переводы Solana, условный курс 1 SOL = 80 000 ₸. Всего "}${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}${data.total_sol ? ` (${data.total_sol.toLocaleString("ru-RU")} SOL)` : ""}.`),
     data.warnings.map(text => h("p", { class: "note-line" }, text)),
     h("h2", {}, data.links_total ? `${plural(data.links_total, "возможная связь", "возможные связи", "возможных связей")} со счетами` : "Связей со счетами не нашлось"),
     data.links_total ? null : h("p", {}, "Ни одна крупная сумма на кошельках не похожа на деньги, которые перед этим пришли на счёт из открытого банковского файла."),
