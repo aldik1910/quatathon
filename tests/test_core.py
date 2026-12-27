@@ -120,3 +120,10 @@ def test_salary_is_low_risk_in_demo_file():
     tx = analyze(load_csv((ROOT / "data/transactions.csv").read_bytes())[0]).transactions
     salary = tx[tx["sender_account"].isin(["ACC0033", "ACC0056", "ACC0094"])]
     assert (salary["risk_score"] < 40).all()
+
+
+def test_night_series_is_high_risk_in_demo_file():
+    """Три счёта около трёх часов ночи отправили деньги пяти разным людям каждый."""
+    tx = analyze(load_csv((ROOT / "data/transactions.csv").read_bytes())[0]).transactions
+    night = tx[tx["sender_account"].isin(["ACC0076", "ACC0078", "ACC0188"]) & (tx["timestamp"].dt.hour < 6)]
+    assert len(night) == 15 and (night["risk_score"] >= 70).all()
