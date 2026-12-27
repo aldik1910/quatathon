@@ -1,0 +1,6 @@
+flask>=3.0
+pandas>=2.2
+networkx>=3.2
+matplotlib>=3.8
+fpdf2>=2.8
+pytest>=8
