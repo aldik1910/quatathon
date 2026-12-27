@@ -67,7 +67,7 @@ async function ask(url, options = {}) {
   if (answer.status === 410 && ownFile) {  // сервер забыл файл: повторяем запрос вместе с ним
     const form = options.body instanceof FormData ? options.body : new FormData();
     form.append("csv", ownFile.csv, "own.csv");
-    if (options.body && options.body !== form) form.append("json", options.body);
+    if (options.body && options.body !== form) form.append("asked", options.body);
     answer = await send(url, { method: "POST", body: form });
   }
   if (answer.status === 413) throw new Error("Файл слишком большой для сервера. Разделите его на части.");
@@ -534,8 +534,9 @@ async function upload(file) {
   if (!file) return;
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
-    const data = await (await ask("/api/file", { method: "POST", body: file })).json();
-    ownFile = { id: data.file, name: file.name, csv: file };
+    const csv = new Blob([await file.arrayBuffer()]);  // копия: файл на диске могут изменить или удалить
+    const data = await (await ask("/api/file", { method: "POST", body: csv })).json();
+    ownFile = { id: data.file, name: file.name, csv };
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
     open(data, file.name);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());

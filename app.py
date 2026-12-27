@@ -97,10 +97,9 @@ def demo() -> Workspace:
 def current(key: str | None) -> Workspace:
     """Файл, который открыт на странице. Без номера берём демо-файл.
 
-    Память сервера может очиститься. Тогда страница повторяет запрос и прикладывает сам CSV.
+    На Vercel серверов несколько, и файл помнит только тот, куда его загрузили. Остальные отвечают 410,
+    и страница повторяет запрос, приложив сам CSV.
     """
-    if "csv" in request.files:
-        return open_file(request.files["csv"].read())
     if not key:
         return demo()
     with _lock:
@@ -109,6 +108,11 @@ def current(key: str | None) -> Workspace:
     demo_file = demo()
     if key == demo_file.id:
         return demo_file
+    sent = request.files.get("csv")
+    if sent:
+        content = sent.read()
+        if file_id(content) == key:
+            return open_file(content)
     abort(410, "Сервер перезапускался и забыл этот файл. Загрузите CSV ещё раз.")
 
 
@@ -182,7 +186,7 @@ def get_account():
 def question() -> dict:
     """Запрос в виде JSON. Если страница приложила забытый файл, JSON лежит в поле формы."""
     try:
-        asked = json.loads(request.form["json"]) if "json" in request.form else request.get_json()
+        asked = json.loads(request.form["asked"]) if "asked" in request.form else request.get_json()
     except ValueError:
         asked = None
     return asked if isinstance(asked, dict) else abort(400, "Непонятный запрос.")

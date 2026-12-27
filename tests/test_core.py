@@ -129,3 +129,10 @@ def test_possible_victim_account_is_not_red():
     assert (risk[["ACC0217", "ACC0214", "ACC0076", "ACC0158", "ACC0054"]] < 70).all()
     first = result.transactions.query("sender_account == 'ACC0217' and amount == 900000")
     assert (first["risk_score"] >= 70).all() and len(first) == 1
+
+
+def test_night_series_is_high_risk_in_demo_file():
+    """Три счёта около трёх часов ночи отправили деньги пяти разным людям каждый."""
+    tx = analyze(load_csv((ROOT / "data/transactions.csv").read_bytes())[0]).transactions
+    night = tx[tx["sender_account"].isin(["ACC0076", "ACC0078", "ACC0188"]) & (tx["timestamp"].dt.hour < 6)]
+    assert len(night) == 15 and (night["risk_score"] >= 70).all()
