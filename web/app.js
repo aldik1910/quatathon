@@ -354,7 +354,7 @@ function cryptoPage() {
   const { data, name } = cryptoState;
   const item = (title, risk, text, graph, extra) => h("article", { class: "card detail" }, h("div", { class: "row between" }, h("h2", {}, title), risk), h("p", {}, text), moneyGraph(graph, { maxScale: 1 }), extra);
   return wrap(
-    h("p", { class: "mute" }, `${name ? `Файл ${name}: ` : "Учебный пример: вымышленные переводы Solana, условный курс 1 SOL = 80 000 ₸. Всего "}${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}${data.total_sol ? ` (${data.total_sol.toLocaleString("ru-RU")} SOL)` : ""}.`),
+    h("p", { class: "mute" }, `${name ? `Файл ${name}: ` : "Учебный пример: вымышленные переводы Solana, примерный курс 1 SOL = 27 000 ₸. Всего "}${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}${data.total_sol ? ` (${data.total_sol.toLocaleString("ru-RU")} SOL)` : ""}.`),
     data.warnings.map(text => h("p", { class: "note-line" }, text)),
     h("h2", {}, data.links_total ? `${plural(data.links_total, "возможная связь", "возможные связи", "возможных связей")} со счетами` : "Связей со счетами не нашлось"),
     data.links_total ? null : h("p", {}, "Ни одна крупная сумма на кошельках не похожа на деньги, которые перед этим пришли на счёт из открытого банковского файла."),

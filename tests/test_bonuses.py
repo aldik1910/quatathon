@@ -116,9 +116,9 @@ def test_crypto_sample_links(work):
 def test_crypto_sample_shows_solana(work):
     found = study(work.tx, work.accounts, SAMPLE)
     data, _ = load_crypto(SAMPLE)
-    assert (data["amount"] / data["sol"]).round(-3).eq(80_000).all()  # условный курс, о нём написано на странице
+    assert (data["amount"] / data["sol"]).sub(27_000).abs().lt(10).all()  # примерный курс, о нём написано на странице
     assert all("SOL" in link["text"] for link in found["links"])
-    assert found["total_sol"] == pytest.approx(found["total"] / 80_000, abs=0.01)
+    assert found["total_sol"] == pytest.approx(found["total"] / 27_000, abs=0.01)
 
 
 def test_solana_column_is_optional(work):
