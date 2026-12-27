@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Lock
 
 from flask import Flask, Response, abort, jsonify, request
+from werkzeug import serving
 
 from trace_lite.assistant import collect, explain
 from trace_lite.cases import STATUSES, build_cases
@@ -292,6 +293,8 @@ def protect(response):
 
 
 if __name__ == "__main__":
+    # Цветные строки журнала сбрасывают цвет окна, который задаёт start.bat
+    serving._log_add_style = False
     port = int(os.environ.get("PORT", 8501))
     print(f"Outflow открыт: http://localhost:{port}")
     app.run(host="127.0.0.1", port=port)

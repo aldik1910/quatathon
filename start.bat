@@ -1,4 +1,6 @@
 @echo off
+title Outflow
+color 0A
 cd /d "%~dp0"
 if exist .venv\Scripts\python.exe goto run
 echo First start: installing libraries, please wait a few minutes...
