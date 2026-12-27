@@ -42,8 +42,17 @@ const badge = (score, small) => h("span", { class: `badge ${LEVELS[levelOf(score
 const go = (...parts) => { location.hash = parts.map(encodeURIComponent).join("/"); };
 
 async function ask(url, options) {
+  const csv = state && state.csv;
   let answer;
-  try { answer = await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
+  try {
+    answer = await fetch(url, options);
+    if (answer.status === 410 && csv) {  // этот сервер не видел наш файл: повторяем запрос вместе с ним
+      const form = new FormData();
+      form.append("csv", csv, "file.csv");
+      if (options && options.body) form.append("asked", options.body);
+      answer = await fetch(url, { method: "POST", body: form });
+    }
+  } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
   if (!answer.ok) {
     const body = await answer.json().catch(() => ({}));
     throw new Error(body.error || "Ошибка на сервере. Попробуйте ещё раз.");
@@ -104,7 +113,7 @@ const accountLink = account => h("button", { type: "button", class: "linkish", t
 const legend = () => h("div", { class: "legend" }, [["#d92c10", "высокий риск"], ["#9a5a00", "средний"], ["#5a686f", "низкий"]].map(([color, text]) =>
   h("span", {}, h("i", { style: `background:${color}` }), text)), h("span", {}, "Красная стрелка: операция с риском 70+"));
 
-function pdfButton(label, filename, request, style = "btn violet") {
+function downloadButton(label, filename, request, style = "btn violet") {
   return h("button", { type: "button", class: style, onclick: async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -117,9 +126,9 @@ function pdfButton(label, filename, request, style = "btn violet") {
     button.disabled = false;
   } }, label);
 }
-const reportButton = body => pdfButton("Скачать отчёт PDF", "outflow-report.pdf", () =>
+const reportButton = body => downloadButton("Скачать отчёт PDF", "outflow-report.pdf", () =>
   ["/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, ...body() }) }]);
-const summaryButton = (style = "btn violet") => pdfButton("Общий отчёт по файлу, PDF", "outflow-summary.pdf", () =>
+const summaryButton = (style = "btn violet") => downloadButton("Общий отчёт по файлу, PDF", "outflow-summary.pdf", () =>
   [`/api/summary.pdf?${new URLSearchParams({ file: state.file || "", name: state.name || "" })}`], style);
 function markButton(id) {
   const button = h("button", { type: "button", class: "btn", onclick: () => {
@@ -290,7 +299,7 @@ function risksPage() {
       } }, title + (name === query.sort ? (query.down ? " ↓" : " ↑") : "")) : title)))),
     h("tbody", {}, found.slice(0, query.shown).map(row => h("tr", { class: "pick", "aria-selected": String(row === picked), onclick: () => pick(row) },
       h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish" }, idOf(row))), cells(row), h("td", { class: "why" }, row.reasons[0])))))),
-    found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : null);
+    found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : "");
     side.hidden = false;
     const accounts = isTx() ? [...new Set([picked.sender_account, picked.receiver_account])] : [picked.account];
     const age = picked.sender_account_age_days;
@@ -305,7 +314,7 @@ function risksPage() {
   search.value = query.text;
   draw();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, h("a", { class: "btn quiet", href: `/api/results.csv?file=${state.file}`, download: "results.csv" }, "Скачать results.csv"), summaryButton("btn quiet"))),
+    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
     }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
@@ -397,9 +406,9 @@ function show() {
     if (link.hash === "#" + name) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   });
 }
-function open(data, name) {
+function open(data, name, csv = null) {
   const check = state && state.check;
-  state = { ...data, check, name: name || "" };
+  state = { ...data, check, name: name || "", csv };
   state.byId = new Map(data.transactions.map(t => [t.transaction_id, t]));
   state.accountById = new Map(data.accounts.map(a => [a.account, a]));
   state.oneYear = data.transactions[0].timestamp.slice(0, 4) === data.transactions[data.transactions.length - 1].timestamp.slice(0, 4);
@@ -414,8 +423,9 @@ async function upload(file) {
   if (!file) return;
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
-    const data = await (await ask("/api/file", { method: "POST", body: file })).json();
-    open(data, file.name);
+    const csv = new Blob([await file.arrayBuffer()]);  // копия: файл на диске могут изменить или удалить
+    const data = await (await ask("/api/file", { method: "POST", body: csv })).json();
+    open(data, file.name, csv);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good");
     if (location.hash === "#home" || !location.hash) show(); else go("home");
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }

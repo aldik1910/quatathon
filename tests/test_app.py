@@ -113,3 +113,29 @@ def test_summary_report_for_uploaded_file(client):
     pdf = client.get("/api/summary.pdf", query_string={"file": uploaded["file"], "name": "demo.csv"})
     assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
     assert client.get("/api/summary.pdf", query_string={"file": "0000000000000000"}).status_code == 410
+
+
+def test_forgotten_file_is_sent_again(client):
+    """Другой сервер файла не видел: страница прикладывает CSV к тому же запросу и получает ответ."""
+    import io
+    import json
+
+    import app as server
+    content = (ROOT / "data/demo.csv").read_bytes()
+    data = client.post("/api/file", data=content).get_json()
+    file, case, account = data["file"], data["cases"][0]["key"], data["accounts"][0]["account"]
+    tx = client.get("/api/paths", query_string={"file": file}).get_json()[0]["id"]
+
+    def again(name, params=None, csv=content, **form):
+        server._opened.clear()
+        return client.post(f"/api/{name}", query_string=params, data={"csv": (io.BytesIO(csv), "file.csv"), **form})
+
+    for name, extra in (("case", {"key": case}), ("paths", {}), ("path", {"tx": tx}), ("account", {"account": account}),
+                        ("summary.pdf", {}), ("results.csv", {})):
+        params = {"file": file, **extra}
+        server._opened.clear()
+        assert client.get(f"/api/{name}", query_string=params).status_code == 410
+        assert again(name, params).status_code == 200, name
+    asked = json.dumps({"file": file, "case": case, "note": "Проверил"})
+    assert again("report", asked=asked).data.startswith(b"%PDF")
+    assert again("paths", {"file": file}, csv=content[:-50]).status_code == 410
