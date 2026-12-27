@@ -28,7 +28,7 @@ ROOT = Path(__file__).parent
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей
 MAX_NOTE = 2000
-MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не платить за одну и ту же дважды
+MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
 app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024

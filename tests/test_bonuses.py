@@ -1,6 +1,8 @@
 """ИИ-ассистент и крипта: что уходит модели, как проверяется ответ, какие связи находим."""
 import io
+import json
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -24,7 +26,7 @@ def facts_of(work, account):
 
 
 def test_draft_without_key_is_made_by_rules(work, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     for account in work.scores:
         draft = assistant.explain(facts_of(work, account), ask=lambda text: pytest.fail("без ключа модель не зовём"))
         assert not draft.by_ai and draft.note and draft.text.count("\n\n") == 2
@@ -33,7 +35,7 @@ def test_draft_without_key_is_made_by_rules(work, monkeypatch):
 
 def test_model_gets_only_codes(work, monkeypatch):
     """Настоящие номера счетов и операций модели не передаём, а в ответе ставим обратно."""
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
     seen = []
 
     def model(text):
@@ -49,19 +51,57 @@ def test_model_gets_only_codes(work, monkeypatch):
     "", "Смотрите [О99].", "Счёт [С1] без операций.", "В [О1] ушло 123 456 789 ₸.",
     "[О1]: владелец виновен.", "[О1]: счёт нужно заблокировать."])
 def test_wrong_answer_is_replaced(work, monkeypatch, answer):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
     draft = assistant.explain(facts_of(work, "ACC0188"), ask=lambda text: answer)
     assert not draft.by_ai and "не прошёл проверку" in draft.note
 
 
 def test_draft_when_model_is_unavailable(work, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
 
     def broken(text):
         raise ConnectionError
 
     draft = assistant.explain(facts_of(work, "ACC0188"), ask=broken)
     assert not draft.by_ai and "не отвечает" in draft.note
+
+
+def reply(text, reason="STOP"):
+    return {"candidates": [{"content": {"parts": [{"text": "мысли", "thought": True}, {"text": text}]}, "finishReason": reason}]}
+
+
+def fake_gemini(monkeypatch, *answers):
+    """Вместо Google отвечает заготовка: число означает код ошибки."""
+    monkeypatch.setenv("GEMINI_API_KEY", " secret\n")
+    queue, asked = list(answers), []
+
+    def urlopen(request, timeout):
+        asked.append(request)
+        answer = queue.pop(0)
+        if isinstance(answer, int):
+            raise HTTPError(request.full_url, answer, "ошибка", {}, None)
+        return io.BytesIO(json.dumps(answer).encode())
+
+    monkeypatch.setattr(assistant, "urlopen", urlopen)
+    return asked
+
+
+def test_gemini_request_and_second_model(work, monkeypatch):
+    asked = fake_gemini(monkeypatch, 429, reply("Операция [О1] со счётом [С1]."))
+    draft = assistant.explain(facts_of(work, "ACC0188"))
+    assert draft.by_ai and "ACC0188" in draft.text and "мысли" not in draft.text
+    assert [model in request.full_url for model, request in zip(assistant.MODELS, asked)] == [True, True]
+    sent = asked[0].data.decode() + asked[0].full_url
+    assert asked[0].get_header("X-goog-api-key") == "secret" and "secret" not in sent and "ACC0" not in sent
+
+
+@pytest.mark.parametrize("answers, calls, note", [
+    ([403], 1, "не принял ключ"), ([429, 429], 2, "лимит"), ([reply("Операция [О1]", "MAX_TOKENS")], 1, "не отвечает"),
+    ([{"promptFeedback": {"blockReason": "SAFETY"}}], 1, "не отвечает")])
+def test_gemini_failure_gives_rules(work, monkeypatch, answers, calls, note):
+    asked = fake_gemini(monkeypatch, *answers)
+    draft = assistant.explain(facts_of(work, "ACC0188"))
+    assert not draft.by_ai and note in draft.note and len(asked) == calls
 
 
 def test_crypto_sample_links(work):
@@ -95,7 +135,7 @@ def test_bad_crypto_file_gives_message(content):
 
 
 def test_bonus_requests(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     client = app_module.app.test_client()
     assert client.post("/api/explain", json={"account": "ACC0060"}).get_json()["by_ai"] is False
     assert client.post("/api/explain", json={"account": "нет"}).status_code == 404

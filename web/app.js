@@ -317,7 +317,7 @@ function explainBox(account) {
   const box = h("div", {}), draw = data => box.replaceChildren(h("div", { class: "draft" },
     h("p", { class: "draft-mark" }, "Черновик для аналитика"),
     data.text.split(/\n+/).map(part => h("p", {}, part)),
-    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Claude по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
+    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
     button.disabled = true; button.textContent = "Готовлю справку…";
     try {

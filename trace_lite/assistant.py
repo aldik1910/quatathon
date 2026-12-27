@@ -4,10 +4,13 @@
 а настоящие подставляем обратно уже у себя. Ответ проверяем: если в нём есть код или сумма, которых не было
 в признаках, или обвинение, показываем справку по правилам. Без ключа или интернета справка тоже по правилам.
 """
+import json
 import logging
 import os
 import re
 from dataclasses import dataclass
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import pandas as pd
 
@@ -15,8 +18,13 @@ from .cases import Case
 from .rules import money, plural
 from .scoring import NO_SIGNS, level
 
-MODEL = "claude-opus-5-6"
-TIMEOUT = 40          # секунд: дольше аналитик ждать не будет
+KEY = "GEMINI_API_KEY"
+URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")  # у обеих есть бесплатный лимит
+TRY_NEXT = (404, 429, 500, 503)  # модель убрали, лимит кончился, сервер занят
+REFUSALS = {**dict.fromkeys((400, 401, 403), "Gemini не принял ключ или запрос"), 429: "Бесплатный лимит Gemini пока исчерпан"}
+TIMEOUT = 25          # секунд на одну модель: дольше аналитик ждать не будет
+MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
 ACCUSING = re.compile(r"винов|мошенник|преступник|заблокир|заморо[зж]|арест", re.IGNORECASE)
@@ -146,29 +154,43 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
 
 
 def _ask_model(text: str) -> str:
-    import anthropic  # только здесь: без ключа библиотека не нужна
+    """Запрос к Gemini. Если первая модель занята или бесплатный лимит кончился, пробуем вторую."""
+    body = json.dumps({"system_instruction": {"parts": [{"text": RULES}]},
+                       "contents": [{"role": "user", "parts": [{"text": text}]}],
+                       "generationConfig": {"maxOutputTokens": MAX_TOKENS}}).encode()
+    for model in MODELS:
+        request = Request(URL.format(model), body, {
+            "Content-Type": "application/json", "x-goog-api-key": os.environ[KEY].strip()})
+        try:
+            with urlopen(request, timeout=TIMEOUT) as response:
+                return _answer(json.load(response))
+        except HTTPError as error:
+            if error.code not in TRY_NEXT or model == MODELS[-1]:
+                raise
+    raise ValueError("список моделей пуст")
 
-    client = anthropic.Anthropic(timeout=TIMEOUT, max_retries=0)
-    response = client.beta.messages.create(
-        model=MODEL, max_tokens=4000, system=RULES, output_config={"effort": "low"},
-        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        messages=[{"role": "user", "content": text}])
-    if response.stop_reason != "end_turn":
-        raise ValueError(f"модель остановилась: {response.stop_reason}")
-    return "".join(block.text for block in response.content if block.type == "text").strip()
+
+def _answer(data: dict) -> str:
+    """Текст из ответа Gemini. Оборванный или закрытый фильтром ответ не показываем."""
+    found = (data.get("candidates") or [{}])[0]
+    if found.get("finishReason") != "STOP":
+        raise ValueError(f"модель остановилась: {found.get('finishReason') or data.get('promptFeedback')}")
+    parts = found["content"]["parts"]
+    return "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
 
 
 def explain(facts: dict, ask=_ask_model) -> Draft:
     draft = by_rules(facts)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not os.environ.get(KEY, "").strip():
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
     codes = Codes()
     text = _facts(facts, codes)
     try:
         answer = ask(text)
-    except Exception:  # нет сети, лимит, неверный ключ: аналитик всё равно получает справку
+    except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")
-        return Draft(draft, False, "ИИ сейчас не отвечает, поэтому справку собрали правила сайта.")
+        reason = REFUSALS.get(getattr(error, "code", None), "ИИ сейчас не отвечает")
+        return Draft(draft, False, f"{reason}, поэтому справку собрали правила сайта.")
     wrong = problem(answer, text, codes)
     if wrong:
         return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({wrong}), поэтому справку собрали правила сайта.")
