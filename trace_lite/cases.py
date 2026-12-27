@@ -45,9 +45,6 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
         return (f"{plural(people, 'человек прислал', 'человека прислали', 'человек прислали')} деньги на "
                 f"{last.sender_account}. Потом {money(last.amount)} ушли одним переводом "
                 f"на {last.receiver_account}."), last.amount
-    if kind == "Ночная серия":
-        return (f"{first.sender_account} ночью за {spent} сделал {count} разным людям, "
-                f"всего {money(total)}. Возможно, счётом управляет кто-то другой."), total
     return (f"{first.sender_account} сделал {count} на {first.receiver_account} за {spent}, всего {money(total)}. "
             "Каждая сумма чуть ниже круглого порога."), total
 

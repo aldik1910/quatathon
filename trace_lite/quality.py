@@ -107,12 +107,6 @@ class World:
         self.add(start + timedelta(hours=hours, minutes=r.randint(10, 240)), hub, self.drop(),
                  total * r.uniform(0.75, 1), label)
 
-    def night(self, label):
-        r, when, sender = self.random, self.moment(1, 4), self.person()
-        for receiver in r.sample([p for p in self.people if p != sender], r.randint(3, 7)):
-            self.add(when, sender, receiver, r.randint(20, 150) * 1000, label)
-            when += timedelta(minutes=r.randint(1, 8))
-
     def below_limit(self, label):
         r, when, sender, receiver = self.random, self.moment(9, 13), self.person(), self.drop()
         limit = r.choice([50_000, 100_000, 200_000])
@@ -136,7 +130,7 @@ class World:
 
 SCHEMES = {
     "Цепочка посредников": World.chain, "Кольцо": World.ring, "Разделили и собрали": World.split,
-    "Сбор и вывод": World.fan_in, "Ночная серия": World.night, "Дробление": World.below_limit,
+    "Сбор и вывод": World.fan_in, "Дробление": World.below_limit,
     "Карта в двух городах": World.travel, "Необычная сумма": World.odd_amount,
 }
 

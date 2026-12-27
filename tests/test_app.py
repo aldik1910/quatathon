@@ -39,7 +39,7 @@ def test_scores_on_page_match_results_csv(client, demo):
 
 
 def test_every_case_has_graph_and_report(client, demo):
-    assert len(demo["cases"]) == 25
+    assert len(demo["cases"]) == 22
     for case in demo["cases"]:
         graph = client.get("/api/case", query_string={"key": case["key"]}).json
         assert len(graph["steps"]) == len(case["tx_ids"])
