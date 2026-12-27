@@ -274,6 +274,7 @@ function casesPage(key) {
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
       h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); if (value === "Закрыто") stampOn(list.querySelector("[aria-current]")); })),
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note)),
+      explainRiskiest(item.accounts),
       h("div", { class: "row" }, reportButton(() => ({ case: item.key, status: status(), note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
   page.addEventListener("shown", () => {
@@ -313,19 +314,39 @@ function groupsPage(chosen) {
 }
 
 /* ИИ-ассистент: справка по счёту, всегда черновик */
-function explainBox(account) {
-  const box = h("div", {}), draw = data => box.replaceChildren(h("div", { class: "draft" },
-    h("p", { class: "draft-mark" }, "Черновик для аналитика"),
+const drafts = new Map();  // готовые справки ИИ: не ждём второй раз и бережём бесплатный лимит
+function explainBox(account, title = "Объяснить этот счёт") {
+  const box = h("div", { "aria-live": "polite" }), key = `${state.file}/${account}`, draw = data => box.replaceChildren(h("div", { class: "draft" },
+    h("p", { class: "draft-mark" }, `Черновик для аналитика, счёт ${account}`),
     data.text.split(/\n+/).map(part => h("p", {}, part)),
     h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
-    button.disabled = true; button.textContent = "Готовлю справку…";
+    button.disabled = true; button.textContent = "Готовлю справку, до 25 секунд…";
     try {
-      draw(await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json());
-    } catch (error) { button.disabled = false; button.textContent = "Объяснить этот счёт"; say(error.message, "bad"); }
-  } }, "Объяснить этот счёт");
-  box.append(button);
+      const data = await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json();
+      if (data.by_ai) drafts.set(key, data);
+      draw(data);
+    } catch (error) { button.disabled = false; button.textContent = title; say(error.message, "bad"); }
+  } }, title);
+  if (drafts.has(key)) draw(drafts.get(key)); else box.append(button);
   return box;
+}
+// В деле или пути несколько счетов: объясняем самый рискованный
+function explainRiskiest(accounts) {
+  const known = accounts.map(a => state.accountById.get(a)).filter(Boolean).sort((a, b) => b.risk_score - a.risk_score);
+  return known.length ? explainBox(known[0].account, `ИИ: объяснить счёт ${known[0].account}`) : null;
+}
+function assistantPage(id) {
+  const account = state.accountById.has(id) ? id : state.accounts[0].account, row = state.accountById.get(account);
+  const select = picker("ai-account", state.accounts.map(a => ({ value: a.account, title: a.account, risk: a.risk_score, note: a.reasons[0] })), account, value => go("ai", value));
+  const box = explainBox(account);
+  if (box.firstChild.tagName === "BUTTON") box.firstChild.classList.remove("violet");  // здесь это главная кнопка
+  return h("section", { class: "page" }, h("div", { class: "wrap" },
+    h("div", {}, h("h1", {}, "ИИ-помощник"), h("p", { class: "lead" }, "Выберите счёт, и ИИ коротко объяснит, что произошло, почему такой риск и что проверить. Баллы считают правила, решение принимает аналитик.")),
+    h("div", {}, h("label", { class: "label", for: "ai-account" }, "Счёт, сначала самые рискованные"), select),
+    h("div", { class: "with-side" }, h("div", { class: "card" }, box),
+      h("aside", { class: "card side" }, h("h3", {}, `Счёт ${account}`), scoreView(row.risk_score), reasonsView(row.reasons),
+        h("div", { class: "stack" }, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(account) }, "Показать на графе"))))));
 }
 
 /* Крипта: второй CSV и связи счетов с кошельками */
@@ -358,7 +379,7 @@ function cryptoPage() {
     data.warnings.map(text => h("p", { class: "note-line" }, text)),
     h("h2", {}, data.links_total ? `${plural(data.links_total, "возможная связь", "возможные связи", "возможных связей")} со счетами` : "Связей со счетами не нашлось"),
     data.links_total ? null : h("p", {}, "Ни одна крупная сумма на кошельках не похожа на деньги, которые перед этим пришли на счёт из открытого банковского файла."),
-    data.links.map(l => item(`${l.account} и ${l.wallet}`, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(l.account) }, `Связи ${l.account}`), l.text, l.graph)),
+    data.links.map(l => item(`${l.account} и ${l.wallet}`, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(l.account) }, `Связи ${l.account}`), l.text, l.graph, explainRiskiest([l.account]))),
     data.unclear ? h("p", { class: "mute" }, `Ещё для ${plural(data.unclear, "перевода", "переводов", "переводов")} подошло сразу несколько счетов. Такие связи не показываем, чтобы не угадывать.`) : null,
     data.schemes_total ? h("h2", {}, "Схемы между кошельками") : null,
     data.schemes.map(s => item(s.kind, badge(s.risk), s.text, s.graph)),
@@ -407,7 +428,7 @@ function risksPage() {
     side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), scoreView(picked.risk_score), reasonsView(picked.reasons),
       isTx() && h("p", { class: "small-text mute" }, `${moment(picked.timestamp)}. ${picked.city}, канал ${picked.channel}. Счёту отправителя ${age === null ? "неизвестно сколько дней" : plural(age, "день", "дня", "дней")}.`),
       !isTx() && h("p", { class: "small-text mute" }, `Отправил ${plural(picked.sent_count, "раз", "раза", "раз")}, получил ${plural(picked.received_count, "раз", "раза", "раз")}.`),
-      !isTx() && explainBox(picked.account),
+      isTx() ? explainRiskiest(accounts) : explainBox(picked.account),
       h("div", { class: "stack" }, markButton(idOf(picked)),
         isTx() && picked.amount >= state.big_amount && h("button", { type: "button", class: "btn violet", onclick: () => go("graph", "path", picked.transaction_id) }, "Найти, куда ушли деньги"),
         accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`)))].filter(Boolean));
@@ -453,6 +474,7 @@ async function pathView(body, id) {
     h("dl", { class: "answers", style: "margin:0" }, [["Отправили", data.sources.join(", ")], ["Прошли через", data.middle.join(", ") || "никого"], ["Получили в конце", data.receivers.map(r => `${r.account} (${money(r.amount)})`).join(", ")]]
       .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
     moneyGraph(data, { onNode: openAccount }), legend(),
+    explainRiskiest([...data.sources, ...data.middle, ...data.receivers.map(r => r.account)]),
     h("p", { class: "mute small-text" }, (data.returned ? "Деньги прошли по кругу и вернулись к отправителю. " : "") + "Путь предполагаемый: переводы связаны по времени (до 36 часов) и сумме."),
     rowsTable(data.tx_ids)]);
 }
@@ -496,7 +518,7 @@ function checkPage() {
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
 /* Переходы и файл */
-const PAGES = { home: homePage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
+const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;

@@ -420,7 +420,7 @@ export function cityStory(items) {
   // Текст: заголовок, подписи к двум делам, счётчик дней, выбор этажа
   const hero = h("div", { class: "city-hero" }, h("h1", {}, "Куда ушли деньги"),
     h("p", {}, "Outflow проверяет переводы, собирает подозрительные в дела и объясняет каждую оценку. Решение принимает человек."),
-    h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
+    h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#ai" }, "Спросить ИИ"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
   const captions = stories.map(({ item }) => h("article", { class: "city-caption" }, h("h2", {}, item.kind), h("p", {}, item.story), h("a", { class: "btn light", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`)));
   const tags = world.labels.map(label => h("div", { class: `city-tag ${label.kind}${label.risk >= 70 ? " hot" : ""}` }, label.text, label.kind === "account" ? h("small", {}, `риск ${label.risk}`) : null));
 
