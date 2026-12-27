@@ -21,7 +21,7 @@ function h(tag, props = {}, ...children) {
     else if (name === "class") node.className = value;
     else node.setAttribute(name, value === true ? "" : value);
   }
-  node.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+  node.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false));
   return node;
 }
 const number = value => Math.round(value).toLocaleString("ru-RU");
@@ -65,9 +65,9 @@ async function send(url, options) {
 async function ask(url, options = {}) {
   let answer = await send(url, options);
   if (answer.status === 410 && ownFile) {  // сервер забыл файл: повторяем запрос вместе с ним
-    const form = new FormData();
+    const form = options.body instanceof FormData ? options.body : new FormData();
     form.append("csv", ownFile.csv, "own.csv");
-    if (options.body) form.append("json", options.body);
+    if (options.body && options.body !== form) form.append("json", options.body);
     answer = await send(url, { method: "POST", body: form });
   }
   if (answer.status === 413) throw new Error("Файл слишком большой для сервера. Разделите его на части.");
@@ -312,6 +312,60 @@ function groupsPage(chosen) {
   return page;
 }
 
+/* ИИ-ассистент: справка по счёту, всегда черновик */
+function explainBox(account) {
+  const box = h("div", {}), draw = data => box.replaceChildren(h("div", { class: "draft" },
+    h("p", { class: "draft-mark" }, "Черновик для аналитика"),
+    data.text.split(/\n+/).map(part => h("p", {}, part)),
+    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Claude по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
+  const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
+    button.disabled = true; button.textContent = "Готовлю справку…";
+    try {
+      draw(await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json());
+    } catch (error) { button.disabled = false; button.textContent = "Объяснить этот счёт"; say(error.message, "bad"); }
+  } }, "Объяснить этот счёт");
+  box.append(button);
+  return box;
+}
+
+/* Крипта: второй CSV и связи счетов с кошельками */
+const cryptoInput = document.getElementById("crypto-file");
+let cryptoState = null;  // { bank, name, file, data } для открытого банковского файла
+async function openCrypto(file) {
+  const form = new FormData(), bank = state.file;
+  form.append("file", bank);
+  if (file) form.append("crypto", file, "crypto.csv");
+  const data = await (await ask("/api/crypto", { method: "POST", body: form })).json();
+  if (bank === state.file) cryptoState = { bank, name: file ? file.name : "", data };
+}
+function cryptoPage() {
+  if (cryptoState && cryptoState.bank !== state.file) cryptoState = null;
+  const load = async (button, file) => {
+    const text = button.textContent, mine = drawing;
+    button.disabled = true; button.textContent = "Ищу связи…";
+    try { await openCrypto(file); if (mine === drawing) show(); } catch (error) { button.disabled = false; button.textContent = text; say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
+  };
+  const choose = h("button", { type: "button", class: "btn violet", onclick: () => { cryptoInput.onchange = () => { const file = cryptoInput.files[0]; cryptoInput.value = ""; if (file) load(choose, file); }; cryptoInput.click(); } }, "Загрузить CSV с криптой");
+  const sample = h("button", { type: "button", class: "btn quiet", onclick: () => load(sample, null) }, "Открыть учебный пример");
+  const top = [h("div", {}, h("h1", {}, "Из банка в крипту"), h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма.")),
+    h("div", { class: "row" }, choose, sample)];
+  const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
+  if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Подключаться к настоящему блокчейну не нужно.")));
+  const { data, name } = cryptoState;
+  const item = (title, risk, text, graph, extra) => h("article", { class: "card detail" }, h("div", { class: "row between" }, h("h2", {}, title), risk), h("p", {}, text), moneyGraph(graph, { maxScale: 1 }), extra);
+  return wrap(
+    h("p", { class: "mute" }, `${name ? `Файл ${name}` : "Учебный пример, все кошельки вымышлены"}: ${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}.`),
+    data.warnings.map(text => h("p", { class: "note-line" }, text)),
+    h("h2", {}, data.links_total ? `${plural(data.links_total, "возможная связь", "возможные связи", "возможных связей")} со счетами` : "Связей со счетами не нашлось"),
+    data.links_total ? null : h("p", {}, "Ни одна крупная сумма на кошельках не похожа на деньги, которые перед этим пришли на счёт из открытого банковского файла."),
+    data.links.map(l => item(`${l.account} и ${l.wallet}`, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(l.account) }, `Связи ${l.account}`), l.text, l.graph)),
+    data.unclear ? h("p", { class: "mute" }, `Ещё для ${plural(data.unclear, "перевода", "переводов", "переводов")} подошло сразу несколько счетов. Такие связи не показываем, чтобы не угадывать.`) : null,
+    data.schemes_total ? h("h2", {}, "Схемы между кошельками") : null,
+    data.schemes.map(s => item(s.kind, badge(s.risk), s.text, s.graph)),
+    data.links_total > data.links.length || data.schemes_total > data.schemes.length ? h("p", { class: "mute" }, `Показаны первые ${data.links.length} связей и ${data.schemes.length} схем.`) : null,
+    h("p", { class: "small-text mute" }, "Пунктир означает предположение: деньги пришли на счёт, и за 3 часа на кошельке появилось 90–100% этой суммы. Совпадение может быть случайным, подтвердить его может только биржа. На риск-скор банковских операций и results.csv крипта не влияет."));
+}
+
 /* Операции и счета */
 function risksPage() {
   const table = h("div", { class: "card" }), side = h("aside", { class: "card side", "aria-label": "Почему такая оценка" }), chips = h("div", { class: "chips", role: "group", "aria-label": "Уровень риска" });
@@ -353,6 +407,7 @@ function risksPage() {
     side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), scoreView(picked.risk_score), reasonsView(picked.reasons),
       isTx() && h("p", { class: "small-text mute" }, `${moment(picked.timestamp)}. ${picked.city}, канал ${picked.channel}. Счёту отправителя ${age === null ? "неизвестно сколько дней" : plural(age, "день", "дня", "дней")}.`),
       !isTx() && h("p", { class: "small-text mute" }, `Отправил ${plural(picked.sent_count, "раз", "раза", "раз")}, получил ${plural(picked.received_count, "раз", "раза", "раз")}.`),
+      !isTx() && explainBox(picked.account),
       h("div", { class: "stack" }, markButton(idOf(picked)),
         isTx() && picked.amount >= state.big_amount && h("button", { type: "button", class: "btn violet", onclick: () => go("graph", "path", picked.transaction_id) }, "Найти, куда ушли деньги"),
         accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`)))].filter(Boolean));
@@ -404,7 +459,7 @@ function accountView(body, id) {
     value => go("graph", "account", value));
   const graph = h("div", { class: "card detail" }), table = h("div", { class: "card", style: "margin-top:26px" });
   const load = () => fill(graph, api("account", { account, steps: accountSteps }), data => {
-    table.replaceChildren(h("h3", { style: "margin-bottom:8px" }, "Операции счёта"), rowsTable(data.tx_ids));
+    table.replaceChildren(h("div", { style: "margin-bottom:22px" }, explainBox(account)), h("h3", { style: "margin-bottom:8px" }, "Операции счёта"), rowsTable(data.tx_ids));
     return [moneyGraph(data, { focus: account, onNode: openAccount }), legend(),
       h("p", { class: "mute small-text" }, "Слева те, кто прислал деньги, справа те, кому счёт отправил." + (data.hidden ? ` Чтобы граф читался, скрыли менее рискованные счета: ${data.hidden}.` : ""))];
   });
@@ -437,7 +492,7 @@ function checkPage() {
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
 /* Переходы и файл */
-const PAGES = { home: homePage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
+const PAGES = { home: homePage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;
@@ -450,7 +505,9 @@ function show() {
   scrollTo(0, 0);
   page.dispatchEvent(new Event("shown"));
   document.querySelectorAll(".tabs a").forEach(link => {
-    if (link.hash === "#" + name) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+    if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
+    link.setAttribute("aria-current", "page");
+    link.parentElement.scrollLeft = link.offsetLeft - link.parentElement.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
   });
 }
 function open(data, name) {
@@ -491,7 +548,7 @@ const drop = document.getElementById("drop");
 addEventListener("dragover", event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) drop.hidden = false; });
 addEventListener("dragleave", event => { if (!event.relatedTarget) drop.hidden = true; });
 addEventListener("drop", event => { event.preventDefault(); drop.hidden = true; upload(event.dataTransfer.files[0]); });
-addEventListener("hashchange", show);
+addEventListener("hashchange", () => { messages.querySelectorAll(".bad").forEach(line => line.remove()); show(); });
 addEventListener("pointerdown", event => document.querySelectorAll(".picker").forEach(box => box.closeIfOutside(event.target)));
 const demoButton = () => h("button", { type: "button", onclick: async () => { await forgetFile().catch(() => {}); location.hash = "home"; location.reload(); } }, "Вернуть демо-данные");
 async function start() {

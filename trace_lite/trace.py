@@ -58,6 +58,10 @@ class Tracer:
                 queue.extend(step(row))
         return found
 
+    def onward(self, tx_id: str) -> list[str]:
+        """Этот перевод и всё, куда деньги ушли после него."""
+        return list(self._walk([self.rows[tx_id]], self._next))
+
     def trace(self, tx_id: str) -> Path:
         back = self._walk([self.rows[tx_id]], self._previous)
         moves = sorted(self._walk(back.values(), self._next).values(), key=lambda r: r.timestamp)

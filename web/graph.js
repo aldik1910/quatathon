@@ -83,13 +83,13 @@ function moneyGraph(data, options = {}) {
       const along = (t, axis) => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * turn[axis] + t ** 2 * end[axis];
       point = t => ({ x: along(t, "x"), y: along(t, "y") });
     }
-    const line = svg("path", { d, class: "edge" + (risky ? " risk" : ""),
+    const line = svg("path", { d, class: "edge" + (risky ? " risk" : "") + (edge.guess ? " guess" : ""),
       "marker-end": `url(#${uid}-${risky ? "risk" : "calm"})` });
     line.append(svg("title", {}, `${edge.from} → ${edge.to}, ${edge.amount}, переводов: ${edge.count}`));
     lines.append(line);
     let label = null;
     if (showLabels && (risky || data.steps)) {
-      const under = edge.count > 1 ? `переводов: ${edge.count}` : edge.time;
+      const under = edge.guess ? "возможно" : edge.count > 1 ? `переводов: ${edge.count}` : edge.time;
       label = svg("g", { class: "sum" },
         svg("rect", { x: -SUM_W / 2, y: -SUM_H / 2, width: SUM_W, height: SUM_H, rx: 0 }),
         svg("text", { y: -3 }, edge.amount), svg("text", { y: 13, class: "when" }, under));
@@ -105,7 +105,7 @@ function moneyGraph(data, options = {}) {
     });
   const levels = { "высокий": "high", "средний": "mid", "низкий": "low" };
   for (const node of data.nodes) {
-    const card = svg("g", { class: `node ${levels[node.level]}` + (node.id === options.focus ? " focus" : ""),
+    const card = svg("g", { class: `node ${levels[node.level]}` + (node.id === options.focus ? " focus" : "") + (node.wallet ? " wallet" : ""),
       transform: `translate(${node.x - NODE_W / 2} ${node.y - NODE_H / 2})` });
     card.append(svg("title", {}, `${node.id}: риск ${node.risk}, ${node.level}`),
       svg("rect", { class: "edge3d", y: 5, width: NODE_W, height: NODE_H, rx: 0 }),

@@ -61,7 +61,7 @@ def _read_table(text: str) -> tuple[pd.DataFrame, int]:
     return table, len(broken)
 
 
-def _parse_dates(raw: pd.Series) -> tuple[pd.Series, bool]:
+def parse_dates(raw: pd.Series) -> tuple[pd.Series, bool]:
     """2026-11-14 03:12:45 или 14.11.2026 03:12. Другие записи неоднозначны, их не угадываем.
 
     Дата без времени тоже не подходит: она стала бы полночью, и перевод выглядел бы ночным.
@@ -75,13 +75,25 @@ def _parse_dates(raw: pd.Series) -> tuple[pd.Series, bool]:
     return dates.where(dates.dt.year.between(2000, 2100)), bool(has_zone)
 
 
-def _parse_amounts(raw: pd.Series) -> pd.Series:
+def parse_amounts(raw: pd.Series) -> pd.Series:
     """1000, 1 000, 1000,50 и 1,000.50. Запись 1,000 неоднозначна (тысяча или один), её пропускаем."""
     text = raw.str.replace(r"[\s₸]", "", regex=True)
     unclear = text.str.fullmatch(r"\d{1,3}(?:,\d{3})+")
     both = text.str.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d+")
     text = text.where(~both, text.str.replace(",", "")).str.replace(",", ".")
     return pd.to_numeric(text.where(~unclear), errors="coerce")
+
+
+def read_text_table(content: bytes) -> tuple[pd.DataFrame, int]:
+    """Любой CSV: таблица из текста с именами колонок маленькими буквами и число испорченных строк."""
+    if not content.strip():
+        raise DataError("Файл пустой.")
+    text = _decode(content)
+    if not text.strip():
+        raise DataError("Файл пустой.")
+    raw, broken = _read_table(text)
+    raw.columns = [str(column).strip().lower() for column in raw.columns]
+    return raw, broken
 
 
 def _same_spelling(df: pd.DataFrame) -> int:
@@ -102,14 +114,7 @@ def _same_spelling(df: pd.DataFrame) -> int:
 
 def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
-    if not content.strip():
-        raise DataError("Файл пустой.")
-    text = _decode(content)
-    if not text.strip():
-        raise DataError("Файл пустой.")
-    raw, broken = _read_table(text)
-
-    raw.columns = [str(column).strip().lower() for column in raw.columns]
+    raw, broken = read_text_table(content)
     missing = [column for column in REQUIRED if column not in raw.columns]
     if len(missing) == len(REQUIRED):
         raise DataError("Это не таблица с транзакциями. В первой строке нужны колонки: " + ", ".join(REQUIRED))
@@ -120,8 +125,8 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
         raise DataError("Колонка встречается дважды: " + ", ".join(twice) + ". Оставьте одну.")
 
     df = raw[REQUIRED].fillna("").apply(lambda column: column.str.strip())
-    df["timestamp"], has_zone = _parse_dates(df["timestamp"])
-    df["amount"] = _parse_amounts(df["amount"])
+    df["timestamp"], has_zone = parse_dates(df["timestamp"])
+    df["amount"] = parse_amounts(df["amount"])
     age = pd.to_numeric(df["sender_account_age_days"], errors="coerce")
     df["sender_account_age_days"] = age.where(age.between(0, 100_000))
 

@@ -1,0 +1,105 @@
+"""ИИ-ассистент и крипта: что уходит модели, как проверяется ответ, какие связи находим."""
+import io
+from pathlib import Path
+
+import pytest
+
+import app as app_module
+from trace_lite import assistant
+from trace_lite.crypto import find_links, load_crypto, study
+from trace_lite.loader import DataError
+
+ROOT = Path(__file__).parent.parent
+SAMPLE = (ROOT / "data/crypto_demo.csv").read_bytes()
+
+
+@pytest.fixture(scope="module")
+def work():
+    return app_module.demo()
+
+
+def facts_of(work, account):
+    info = next(work.accounts[work.accounts["account"] == account].itertuples(index=False))
+    return assistant.collect(account, info, work.account_rows(account), work.cases)
+
+
+def test_draft_without_key_is_made_by_rules(work, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for account in work.scores:
+        draft = assistant.explain(facts_of(work, account), ask=lambda text: pytest.fail("без ключа модель не зовём"))
+        assert not draft.by_ai and draft.note and draft.text.count("\n\n") == 2
+        assert not assistant.ACCUSING.search(draft.text)
+
+
+def test_model_gets_only_codes(work, monkeypatch):
+    """Настоящие номера счетов и операций модели не передаём, а в ответе ставим обратно."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    seen = []
+
+    def model(text):
+        seen.append(text)
+        return "Операция [О1] была со счётом [С1].\n\nРиск высокий.\n\nРешает аналитик."
+
+    draft = assistant.explain(facts_of(work, "ACC0188"), ask=model)
+    assert draft.by_ai and "ACC0188" in draft.text and "[" not in draft.text
+    assert "ACC0" not in seen[0] and "T000" not in seen[0]
+
+
+@pytest.mark.parametrize("answer", [
+    "", "Смотрите [О99].", "Счёт [С1] без операций.", "В [О1] ушло 123 456 789 ₸.",
+    "[О1]: владелец виновен.", "[О1]: счёт нужно заблокировать."])
+def test_wrong_answer_is_replaced(work, monkeypatch, answer):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    draft = assistant.explain(facts_of(work, "ACC0188"), ask=lambda text: answer)
+    assert not draft.by_ai and "не прошёл проверку" in draft.note
+
+
+def test_draft_when_model_is_unavailable(work, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+    def broken(text):
+        raise ConnectionError
+
+    draft = assistant.explain(facts_of(work, "ACC0188"), ask=broken)
+    assert not draft.by_ai and "не отвечает" in draft.note
+
+
+def test_crypto_sample_links(work):
+    found = study(work.tx, work.accounts, SAMPLE)
+    assert {(link["account"], link["wallet"]) for link in found["links"]} == {
+        ("ACC0060", "W-1007"), ("ACC0137", "W-1023"), ("ACC0160", "W-1040")}
+    assert {scheme["kind"] for scheme in found["schemes"]} == {"Цепочка посредников", "Кольцо"}
+    for link in found["links"]:
+        assert sum(edge["guess"] for edge in link["graph"]["edges"]) == 1
+
+
+def test_crypto_does_not_change_bank_scores(work):
+    before = work.tx["risk_score"].tolist(), work.accounts["risk_score"].tolist()
+    study(work.tx, work.accounts, SAMPLE)
+    assert before == (work.tx["risk_score"].tolist(), work.accounts["risk_score"].tolist())
+
+
+def test_crypto_file_with_three_columns(work):
+    """Хватает кошелька, суммы и времени, как в условии кейса."""
+    data, _ = load_crypto("кошелёк;сумма;время\nW1;658 900;15.11.2026 16:08\n".encode())
+    links, _ = find_links(work.tx, data)
+    assert [(link.account, link.wallet) for link in links] == [("ACC0060", "W1")]
+
+
+@pytest.mark.parametrize("content", [b"", b"a,b\n1,2", b"wallet,amount,timestamp\nW1,-5,2026-11-15 16:08",
+                                     b"wallet,amount,timestamp,currency\nW1,1400,2026-11-15 16:08,USDT",
+                                     b"\x89PNG\x00"])
+def test_bad_crypto_file_gives_message(content):
+    with pytest.raises(DataError):
+        load_crypto(content)
+
+
+def test_bonus_requests(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    client = app_module.app.test_client()
+    assert client.post("/api/explain", json={"account": "ACC0060"}).get_json()["by_ai"] is False
+    assert client.post("/api/explain", json={"account": "нет"}).status_code == 404
+    assert client.post("/api/explain", json=[1]).status_code == 400
+    assert len(client.post("/api/crypto").get_json()["links"]) == 3
+    bad = client.post("/api/crypto", data={"crypto": (io.BytesIO(b"a,b\n1,2"), "x.csv")})
+    assert bad.status_code == 400 and "Не хватает колонок" in bad.get_json()["error"]
