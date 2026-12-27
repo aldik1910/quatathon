@@ -160,6 +160,7 @@ function moneyGraph(data, options = {}) {
   }
 
   const steps = data.steps || [];
+  unrollGraph(edges, nodes, steps);
   if (steps.length > 1) box.append(player());
   (box.querySelector(".player") || box).append(tools);
   return box;

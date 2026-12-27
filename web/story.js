@@ -6,7 +6,9 @@ const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value))
 const lerp = (from, to, part) => from + (to - from) * part;
 const part = (p, from, to) => clamp((p - from) / (to - from));   // какая доля отрезка from–to пройдена
 const smooth = x => x * x * (3 - 2 * x);
-const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// Анимацию можно выключить кнопкой внизу страницы или в настройках компьютера
+const calmMotion = { get matches() { const own = motionChoice(); return own ? own === "off" : matchMedia("(prefers-reduced-motion: reduce)").matches; } };
+function motionChoice() { try { return localStorage.getItem("outflow-motion"); } catch (error) { return null; } }
 
 const DAY_MS = 86400000;
 const LIFT = 0.26;     // доля прокрутки, на которой поток поднялся, дальше едем вбок
@@ -231,34 +233,55 @@ function casePicker() {
     h("p", { class: "lead" }, `Чем длиннее полоса, тем больше денег в деле. Сверху самый высокий риск.${state.cases.length > items.length ? ` Здесь ${items.length} из ${state.cases.length}, остальные в разделе «Дела».` : ""}`), info), h("div", { class: "lanes-list" }, links));
 }
 
-/* Собираем историю и двигаем её прокруткой */
+/* Собираем главную. Если видеокарта не тянет 3D, показываем плоскую историю */
 function homeStory() {
   let items = ["Разделили и собрали", "Цепочка посредников", "Сбор и вывод"].map(kind => state.cases.find(c => c.kind === kind)).filter(Boolean);
   if (!items.length) items = state.cases.slice(0, 1);   // в файле нет этих схем: показываем самое рискованное дело
-  const first = items.length ? flowStory(items) : null, days = daysStory(), scenes = [first, days].filter(Boolean);
-  const root = h("div", { class: "tale" + (calmMotion.matches ? " still" : "") }, first && first.box, numbersBand(), days && days.box, state.cases.length ? casePicker() : null);
-  if (calmMotion.matches) {   // без движения: первый кадр потока и последний день
-    root.start = () => { const show = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } }; show(); document.fonts.ready.then(show); };
-    if (days) days.draw(1);
-    return root;
-  }
-  let last = 0;
-  const now = scenes.map(() => null);
+  const calm = calmMotion.matches, root = h("div", { class: "tale" + (calm ? " still" : "") }), mine = drawing;
+  let scenes = [], now = [], last = 0;
   const measure = () => scenes.forEach(s => s.measure());
+  function flat() {
+    const first = items.length ? flowStory(items) : null, days = daysStory();
+    scenes = [first, days].filter(Boolean);
+    root.replaceChildren(...[first && first.box, numbersBand(), days && days.box, state.cases.length ? casePicker() : null].filter(Boolean));
+    if (!calm) return;
+    const show = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } };   // без движения: первый кадр потока и последний день
+    show(); document.fonts.ready.then(show);
+    if (days) days.draw(1);
+  }
+  async function build() {
+    if (calm || !items.length) return flat();
+    root.replaceChildren(h("div", { class: "city-wait" }, h("h1", {}, "Куда ушли деньги")));
+    try {
+      const { cityStory } = await import("./city.js");
+      await document.fonts.ready;
+      if (mine !== drawing) return;
+      const city = cityStory(items);
+      scenes = [city];
+      root.replaceChildren(city.box, numbersBand());
+    } catch (error) { console.info("3D не включилось, показываем плоскую версию:", error.message); if (mine === drawing) flat(); }
+  }
   function frame(time) {
-    if (!root.isConnected) { removeEventListener("resize", measure); return; }
+    if (!root.isConnected) { removeEventListener("resize", measure); scenes.forEach(s => s.dispose && s.dispose()); return; }
     const passed = Math.min(100, time - last);
     last = time;
+    if (scenes.some(s => s.tooSlow)) { scenes.forEach(s => s.dispose && s.dispose()); now = []; flat(); measure(); }
     scenes.forEach((scene, i) => {
       const place = scene.box.getBoundingClientRect();
       if (place.bottom < 0 || place.top > innerHeight) { now[i] = null; return; }
       const goal = clamp(-place.top / (place.height - scene.stage.clientHeight));
-      now[i] = now[i] === null ? goal : lerp(now[i], goal, 1 - Math.exp(-passed / 90));   // плавно догоняем прокрутку
-      if (Math.abs(goal - now[i]) < 0.0002) now[i] = goal;
+      now[i] = now[i] == null ? goal : lerp(now[i], goal, 1 - Math.exp(-passed / 110));   // плавно догоняем прокрутку
+      if (Math.abs(goal - now[i]) < 0.0001) now[i] = goal;
       scene.draw(now[i], time / 1000);
     });
     requestAnimationFrame(frame);
   }
-  root.start = () => { measure(); addEventListener("resize", measure); document.fonts.ready.then(measure); requestAnimationFrame(frame); };
+  root.start = async () => {
+    await build();
+    if (calm || mine !== drawing) return;
+    measure(); addEventListener("resize", measure); document.fonts.ready.then(measure);
+    requestAnimationFrame(frame);
+  };
+  root.measure = measure;
   return root;
 }

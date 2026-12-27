@@ -268,11 +268,11 @@ function casesPage(key) {
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", {}, h("h1", {}, "Дела"), counter), h("div", { class: "progress" }, bar),
+    pageHead("Дела", counter, drawerScene()), h("div", { class: "progress" }, bar),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
       h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
-      h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); })),
+      h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); if (value === "Закрыто") stampOn(list.querySelector("[aria-current]")); })),
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note)),
       h("div", { class: "row" }, reportButton(() => ({ case: item.key, status: status(), note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
@@ -294,7 +294,7 @@ function groupsPage(chosen) {
   const first = Object.keys(main.roles).map(key => byKey.get(key));
   const caseLink = item => h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `${item.kind}, ${day(item.start)}`);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", {}, h("h1", {}, "Группы счетов"), h("p", { class: "lead" }, `${plural(cases.length - alone, "дело связано", "дела связаны", "дел связаны")} общими счетами в ${plural(groups.length, "группу", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."}`)),
+    pageHead("Группы счетов", h("p", { class: "lead" }, `${plural(cases.length - alone, "дело связано", "дела связаны", "дел связаны")} общими счетами в ${plural(groups.length, "группу", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."}`), moleculesScene(index)),
     h("div", { class: "split" },
       h("div", { class: "list" }, groups.map((g, i) => h("a", { class: "case", href: `#groups/${i + 1}`, "aria-current": i === index ? "true" : null },
         h("span", { class: "badge count" }, String(g.cases.length)), h("span", {}, h("strong", {}, groupName(i)),
@@ -347,7 +347,7 @@ function cryptoPage() {
   };
   const choose = h("button", { type: "button", class: "btn violet", onclick: () => { cryptoInput.onchange = () => { const file = cryptoInput.files[0]; cryptoInput.value = ""; if (file) load(choose, file); }; cryptoInput.click(); } }, "Загрузить CSV с криптой");
   const sample = h("button", { type: "button", class: "btn quiet", onclick: () => load(sample, null) }, "Открыть учебный пример");
-  const top = [h("div", {}, h("h1", {}, "Из банка в крипту"), h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма.")),
+  const top = [pageHead("Из банка в крипту", h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма."), bridgeScene()),
     h("div", { class: "row" }, choose, sample)];
   const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
   if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Подключаться к настоящему блокчейну не нужно.")));
@@ -416,7 +416,10 @@ function risksPage() {
   search.value = query.text;
   draw();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))),
+    pageHead("Операции и счета", h("div", {}, h("p", { class: "lead" }, "Выберите строку, и справа появится причина оценки."), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
+      query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] };
+      show(); document.querySelector(".side").scrollIntoView({ block: "center" });
+    })),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
     }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
@@ -426,7 +429,7 @@ function risksPage() {
 function graphPage(mode = "path", id = "") {
   const modes = segmented("Что показать", [["path", "Путь денег"], ["account", "Счёт и соседи"]], mode, value => go("graph", value));
   const body = h("div", {});
-  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, h("div", { class: "tools" }, h("h1", {}, mode === "path" ? "Путь денег" : "Связи счёта"), modes), body));
+  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(mode === "path" ? "Путь денег" : "Связи счёта", h("div", {}, h("p", { class: "lead" }, mode === "path" ? "Выберите крупный перевод: увидите, откуда пришли деньги и куда ушли." : "Выберите счёт: увидите, кто прислал ему деньги и кому он отправил."), h("div", { style: "margin-top:18px" }, modes)), riverScene()), body));
   (mode === "account" ? accountView : pathView)(body, id);
   return page;
 }
@@ -473,8 +476,8 @@ function accountView(body, id) {
 /* Проверка */
 function checkPage() {
   const result = h("div", {}), start = h("button", { type: "button", class: "btn", onclick: async () => {
-    start.disabled = true; start.textContent = "Ищу схемы в 20 файлах…";
-    try { state.check = await api("check"); show(); } catch (error) { say(error.message, "bad"); start.disabled = false; start.textContent = "Запустить проверку"; }
+    start.disabled = true; start.textContent = "Ищу схемы в 20 файлах…"; state.checking = true;
+    try { state.check = await api("check"); state.checking = false; show(); } catch (error) { state.checking = false; say(error.message, "bad"); start.disabled = false; start.textContent = "Запустить проверку"; }
   } }, "Запустить проверку");
   function show() {
     const data = state.check, percent = value => `${Math.round(value * 100)}%`;
@@ -484,10 +487,11 @@ function checkPage() {
     h("div", { class: "card" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
       h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))))),
     h("p", { class: "mute small-text", style: "margin-top:22px;max-width:52em" }, "Схема найдена, если высокий риск получила хотя бы половина её операций. Данные придумали мы сами, поэтому это не точность на реальных переводах и не оценка жюри."));
+    rollNumbers(result);
   }
   if (state.check) show(); else result.append(start);
-  return h("section", { class: "page" }, h("div", { class: "wrap" }, h("div", {}, h("h1", {}, "Проверяем сами себя"),
-    h("p", { class: "lead" }, "Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила.")), result));
+  return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверяем сами себя",
+    h("p", { class: "lead" }, "Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила."), sieveScene()), result));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
@@ -503,11 +507,14 @@ function show() {
   const page = PAGES[name](...parts.slice(1).filter(Boolean));
   main.replaceChildren(page);
   scrollTo(0, 0);
+  page.classList.add("arrive");
   page.dispatchEvent(new Event("shown"));
+  rollNumbers(page);
   document.querySelectorAll(".tabs a").forEach(link => {
     if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
     link.setAttribute("aria-current", "page");
     link.parentElement.scrollLeft = link.offsetLeft - link.parentElement.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
+    moveMarker(link);
   });
 }
 function open(data, name) {
@@ -544,6 +551,12 @@ document.getElementById("theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem("trace-theme", theme); } catch (error) { /* запоминать негде */ }
 });
+const motionButton = document.getElementById("motion"), motionText = () => { motionButton.textContent = calmMotion.matches ? "Включить анимацию" : "Выключить анимацию"; document.documentElement.classList.toggle("calm", calmMotion.matches); };
+motionButton.addEventListener("click", () => {
+  try { localStorage.setItem("outflow-motion", calmMotion.matches ? "on" : "off"); } catch (error) { /* запоминать негде */ }
+  motionText(); show();
+});
+motionText();
 const drop = document.getElementById("drop");
 addEventListener("dragover", event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) drop.hidden = false; });
 addEventListener("dragleave", event => { if (!event.relatedTarget) drop.hidden = true; });
