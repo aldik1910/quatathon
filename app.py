@@ -16,7 +16,7 @@ from trace_lite.cases import STATUSES, build_cases
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
 from trace_lite.quality import check
-from trace_lite.report import make_report
+from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.trace import Tracer
@@ -188,6 +188,15 @@ def report():
     pdf = make_report(title, score, level(score), lines, rows.sort_values("timestamp"), graph, places,
                       levels, status, note)
     return Response(pdf, mimetype="application/pdf")
+
+
+@app.get("/api/summary.pdf")
+def get_summary():
+    work = current(request.args.get("file"))
+    name = str(request.args.get("name") or "")[:120]
+    pdf = make_file_report(name, work.tx, work.accounts, work.cases, work.warnings)
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": "attachment; filename=trace-lite-summary.pdf"})
 
 
 @app.get("/api/results.csv")

@@ -55,7 +55,7 @@ python3 -m venv .venv
 | `web/graph.js` | рисует граф и показывает путь денег по шагам |
 | `web/style.css` | внешний вид, светлая и тёмная тема |
 | `trace_lite/cases.py` | собирает операции одной схемы в дело |
-| `trace_lite/report.py` | отчёт в PDF |
+| `trace_lite/report.py` | отчёты в PDF: по делу, по счёту и общий по всему файлу |
 | `trace_lite/quality.py` | проверка на придуманных данных с подброшенными схемами |
 | `make_results.py` | создаёт `results.csv` теми же функциями, что и интерфейс |
 

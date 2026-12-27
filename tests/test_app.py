@@ -104,3 +104,12 @@ def test_every_graph_has_place_for_every_account():
         flow = build_graph(tx[tx["transaction_id"].isin(scheme.tx_ids)])
         places = layout_flow(flow)
         assert set(places) == set(flow) and len(set(places.values())) == len(flow)
+
+
+def test_summary_report_for_uploaded_file(client):
+    """Общий PDF строится по загруженному файлу, а не по демо."""
+    assert client.get("/api/summary.pdf").data.startswith(b"%PDF")
+    uploaded = client.post("/api/file", data=(ROOT / "data/demo.csv").read_bytes()).get_json()
+    pdf = client.get("/api/summary.pdf", query_string={"file": uploaded["file"], "name": "demo.csv"})
+    assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
+    assert client.get("/api/summary.pdf", query_string={"file": "0000000000000000"}).status_code == 410

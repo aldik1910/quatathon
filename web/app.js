@@ -104,19 +104,23 @@ const accountLink = account => h("button", { type: "button", class: "linkish", t
 const legend = () => h("div", { class: "legend" }, [["#cf2f49", "высокий риск"], ["#a85800", "средний"], ["#586a8a", "низкий"]].map(([color, text]) =>
   h("span", {}, h("i", { style: `background:${color}` }), text)), h("span", {}, "Красная стрелка: операция с риском 70+"));
 
-function reportButton(body) {
-  return h("button", { type: "button", class: "btn violet", onclick: async event => {
+function pdfButton(label, filename, request, style = "btn violet") {
+  return h("button", { type: "button", class: style, onclick: async event => {
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const answer = await ask("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, ...body() }) });
-      const link = h("a", { href: URL.createObjectURL(await answer.blob()), download: "trace-lite-report.pdf" });
+      const answer = await ask(...request());
+      const link = h("a", { href: URL.createObjectURL(await answer.blob()), download: filename });
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     } catch (error) { say(error.message, "bad"); }
     button.disabled = false;
-  } }, "Скачать отчёт PDF");
+  } }, label);
 }
+const reportButton = body => pdfButton("Скачать отчёт PDF", "trace-lite-report.pdf", () =>
+  ["/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, ...body() }) }]);
+const summaryButton = (style = "btn violet") => pdfButton("Общий отчёт по файлу, PDF", "trace-lite-summary.pdf", () =>
+  [`/api/summary.pdf?${new URLSearchParams({ file: state.file || "", name: state.name || "" })}`], style);
 function markButton(id) {
   const button = h("button", { type: "button", class: "btn", onclick: () => {
     work.marked = work.marked.includes(id) ? work.marked.filter(x => x !== id) : [...work.marked, id];
@@ -214,6 +218,7 @@ function homePage() {
     h("h2", {}, cases.length ? `${plural(risky, "рискованная операция", "рискованные операции", "рискованных операций")}, а разобрать нужно ${plural(cases.length, "дело", "дела", "дел")}` : "Операций с высоким риском нет"),
     h("dl", { class: "facts" }, [["Всего операций", number(tx.length)], ["Счетов", number(accounts.length)], ["Общая сумма", money(tx.reduce((sum, t) => sum + t.amount, 0))], ["Период", `${day(first).slice(0, 5)} – ${day(last)}`]]
       .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
+    h("div", { class: "row", style: "margin:8px 0 24px" }, summaryButton()),
     h("div", { class: "three" }, cases.slice(0, 3).map(c => caseCard(c))))),
   tale,
   h("section", { class: "wrap page" }, h("h2", {}, "Как получается оценка"),
@@ -310,7 +315,7 @@ function risksPage() {
   search.value = query.text;
   draw();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("a", { class: "btn quiet", href: `/api/results.csv?file=${state.file}`, download: "results.csv" }, "Скачать results.csv")),
+    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, h("a", { class: "btn quiet", href: `/api/results.csv?file=${state.file}`, download: "results.csv" }, "Скачать results.csv"), summaryButton("btn quiet"))),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
     }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
@@ -404,7 +409,7 @@ function show() {
 }
 function open(data, name) {
   const check = state && state.check;
-  state = { ...data, check };
+  state = { ...data, check, name: name || "" };
   state.byId = new Map(data.transactions.map(t => [t.transaction_id, t]));
   state.accountById = new Map(data.accounts.map(a => [a.account, a]));
   state.oneYear = data.transactions[0].timestamp.slice(0, 4) === data.transactions[data.transactions.length - 1].timestamp.slice(0, 4);
