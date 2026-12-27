@@ -248,3 +248,47 @@ function moneyGraph(data, options = {}) {
     return panel;
   }
 }
+
+/* Группа: слева дела по порядку времени, справа общие счета, линия означает участие счёта в деле */
+function groupGraph(cases, links, { score, onCase, onAccount }) {
+  const narrow = innerWidth < 700, CARD_W = narrow ? 190 : 260, GAP = narrow ? 90 : 300, STEP = 66, right = CARD_W + GAP;
+  const rowOf = new Map(cases.map((item, i) => [item.key, i])), levels = { "высокий": "high", "средний": "mid", "низкий": "low" };
+  // счёт стоит напротив середины своих дел, но не ближе шага к соседнему
+  const spots = links.map(link => {
+    const rows = Object.keys(link.roles).map(key => rowOf.get(key));
+    return { link, y: rows.reduce((a, b) => a + b, 0) / rows.length * STEP };
+  }).sort((a, b) => a.y - b.y);
+  const space = Math.max(cases.length, links.length) * STEP;
+  spots.forEach((spot, i) => { spot.y = Math.max(spot.y, i ? spots[i - 1].y + STEP : 0); });
+  for (let i = spots.length - 1; i >= 0; i--) spots[i].y = Math.min(spots[i].y, i === spots.length - 1 ? space - STEP : spots[i + 1].y - STEP);
+  const width = right + NODE_W + 24, height = space + 8, picture = svg("svg", { viewBox: `-12 -8 ${width} ${height}`, role: "group", "aria-label": `Дел ${cases.length}, общих счетов ${links.length}` });
+  const lines = svg("g"), cards = svg("g");
+  const card = (x, y, w, level, top, under, name, action) => {
+    const node = svg("g", { class: `node ${level}`, transform: `translate(${x} ${y})`, role: "button", tabindex: 0, "aria-label": name },
+      svg("title", {}, name), svg("rect", { class: "face", width: w, height: NODE_H }),
+      svg("text", { x: w / 2, y: 21 }, top), svg("text", { x: w / 2, y: 38, class: "score" }, under));
+    node.addEventListener("click", action);
+    node.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); action(); } });
+    cards.append(node);
+  };
+  cases.forEach((item, i) => {
+    const date = `${item.start.slice(8, 10)}.${item.start.slice(5, 7)}, ${item.start.slice(11, 16)}`;
+    card(0, i * STEP, CARD_W, levels[item.risk >= 70 ? "высокий" : item.risk >= 40 ? "средний" : "низкий"], item.kind, `${date}, риск ${item.risk}`, `Дело: ${item.kind}, ${date}, риск ${item.risk}`, () => onCase(item));
+  });
+  for (const { link, y } of spots) {
+    const risk = score(link.account);
+    card(right, y, NODE_W, risk >= 70 ? "high" : risk >= 40 ? "mid" : "low", cut(link.account), `риск ${risk}`, `Счёт ${link.account}, риск ${risk}`, () => onAccount(link.account));
+    for (const key of Object.keys(link.roles)) {
+      const from = rowOf.get(key) * STEP + NODE_H / 2, to = y + NODE_H / 2;
+      lines.append(svg("path", { d: `M${CARD_W} ${from} C${CARD_W + GAP / 2} ${from} ${right - GAP / 2} ${to} ${right} ${to}`, class: "edge risk" }));
+    }
+  }
+  picture.append(lines, cards);
+  const area = document.createElement("div");
+  area.className = "graph-area";
+  area.append(picture);
+  picture.setAttribute("width", width);
+  picture.setAttribute("height", height);
+  picture.style.cssText = "max-width:100%;height:auto;margin:0 auto;display:block";
+  return area;
+}

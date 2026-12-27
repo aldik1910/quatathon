@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from trace_lite.loader import REQUIRED, DataError, load_csv
+from trace_lite.scoring import analyze
 
 ROOT = Path(__file__).parent.parent
 DEMO = (ROOT / "data/transactions.csv").read_text(encoding="utf-8")
@@ -65,3 +66,18 @@ def test_wrong_amount_is_skipped_with_warning(text):
 def test_extra_fields_skip_only_that_row():
     data, warnings = load_csv(file(GOOD, GOOD.replace("T1", "T2") + ",1,2", GOOD.replace("T1", "T3")))
     assert list(data["transaction_id"]) == ["T1", "T3"] and "лишние поля" in warnings[0]
+
+
+def test_account_case_does_not_hide_schemes():
+    """Счёт acc0001 вместо ACC0001 не прячет схему, и мы об этом предупреждаем."""
+    text = (ROOT / "data/transactions.csv").read_text(encoding="utf-8")
+    header, *rows = text.splitlines()
+    changed = []
+    for row in rows:
+        cells = row.split(",")
+        cells[2], cells[6] = cells[2].lower(), cells[6].upper()
+        changed.append(",".join(cells))
+    data, warnings = load_csv("\n".join([header, *changed]).encode())
+    usual = analyze(load_csv(text.encode())[0]).transactions
+    assert analyze(data).transactions["risk_score"].tolist() == usual["risk_score"].tolist()
+    assert len(warnings) == 1

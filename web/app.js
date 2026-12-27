@@ -265,11 +265,12 @@ function casesPage(key) {
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: клиент подтвердил покупку машины", oninput: () => { work.notes[item.key] = note.value; remember(); } });
   note.value = work.notes[item.key] || "";
   const status = () => work.statuses[item.key] || state.statuses[0];
+  const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     h("div", {}, h("h1", {}, "Дела"), counter), h("div", { class: "progress" }, bar),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time)), scoreView(item.risk)),
+      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
       h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); })),
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note)),
@@ -280,6 +281,34 @@ function casesPage(key) {
     if (now) list.scrollTop = now.offsetTop - list.offsetTop - 60;
     if (key && innerWidth <= 1080) document.getElementById("detail").scrollIntoView();
   });
+  return page;
+}
+
+/* Группы: какие дела связаны через общие счета */
+const groupName = index => `Группа ${index + 1}`;
+function groupsPage(chosen) {
+  const { groups, cases } = state, alone = cases.length - groups.reduce((sum, g) => sum + g.cases.length, 0);
+  if (!groups.length) return simple("Связанных дел нет", "Группа появляется, когда один и тот же счёт участвует в двух и более делах. В этом файле таких счетов нет.");
+  const index = groups[Number(chosen) - 1] ? Number(chosen) - 1 : 0, group = groups[index];
+  const byKey = new Map(cases.map(c => [c.key, c])), items = group.cases.map(key => byKey.get(key)), main = group.links[0];
+  const first = Object.keys(main.roles).map(key => byKey.get(key));
+  const caseLink = item => h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `${item.kind}, ${day(item.start)}`);
+  const page = h("section", { class: "page" }, h("div", { class: "wrap" },
+    h("div", {}, h("h1", {}, "Группы счетов"), h("p", { class: "lead" }, `${plural(cases.length - alone, "дело связано", "дела связаны", "дел связаны")} общими счетами в ${plural(groups.length, "группу", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."}`)),
+    h("div", { class: "split" },
+      h("div", { class: "list" }, groups.map((g, i) => h("a", { class: "case", href: `#groups/${i + 1}`, "aria-current": i === index ? "true" : null },
+        h("span", { class: "badge count" }, String(g.cases.length)), h("span", {}, h("strong", {}, groupName(i)),
+          h("small", {}, `${plural(g.cases.length, "дело", "дела", "дел")}, ${plural(g.accounts, "счёт", "счёта", "счетов")}`)))),
+        alone ? h("p", { class: "mute small-text" }, `Ещё ${plural(alone, "дело", "дела", "дел")} без связи с другими.`) : null),
+      h("article", { class: "card detail", id: "detail" },
+        h("div", {}, h("h2", {}, groupName(index)),
+          h("p", { style: "margin-top:10px" }, `Начните со счёта ${main.account}: он есть в ${plural(first.length, "деле", "делах", "делах")} этой группы.`)),
+        groupGraph(items, group.links, { score: account => state.accountById.get(account).risk_score, onCase: item => go("cases", item.key), onAccount: openAccount }),
+        h("p", { class: "small-text mute" }, "Слева дела по порядку времени, справа общие счета. Нажмите на дело или счёт, чтобы открыть."),
+        h("div", {}, h("h3", { style: "margin-bottom:10px" }, "Чем связаны дела"), h("ul", { class: "reasons" }, group.links.map(link =>
+          h("li", {}, accountLink(link.account), ": ", Object.entries(link.roles).flatMap(([key, role], i) => [i ? "; " : "", caseLink(byKey.get(key)), ` (${role} деньги)`]))))),
+        h("p", { class: "small-text mute" }, "Общий счёт не доказывает, что люди действовали вместе: в группу может попасть и честный человек. Поэтому группа не меняет риск-скор, а только подсказывает, какие дела смотреть рядом. Магазины дела не связывают.")))));
+  page.addEventListener("shown", () => { if (chosen && innerWidth <= 1080) document.getElementById("detail").scrollIntoView(); });
   return page;
 }
 
@@ -317,7 +346,7 @@ function risksPage() {
       } }, title + (name === query.sort ? (query.down ? " ↓" : " ↑") : "")) : title)))),
     h("tbody", {}, found.slice(0, query.shown).map(row => h("tr", { class: "pick", "aria-selected": String(row === picked), onclick: () => pick(row) },
       h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish" }, idOf(row))), cells(row), h("td", { class: "why" }, row.reasons[0])))))),
-    found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : null);
+    found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : "");
     side.hidden = false;
     const accounts = isTx() ? [...new Set([picked.sender_account, picked.receiver_account])] : [picked.account];
     const age = picked.sender_account_age_days;
@@ -408,7 +437,7 @@ function checkPage() {
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
 /* Переходы и файл */
-const PAGES = { home: homePage, cases: casesPage, risks: risksPage, graph: graphPage, check: checkPage };
+const PAGES = { home: homePage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;

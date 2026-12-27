@@ -4,9 +4,11 @@ import pytest
 
 from trace_lite.cases import build_cases
 from trace_lite.graph import build_graph, layout_account, layout_flow, money_steps
+from trace_lite.groups import build_groups
 from trace_lite.loader import load_csv
 from trace_lite.quality import SCHEMES, check, make_world
 from trace_lite.report import make_report
+from trace_lite.rules import Context
 from trace_lite.scoring import analyze
 
 ROOT = Path(__file__).parent.parent
@@ -57,3 +59,21 @@ def test_quality_is_repeatable_and_honest():
     totals, table = check(worlds=2)
     assert totals["hits"] + totals["false"] == totals["flagged"]
     assert list(table["Схема"]) == list(SCHEMES) and (table["Подбросили"] == 4).all()
+
+
+def test_groups_connect_cases_through_shared_accounts(analysis):
+    """Дела связаны только общими счетами, магазин их не объединяет, оценки не меняются."""
+    before = analysis.transactions["risk_score"].tolist()
+    cases = build_cases(analysis)
+    scores = dict(zip(analysis.accounts["account"], analysis.accounts["risk_score"]))
+    groups = build_groups(analysis.transactions, cases, scores)
+    assert [len(g.cases) for g in groups] == [8, 3, 3, 2, 2]
+    assert groups[0].links[0].account == "ACC0188" and len(groups[0].links[0].roles) == 3
+    keys = [c.key for g in groups for c in g.cases]
+    assert len(keys) == len(set(keys))
+    shops = Context(analysis.transactions).shops
+    for group in groups:
+        for link in group.links:
+            assert len(link.roles) >= 2
+            assert link.account not in shops or "получил" not in link.roles.values()
+    assert before == analysis.transactions["risk_score"].tolist()

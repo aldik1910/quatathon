@@ -8,6 +8,8 @@ import io
 
 import pandas as pd
 
+from .rules import CITIES
+
 REQUIRED = [
     "transaction_id", "timestamp", "sender_account", "receiver_account",
     "amount", "channel", "city", "sender_account_age_days",
@@ -82,6 +84,22 @@ def _parse_amounts(raw: pd.Series) -> pd.Series:
     return pd.to_numeric(text.where(~unclear), errors="coerce")
 
 
+def _same_spelling(df: pd.DataFrame) -> int:
+    """acc0001 и ACC0001 - один счёт: берём запись, которая встретилась первой. Возвращает число исправленных ячеек."""
+    accounts = ["sender_account", "receiver_account"]
+    known, fixed = {}, 0
+    for name in pd.unique(df[accounts].to_numpy().ravel()):
+        known.setdefault(name.casefold(), name)
+    for column in accounts:
+        usual = df[column].map(lambda name: known[name.casefold()])
+        fixed += int((usual != df[column]).sum())
+        df[column] = usual
+    cities = {city.casefold(): city for city in CITIES}
+    df["city"] = df["city"].map(lambda city: cities.get(city.casefold(), city))
+    df["channel"] = df["channel"].str.lower()
+    return fixed
+
+
 def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
     if not content.strip():
@@ -126,6 +144,9 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
         raise DataError("В файле нет ни одной корректной транзакции." + reason)
 
     warnings = []
+    fixed = _same_spelling(df)
+    if fixed:
+        warnings.append(f"Один и тот же счёт записан большими и маленькими буквами. Считаем его одним счётом, исправлено мест: {fixed}.")
     if details:
         warnings.append(f"Пропущено строк с ошибками: {bad.sum() + broken}. Причины: {'; '.join(details)}.")
     if duplicate.any():

@@ -13,6 +13,7 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 
 from trace_lite.cases import STATUSES, build_cases
+from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
 from trace_lite.quality import check
@@ -44,6 +45,7 @@ class Workspace:
         self.tracer = Tracer(self.tx)
         self.graph = build_graph(self.tx)
         self.scores = dict(zip(self.accounts["account"], self.accounts["risk_score"]))
+        self.groups = build_groups(self.tx, self.cases, self.scores)
 
     def rows(self, tx_ids):
         return self.tx[self.tx["transaction_id"].isin(tx_ids)]
@@ -115,7 +117,10 @@ def as_json(work: Workspace) -> Response:
         big_amount=BIG_AMOUNT, statuses=STATUSES,
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat()}
-               for c in work.cases])
+               for c in work.cases],
+        groups=[{"cases": [c.key for c in g.cases], "accounts": g.accounts,
+                 "links": [{"account": link.account, "roles": link.roles} for link in g.links]}
+                for g in work.groups])
 
 
 @app.get("/")
