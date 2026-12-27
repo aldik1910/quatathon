@@ -1,4 +1,4 @@
-// Страница TRACE Lite. Данные и оценки считает сервер, здесь только показ.
+// Страница Outflow. Данные и оценки считает сервер, здесь только показ.
 "use strict";
 
 const main = document.getElementById("main"), messages = document.getElementById("messages");
@@ -117,9 +117,9 @@ function pdfButton(label, filename, request, style = "btn violet") {
     button.disabled = false;
   } }, label);
 }
-const reportButton = body => pdfButton("Скачать отчёт PDF", "trace-lite-report.pdf", () =>
+const reportButton = body => pdfButton("Скачать отчёт PDF", "outflow-report.pdf", () =>
   ["/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, ...body() }) }]);
-const summaryButton = (style = "btn violet") => pdfButton("Общий отчёт по файлу, PDF", "trace-lite-summary.pdf", () =>
+const summaryButton = (style = "btn violet") => pdfButton("Общий отчёт по файлу, PDF", "outflow-summary.pdf", () =>
   [`/api/summary.pdf?${new URLSearchParams({ file: state.file || "", name: state.name || "" })}`], style);
 function markButton(id) {
   const button = h("button", { type: "button", class: "btn", onclick: () => {
