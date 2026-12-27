@@ -21,7 +21,7 @@ function h(tag, props = {}, ...children) {
     else if (name === "class") node.className = value;
     else node.setAttribute(name, value === true ? "" : value);
   }
-  node.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+  node.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false));
   return node;
 }
 const number = value => Math.round(value).toLocaleString("ru-RU");
@@ -41,18 +41,36 @@ function lasted(item) {
 const badge = (score, small) => h("span", { class: `badge ${LEVELS[levelOf(score)]}${small ? " s" : ""}`, title: `Риск ${score} из 100` }, String(score));
 const go = (...parts) => { location.hash = parts.map(encodeURIComponent).join("/"); };
 
-async function ask(url, options) {
-  const csv = state && state.csv;
-  let answer;
-  try {
-    answer = await fetch(url, options);
-    if (answer.status === 410 && csv) {  // этот сервер не видел наш файл: повторяем запрос вместе с ним
-      const form = new FormData();
-      form.append("csv", csv, "file.csv");
-      if (options && options.body) form.append("asked", options.body);
-      answer = await fetch(url, { method: "POST", body: form });
-    }
-  } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
+// Свой файл держим в памяти браузера: он переживёт и обновление страницы, и перезапуск сервера
+let ownFile = null;  // { id, name, csv }
+function storage(mode, action) {
+  return new Promise((done, fail) => {
+    const opening = indexedDB.open("outflow", 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("files");
+    opening.onerror = () => fail(opening.error);
+    opening.onsuccess = () => {
+      const deal = opening.result.transaction("files", mode), request = action(deal.objectStore("files"));
+      deal.oncomplete = () => { opening.result.close(); done(request.result); };
+      deal.onabort = () => { opening.result.close(); fail(deal.error); };
+    };
+  });
+}
+const keepFile = file => storage("readwrite", files => files.put(file, "own"));
+const readFile = () => storage("readonly", files => files.get("own"));
+const forgetFile = () => storage("readwrite", files => files.delete("own"));
+
+async function send(url, options) {
+  try { return await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
+}
+async function ask(url, options = {}) {
+  let answer = await send(url, options);
+  if (answer.status === 410 && ownFile) {  // сервер забыл файл: повторяем запрос вместе с ним
+    const form = options.body instanceof FormData ? options.body : new FormData();
+    form.append("csv", ownFile.csv, "own.csv");
+    if (options.body && options.body !== form) form.append("asked", options.body);
+    answer = await send(url, { method: "POST", body: form });
+  }
+  if (answer.status === 413) throw new Error("Файл слишком большой для сервера. Разделите его на части.");
   if (!answer.ok) {
     const body = await answer.json().catch(() => ({}));
     throw new Error(body.error || "Ошибка на сервере. Попробуйте ещё раз.");
@@ -61,8 +79,8 @@ async function ask(url, options) {
 }
 const api = (name, params = {}) => ask(`/api/${name}?` + new URLSearchParams({ file: state.file, ...params })).then(a => a.json());
 
-function say(text, kind = "") {
-  const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
+function say(text, kind = "", action = null) {
+  const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), action, h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
   messages.append(line);
 }
 
@@ -247,13 +265,14 @@ function casesPage(key) {
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: клиент подтвердил покупку машины", oninput: () => { work.notes[item.key] = note.value; remember(); } });
   note.value = work.notes[item.key] || "";
   const status = () => work.statuses[item.key] || state.statuses[0];
+  const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", {}, h("h1", {}, "Дела"), counter), h("div", { class: "progress" }, bar),
+    pageHead("Дела", counter, drawerScene()), h("div", { class: "progress" }, bar),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time)), scoreView(item.risk)),
+      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
-      h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); })),
+      h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); if (value === "Закрыто") stampOn(list.querySelector("[aria-current]")); })),
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note)),
       h("div", { class: "row" }, reportButton(() => ({ case: item.key, status: status(), note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
@@ -263,6 +282,88 @@ function casesPage(key) {
     if (key && innerWidth <= 1080) document.getElementById("detail").scrollIntoView();
   });
   return page;
+}
+
+/* Группы: какие дела связаны через общие счета */
+const groupName = index => `Группа ${index + 1}`;
+function groupsPage(chosen) {
+  const { groups, cases } = state, alone = cases.length - groups.reduce((sum, g) => sum + g.cases.length, 0);
+  if (!groups.length) return simple("Связанных дел нет", "Группа появляется, когда один и тот же счёт участвует в двух и более делах. В этом файле таких счетов нет.");
+  const index = groups[Number(chosen) - 1] ? Number(chosen) - 1 : 0, group = groups[index];
+  const byKey = new Map(cases.map(c => [c.key, c])), items = group.cases.map(key => byKey.get(key)), main = group.links[0];
+  const first = Object.keys(main.roles).map(key => byKey.get(key));
+  const caseLink = item => h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `${item.kind}, ${day(item.start)}`);
+  const page = h("section", { class: "page" }, h("div", { class: "wrap" },
+    pageHead("Группы счетов", h("p", { class: "lead" }, `${plural(cases.length - alone, "дело связано", "дела связаны", "дел связаны")} общими счетами в ${plural(groups.length, "группу", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."}`), moleculesScene(index)),
+    h("div", { class: "split" },
+      h("div", { class: "list" }, groups.map((g, i) => h("a", { class: "case", href: `#groups/${i + 1}`, "aria-current": i === index ? "true" : null },
+        h("span", { class: "badge count" }, String(g.cases.length)), h("span", {}, h("strong", {}, groupName(i)),
+          h("small", {}, `${plural(g.cases.length, "дело", "дела", "дел")}, ${plural(g.accounts, "счёт", "счёта", "счетов")}`)))),
+        alone ? h("p", { class: "mute small-text" }, `Ещё ${plural(alone, "дело", "дела", "дел")} без связи с другими.`) : null),
+      h("article", { class: "card detail", id: "detail" },
+        h("div", {}, h("h2", {}, groupName(index)),
+          h("p", { style: "margin-top:10px" }, `Начните со счёта ${main.account}: он есть в ${plural(first.length, "деле", "делах", "делах")} этой группы.`)),
+        groupGraph(items, group.links, { score: account => state.accountById.get(account).risk_score, onCase: item => go("cases", item.key), onAccount: openAccount }),
+        h("p", { class: "small-text mute" }, "Слева дела по порядку времени, справа общие счета. Нажмите на дело или счёт, чтобы открыть."),
+        h("div", {}, h("h3", { style: "margin-bottom:10px" }, "Чем связаны дела"), h("ul", { class: "reasons" }, group.links.map(link =>
+          h("li", {}, accountLink(link.account), ": ", Object.entries(link.roles).flatMap(([key, role], i) => [i ? "; " : "", caseLink(byKey.get(key)), ` (${role} деньги)`]))))),
+        h("p", { class: "small-text mute" }, "Общий счёт не доказывает, что люди действовали вместе: в группу может попасть и честный человек. Поэтому группа не меняет риск-скор, а только подсказывает, какие дела смотреть рядом. Магазины дела не связывают.")))));
+  page.addEventListener("shown", () => { if (chosen && innerWidth <= 1080) document.getElementById("detail").scrollIntoView(); });
+  return page;
+}
+
+/* ИИ-ассистент: справка по счёту, всегда черновик */
+function explainBox(account) {
+  const box = h("div", {}), draw = data => box.replaceChildren(h("div", { class: "draft" },
+    h("p", { class: "draft-mark" }, "Черновик для аналитика"),
+    data.text.split(/\n+/).map(part => h("p", {}, part)),
+    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
+  const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
+    button.disabled = true; button.textContent = "Готовлю справку…";
+    try {
+      draw(await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json());
+    } catch (error) { button.disabled = false; button.textContent = "Объяснить этот счёт"; say(error.message, "bad"); }
+  } }, "Объяснить этот счёт");
+  box.append(button);
+  return box;
+}
+
+/* Крипта: второй CSV и связи счетов с кошельками */
+const cryptoInput = document.getElementById("crypto-file");
+let cryptoState = null;  // { bank, name, file, data } для открытого банковского файла
+async function openCrypto(file) {
+  const form = new FormData(), bank = state.file;
+  form.append("file", bank);
+  if (file) form.append("crypto", file, "crypto.csv");
+  const data = await (await ask("/api/crypto", { method: "POST", body: form })).json();
+  if (bank === state.file) cryptoState = { bank, name: file ? file.name : "", data };
+}
+function cryptoPage() {
+  if (cryptoState && cryptoState.bank !== state.file) cryptoState = null;
+  const load = async (button, file) => {
+    const text = button.textContent, mine = drawing;
+    button.disabled = true; button.textContent = "Ищу связи…";
+    try { await openCrypto(file); if (mine === drawing) show(); } catch (error) { button.disabled = false; button.textContent = text; say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
+  };
+  const choose = h("button", { type: "button", class: "btn violet", onclick: () => { cryptoInput.onchange = () => { const file = cryptoInput.files[0]; cryptoInput.value = ""; if (file) load(choose, file); }; cryptoInput.click(); } }, "Загрузить CSV с криптой");
+  const sample = h("button", { type: "button", class: "btn quiet", onclick: () => load(sample, null) }, "Открыть учебный пример");
+  const top = [pageHead("Из банка в крипту", h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма."), bridgeScene()),
+    h("div", { class: "row" }, choose, sample)];
+  const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
+  if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Подключаться к настоящему блокчейну не нужно.")));
+  const { data, name } = cryptoState;
+  const item = (title, risk, text, graph, extra) => h("article", { class: "card detail" }, h("div", { class: "row between" }, h("h2", {}, title), risk), h("p", {}, text), moneyGraph(graph, { maxScale: 1 }), extra);
+  return wrap(
+    h("p", { class: "mute" }, `${name ? `Файл ${name}` : "Учебный пример, все кошельки вымышлены"}: ${plural(data.count, "перевод", "перевода", "переводов")}, ${plural(data.wallets, "кошелёк", "кошелька", "кошельков")}, ${money(data.total)}.`),
+    data.warnings.map(text => h("p", { class: "note-line" }, text)),
+    h("h2", {}, data.links_total ? `${plural(data.links_total, "возможная связь", "возможные связи", "возможных связей")} со счетами` : "Связей со счетами не нашлось"),
+    data.links_total ? null : h("p", {}, "Ни одна крупная сумма на кошельках не похожа на деньги, которые перед этим пришли на счёт из открытого банковского файла."),
+    data.links.map(l => item(`${l.account} и ${l.wallet}`, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(l.account) }, `Связи ${l.account}`), l.text, l.graph)),
+    data.unclear ? h("p", { class: "mute" }, `Ещё для ${plural(data.unclear, "перевода", "переводов", "переводов")} подошло сразу несколько счетов. Такие связи не показываем, чтобы не угадывать.`) : null,
+    data.schemes_total ? h("h2", {}, "Схемы между кошельками") : null,
+    data.schemes.map(s => item(s.kind, badge(s.risk), s.text, s.graph)),
+    data.links_total > data.links.length || data.schemes_total > data.schemes.length ? h("p", { class: "mute" }, `Показаны первые ${data.links.length} связей и ${data.schemes.length} схем.`) : null,
+    h("p", { class: "small-text mute" }, "Пунктир означает предположение: деньги пришли на счёт, и за 3 часа на кошельке появилось 90–100% этой суммы. Совпадение может быть случайным, подтвердить его может только биржа. На риск-скор банковских операций и results.csv крипта не влияет."));
 }
 
 /* Операции и счета */
@@ -306,6 +407,7 @@ function risksPage() {
     side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), scoreView(picked.risk_score), reasonsView(picked.reasons),
       isTx() && h("p", { class: "small-text mute" }, `${moment(picked.timestamp)}. ${picked.city}, канал ${picked.channel}. Счёту отправителя ${age === null ? "неизвестно сколько дней" : plural(age, "день", "дня", "дней")}.`),
       !isTx() && h("p", { class: "small-text mute" }, `Отправил ${plural(picked.sent_count, "раз", "раза", "раз")}, получил ${plural(picked.received_count, "раз", "раза", "раз")}.`),
+      !isTx() && explainBox(picked.account),
       h("div", { class: "stack" }, markButton(idOf(picked)),
         isTx() && picked.amount >= state.big_amount && h("button", { type: "button", class: "btn violet", onclick: () => go("graph", "path", picked.transaction_id) }, "Найти, куда ушли деньги"),
         accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`)))].filter(Boolean));
@@ -314,7 +416,10 @@ function risksPage() {
   search.value = query.text;
   draw();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", { class: "tools" }, h("h1", {}, "Операции и счета"), h("div", { class: "row" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))),
+    pageHead("Операции и счета", h("div", {}, h("p", { class: "lead" }, "Выберите строку, и справа появится причина оценки."), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
+      query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] };
+      show(); document.querySelector(".side").scrollIntoView({ block: "center" });
+    })),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
     }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
@@ -324,7 +429,7 @@ function risksPage() {
 function graphPage(mode = "path", id = "") {
   const modes = segmented("Что показать", [["path", "Путь денег"], ["account", "Счёт и соседи"]], mode, value => go("graph", value));
   const body = h("div", {});
-  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, h("div", { class: "tools" }, h("h1", {}, mode === "path" ? "Путь денег" : "Связи счёта"), modes), body));
+  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(mode === "path" ? "Путь денег" : "Связи счёта", h("div", {}, h("p", { class: "lead" }, mode === "path" ? "Выберите крупный перевод: увидите, откуда пришли деньги и куда ушли." : "Выберите счёт: увидите, кто прислал ему деньги и кому он отправил."), h("div", { style: "margin-top:18px" }, modes)), riverScene()), body));
   (mode === "account" ? accountView : pathView)(body, id);
   return page;
 }
@@ -357,7 +462,7 @@ function accountView(body, id) {
     value => go("graph", "account", value));
   const graph = h("div", { class: "card detail" }), table = h("div", { class: "card", style: "margin-top:26px" });
   const load = () => fill(graph, api("account", { account, steps: accountSteps }), data => {
-    table.replaceChildren(h("h3", { style: "margin-bottom:8px" }, "Операции счёта"), rowsTable(data.tx_ids));
+    table.replaceChildren(h("div", { style: "margin-bottom:22px" }, explainBox(account)), h("h3", { style: "margin-bottom:8px" }, "Операции счёта"), rowsTable(data.tx_ids));
     return [moneyGraph(data, { focus: account, onNode: openAccount }), legend(),
       h("p", { class: "mute small-text" }, "Слева те, кто прислал деньги, справа те, кому счёт отправил." + (data.hidden ? ` Чтобы граф читался, скрыли менее рискованные счета: ${data.hidden}.` : ""))];
   });
@@ -371,8 +476,8 @@ function accountView(body, id) {
 /* Проверка */
 function checkPage() {
   const result = h("div", {}), start = h("button", { type: "button", class: "btn", onclick: async () => {
-    start.disabled = true; start.textContent = "Ищу схемы в 20 файлах…";
-    try { state.check = await api("check"); show(); } catch (error) { say(error.message, "bad"); start.disabled = false; start.textContent = "Запустить проверку"; }
+    start.disabled = true; start.textContent = "Ищу схемы в 20 файлах…"; state.checking = true;
+    try { state.check = await api("check"); state.checking = false; show(); } catch (error) { state.checking = false; say(error.message, "bad"); start.disabled = false; start.textContent = "Запустить проверку"; }
   } }, "Запустить проверку");
   function show() {
     const data = state.check, percent = value => `${Math.round(value * 100)}%`;
@@ -382,15 +487,16 @@ function checkPage() {
     h("div", { class: "card" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
       h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))))),
     h("p", { class: "mute small-text", style: "margin-top:22px;max-width:52em" }, "Схема найдена, если высокий риск получила хотя бы половина её операций. Данные придумали мы сами, поэтому это не точность на реальных переводах и не оценка жюри."));
+    rollNumbers(result);
   }
   if (state.check) show(); else result.append(start);
-  return h("section", { class: "page" }, h("div", { class: "wrap" }, h("div", {}, h("h1", {}, "Проверяем сами себя"),
-    h("p", { class: "lead" }, "Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила.")), result));
+  return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверяем сами себя",
+    h("p", { class: "lead" }, "Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила."), sieveScene()), result));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
 /* Переходы и файл */
-const PAGES = { home: homePage, cases: casesPage, risks: risksPage, graph: graphPage, check: checkPage };
+const PAGES = { home: homePage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;
@@ -401,14 +507,19 @@ function show() {
   const page = PAGES[name](...parts.slice(1).filter(Boolean));
   main.replaceChildren(page);
   scrollTo(0, 0);
+  page.classList.add("arrive");
   page.dispatchEvent(new Event("shown"));
+  rollNumbers(page);
   document.querySelectorAll(".tabs a").forEach(link => {
-    if (link.hash === "#" + name) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+    if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
+    link.setAttribute("aria-current", "page");
+    link.parentElement.scrollLeft = link.offsetLeft - link.parentElement.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
+    moveMarker(link);
   });
 }
-function open(data, name, csv = null) {
+function open(data, name) {
   const check = state && state.check;
-  state = { ...data, check, name: name || "", csv };
+  state = { ...data, check, name: name || "" };
   state.byId = new Map(data.transactions.map(t => [t.transaction_id, t]));
   state.accountById = new Map(data.accounts.map(a => [a.account, a]));
   state.oneYear = data.transactions[0].timestamp.slice(0, 4) === data.transactions[data.transactions.length - 1].timestamp.slice(0, 4);
@@ -425,8 +536,10 @@ async function upload(file) {
   try {
     const csv = new Blob([await file.arrayBuffer()]);  // копия: файл на диске могут изменить или удалить
     const data = await (await ask("/api/file", { method: "POST", body: csv })).json();
-    open(data, file.name, csv);
-    say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good");
+    ownFile = { id: data.file, name: file.name, csv };
+    await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
+    open(data, file.name);
+    say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
     if (location.hash === "#home" || !location.hash) show(); else go("home");
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
@@ -439,11 +552,31 @@ document.getElementById("theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem("trace-theme", theme); } catch (error) { /* запоминать негде */ }
 });
+const motionButton = document.getElementById("motion"), motionText = () => { motionButton.textContent = calmMotion.matches ? "Включить анимацию" : "Выключить анимацию"; document.documentElement.classList.toggle("calm", calmMotion.matches); };
+motionButton.addEventListener("click", () => {
+  try { localStorage.setItem("outflow-motion", calmMotion.matches ? "on" : "off"); } catch (error) { /* запоминать негде */ }
+  motionText(); show();
+});
+motionText();
 const drop = document.getElementById("drop");
 addEventListener("dragover", event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) drop.hidden = false; });
 addEventListener("dragleave", event => { if (!event.relatedTarget) drop.hidden = true; });
 addEventListener("drop", event => { event.preventDefault(); drop.hidden = true; upload(event.dataTransfer.files[0]); });
-addEventListener("hashchange", show);
+addEventListener("hashchange", () => { messages.querySelectorAll(".bad").forEach(line => line.remove()); show(); });
 addEventListener("pointerdown", event => document.querySelectorAll(".picker").forEach(box => box.closeIfOutside(event.target)));
-fetch("/api/file").then(answer => (answer.ok ? answer.json() : Promise.reject())).then(data => { open(data); show(); })
-  .catch(() => { main.replaceChildren(simple("Данные не открылись", "Перезапустите программу командой python app.py и обновите страницу.")); });
+const demoButton = () => h("button", { type: "button", onclick: async () => { await forgetFile().catch(() => {}); location.hash = "home"; location.reload(); } }, "Вернуть демо-данные");
+async function start() {
+  ownFile = await readFile().catch(() => null) || null;
+  if (ownFile) {
+    try {
+      const data = await (await ask(`/api/file?file=${ownFile.id}`)).json();
+      open(data, ownFile.name);
+      show();
+      say(`Открыт ваш файл ${ownFile.name}.`, "good", demoButton());
+      return;
+    } catch (error) { ownFile = null; }  // файл не открылся: показываем демо-данные
+  }
+  open(await (await ask("/api/file")).json());
+  show();
+}
+start().catch(() => { main.replaceChildren(simple("Данные не открылись", "Перезапустите программу командой python app.py и обновите страницу.")); });

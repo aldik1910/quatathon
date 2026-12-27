@@ -122,6 +122,15 @@ def test_salary_is_low_risk_in_demo_file():
     assert (salary["risk_score"] < 40).all()
 
 
+def test_possible_victim_account_is_not_red():
+    """Деньги увели одним переводом: операция рискованная, а счёт владельца красным не становится."""
+    result = analyze(load_csv((ROOT / "data/transactions.csv").read_bytes())[0])
+    risk = result.accounts.set_index("account")["risk_score"]
+    assert (risk[["ACC0217", "ACC0214", "ACC0076", "ACC0158", "ACC0054"]] < 70).all()
+    first = result.transactions.query("sender_account == 'ACC0217' and amount == 900000")
+    assert (first["risk_score"] >= 70).all() and len(first) == 1
+
+
 def test_night_series_is_high_risk_in_demo_file():
     """Три счёта около трёх часов ночи отправили деньги пяти разным людям каждый."""
     tx = analyze(load_csv((ROOT / "data/transactions.csv").read_bytes())[0]).transactions

@@ -12,7 +12,10 @@ from threading import Lock
 
 from flask import Flask, Response, abort, jsonify, request
 
+from trace_lite.assistant import collect, explain
 from trace_lite.cases import STATUSES, build_cases
+from trace_lite.crypto import study
+from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
 from trace_lite.quality import check
@@ -25,6 +28,7 @@ ROOT = Path(__file__).parent
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей
 MAX_NOTE = 2000
+MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
 app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -44,6 +48,8 @@ class Workspace:
         self.tracer = Tracer(self.tx)
         self.graph = build_graph(self.tx)
         self.scores = dict(zip(self.accounts["account"], self.accounts["risk_score"]))
+        self.groups = build_groups(self.tx, self.cases, self.scores)
+        self.drafts = {}
 
     def rows(self, tx_ids):
         return self.tx[self.tx["transaction_id"].isin(tx_ids)]
@@ -119,7 +125,10 @@ def as_json(work: Workspace) -> Response:
         big_amount=BIG_AMOUNT, statuses=STATUSES,
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat()}
-               for c in work.cases])
+               for c in work.cases],
+        groups=[{"cases": [c.key for c in g.cases], "accounts": g.accounts,
+                 "links": [{"account": link.account, "roles": link.roles} for link in g.links]}
+                for g in work.groups])
 
 
 @app.get("/")
@@ -135,7 +144,7 @@ def get_file():
 @app.post("/api/file")
 def upload():
     try:
-        return as_json(open_file(request.get_data()))
+        return as_json(open_file(request.files["csv"].read() if "csv" in request.files else request.get_data()))
     except DataError as error:
         abort(400, str(error))
 
@@ -174,9 +183,46 @@ def get_account():
                    tx_ids=work.account_rows(account)["transaction_id"].tolist())
 
 
+def question() -> dict:
+    """Запрос в виде JSON. Если страница приложила забытый файл, JSON лежит в поле формы."""
+    try:
+        asked = json.loads(request.form["asked"]) if "asked" in request.form else request.get_json()
+    except ValueError:
+        asked = None
+    return asked if isinstance(asked, dict) else abort(400, "Непонятный запрос.")
+
+
+@app.post("/api/explain")
+def explain_account():
+    """Справка по счёту: пишет ИИ, а без ключа или сети её собирают правила."""
+    asked = question()
+    work, account = current(asked.get("file")), asked.get("account")
+    if account not in work.scores:
+        abort(404, "Такого счёта нет в этом файле.")
+    draft = work.drafts.get(account)
+    if not draft:
+        info = next(work.accounts[work.accounts["account"] == account].itertuples(index=False))
+        draft = explain(collect(account, info, work.account_rows(account), work.cases))
+        if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
+            work.drafts[account] = draft
+    return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note)
+
+
+@app.post("/api/crypto")
+def crypto():
+    """Второй CSV: криптопереводы. Файл не храним, ответ сразу со всеми графами."""
+    work = current(request.form.get("file"))
+    sample = request.files.get("crypto")
+    content = sample.read() if sample else (ROOT / "data" / "crypto_demo.csv").read_bytes()
+    try:
+        return jsonify(study(work.tx, work.accounts, content))
+    except DataError as error:
+        abort(400, str(error))
+
+
 @app.post("/api/report")
 def report():
-    asked = request.get_json() if request.is_json else json.loads(request.form.get("asked") or "{}")
+    asked = question()
     work = current(asked.get("file"))
     note = str(asked.get("note") or "")[:MAX_NOTE]
     status = asked.get("status") if asked.get("status") in STATUSES else ""

@@ -1,8 +1,11 @@
 """Проверяем ответы сервера без браузера."""
+import io
+import json
 from pathlib import Path
 
 import pytest
 
+import app as app_module
 from app import app
 from trace_lite.graph import MAX_NODES, build_graph, layout_account, layout_flow, neighborhood
 from trace_lite.loader import REQUIRED, load_csv
@@ -115,25 +118,42 @@ def test_summary_report_for_uploaded_file(client):
     assert client.get("/api/summary.pdf", query_string={"file": "0000000000000000"}).status_code == 410
 
 
+def test_server_restores_forgotten_file(client):
+    """Сервер перезапустился: страница повторяет запрос и прикладывает файл, номер файла не меняется."""
+    csv = (ROOT / "data/demo.csv").read_bytes()
+    key = client.post("/api/file", data=csv).get_json()["file"]
+    saved = client.get(f"/api/results.csv?file={key}").data
+
+    def again(url, **fields):
+        app_module._opened.clear()
+        return client.post(url, data={"csv": (io.BytesIO(csv), "own.csv"), **fields})
+
+    assert again(f"/api/results.csv?file={key}").data == saved
+    opened = again(f"/api/file?file={key}").get_json()
+    account = opened["cases"][0]["accounts"][0]
+    assert opened["file"] == key
+    for url in (f"/api/case?file={key}&key={opened['cases'][0]['key']}", f"/api/paths?file={key}",
+                f"/api/account?file={key}&account={account}", f"/api/summary.pdf?file={key}"):
+        assert again(url).status_code == 200, url
+    asked = json.dumps({"file": key, "account": account})
+    assert again("/api/report", asked=asked).data.startswith(b"%PDF")
+
+
 def test_forgotten_file_is_sent_again(client):
     """Другой сервер файла не видел: страница прикладывает CSV к тому же запросу и получает ответ."""
-    import io
-    import json
-
-    import app as server
     content = (ROOT / "data/demo.csv").read_bytes()
     data = client.post("/api/file", data=content).get_json()
     file, case, account = data["file"], data["cases"][0]["key"], data["accounts"][0]["account"]
     tx = client.get("/api/paths", query_string={"file": file}).get_json()[0]["id"]
 
     def again(name, params=None, csv=content, **form):
-        server._opened.clear()
+        app_module._opened.clear()
         return client.post(f"/api/{name}", query_string=params, data={"csv": (io.BytesIO(csv), "file.csv"), **form})
 
     for name, extra in (("case", {"key": case}), ("paths", {}), ("path", {"tx": tx}), ("account", {"account": account}),
                         ("summary.pdf", {}), ("results.csv", {})):
         params = {"file": file, **extra}
-        server._opened.clear()
+        app_module._opened.clear()
         assert client.get(f"/api/{name}", query_string=params).status_code == 410
         assert again(name, params).status_code == 200, name
     asked = json.dumps({"file": file, "case": case, "note": "Проверил"})

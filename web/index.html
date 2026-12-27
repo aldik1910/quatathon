@@ -10,6 +10,7 @@
 <script src="theme.js"></script>
 <script src="graph.js" defer></script>
 <script src="story.js" defer></script>
+<script src="motion.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -18,7 +19,7 @@
   <div class="wrap top">
     <a class="brand" href="#home">Outflow</a>
     <nav class="tabs" aria-label="Разделы">
-      <a href="#home">Главная</a><a href="#cases">Дела</a><a href="#risks">Операции</a><a href="#graph">Граф</a><a href="#check">Проверка</a>
+      <a href="#home">Главная</a><a href="#cases">Дела</a><a href="#groups">Группы</a><a href="#risks">Операции</a><a href="#graph">Граф</a><a href="#crypto">Крипта</a><a href="#check">Проверка</a>
     </nav>
     <div class="right">
       <button type="button" class="theme" id="theme" aria-label="Сменить тему: светлая или тёмная">
@@ -26,12 +27,13 @@
       </button>
       <button type="button" class="btn small" data-upload>Загрузить CSV</button>
       <input type="file" id="file" accept=".csv,text/csv" hidden>
+      <input type="file" id="crypto-file" accept=".csv,text/csv" hidden>
     </div>
   </div>
 </header>
 <div class="wrap" id="messages" aria-live="polite"></div>
 <main id="main" tabindex="-1"><div class="wrap loading">Проверяю операции…</div></main>
-<footer><div class="wrap"><p>Риск-скор показывает, что проверить первым. Это не обвинение: решение принимает человек.</p><p id="filename"></p></div></footer>
+<footer><div class="wrap"><p>Риск-скор показывает, что проверить первым. Это не обвинение: решение принимает человек.</p><p id="filename"></p><button type="button" class="linkish" id="motion">Выключить анимацию</button></div></footer>
 <div class="drop" id="drop" hidden>Отпустите файл, и Outflow его проверит</div>
 </body>
 </html>

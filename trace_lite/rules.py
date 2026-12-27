@@ -5,7 +5,7 @@
 сигнала оценка не поднимается выше WEAK_LIMIT (см. scoring.py).
 """
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from math import asin, cos, radians, sin, sqrt
 
@@ -433,8 +433,21 @@ ALL_RULES = [
 ]
 
 
+def soften_victims(out: Findings):
+    """Счёт, с которого увели деньги, может принадлежать пострадавшему.
+
+    Крупный перевод, ночную серию или оплату в другом городе мог сделать мошенник, который получил доступ
+    к счёту. Поэтому сами операции остаются рискованными, а счёт владельца только за это красным не становится.
+    """
+    for account, signals in out.accounts.items():
+        if any(s.rule == "chain_start" for s in signals):
+            out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
+                                     for s in signals]
+
+
 def run_rules(df: pd.DataFrame) -> Findings:
     ctx, findings = Context(df), Findings()
     for rule in ALL_RULES:
         rule(ctx, findings)
+    soften_victims(findings)
     return findings
