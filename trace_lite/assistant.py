@@ -23,7 +23,7 @@ URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateConten
 MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")  # у обеих есть бесплатный лимит
 TRY_NEXT = (404, 429, 500, 503)  # модель убрали, лимит кончился, сервер занят
 REFUSALS = {**dict.fromkeys((400, 401, 403), "Gemini не принял ключ или запрос"), 429: "Бесплатный лимит Gemini пока исчерпан"}
-TIMEOUT = 25          # секунд на одну модель: дольше аналитик ждать не будет
+TIMEOUT = 12          # секунд на одну модель: если молчит, спрашиваем следующую
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
@@ -154,18 +154,20 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
 
 
 def _ask_model(text: str) -> str:
-    """Запрос к Gemini. Если первая модель занята или бесплатный лимит кончился, пробуем вторую."""
+    """Запрос к Gemini. Если первая модель занята, молчит или бесплатный лимит кончился, пробуем вторую."""
     body = json.dumps({"system_instruction": {"parts": [{"text": RULES}]},
                        "contents": [{"role": "user", "parts": [{"text": text}]}],
-                       "generationConfig": {"maxOutputTokens": MAX_TOKENS}}).encode()
+                       "generationConfig": {"maxOutputTokens": MAX_TOKENS,
+                                            "thinkingConfig": {"thinkingLevel": "low"}}}).encode()
     for model in MODELS:
         request = Request(URL.format(model), body, {
             "Content-Type": "application/json", "x-goog-api-key": os.environ[KEY].strip()})
         try:
             with urlopen(request, timeout=TIMEOUT) as response:
                 return _answer(json.load(response))
-        except HTTPError as error:
-            if error.code not in TRY_NEXT or model == MODELS[-1]:
+        except OSError as error:  # сюда входят и ответ с ошибкой, и слишком долгое ожидание
+            refused = isinstance(error, HTTPError) and error.code not in TRY_NEXT
+            if refused or model == MODELS[-1]:
                 raise
     raise ValueError("список моделей пуст")
 

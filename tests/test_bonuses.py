@@ -78,6 +78,8 @@ def fake_gemini(monkeypatch, *answers):
     def urlopen(request, timeout):
         asked.append(request)
         answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
         if isinstance(answer, int):
             raise HTTPError(request.full_url, answer, "ошибка", {}, None)
         return io.BytesIO(json.dumps(answer).encode())
@@ -95,7 +97,14 @@ def test_gemini_request_and_second_model(work, monkeypatch):
     assert asked[0].get_header("X-goog-api-key") == "secret" and "secret" not in sent and "ACC0" not in sent
 
 
+def test_slow_model_is_replaced(work, monkeypatch):
+    """Первая модель думает слишком долго: справку пишет вторая."""
+    asked = fake_gemini(monkeypatch, TimeoutError(), reply("Операция [О1] со счётом [С1]."))
+    assert assistant.explain(facts_of(work, "ACC0188")).by_ai and len(asked) == 2
+
+
 @pytest.mark.parametrize("answers, calls, note", [
+    ([TimeoutError(), TimeoutError()], 2, "не отвечает"),
     ([403], 1, "не принял ключ"), ([429, 429], 2, "лимит"), ([reply("Операция [О1]", "MAX_TOKENS")], 1, "не отвечает"),
     ([{"promptFeedback": {"blockReason": "SAFETY"}}], 1, "не отвечает")])
 def test_gemini_failure_gives_rules(work, monkeypatch, answers, calls, note):
