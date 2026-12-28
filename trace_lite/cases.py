@@ -48,6 +48,10 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
     if kind == "Ночная серия":
         return (f"{first.sender_account} ночью за {spent} сделал {count} разным людям, "
                 f"всего {money(total)}. Возможно, счётом управляет кто-то другой."), total
+    people = rows["receiver_account"].nunique()
+    if people > 1:
+        return (f"{first.sender_account} сделал {count} разным людям за {spent}, всего {money(total)}. Каждая сумма чуть "
+                "ниже круглого порога и намного выше обычной для этого счёта."), total
     return (f"{first.sender_account} сделал {count} на {first.receiver_account} за {spent}, всего {money(total)}. "
             "Каждая сумма чуть ниже круглого порога."), total
 

@@ -1,0 +1,130 @@
+"""Дуэль: человек собирает схему перевода денег, а настоящие правила пробуют её поймать.
+
+Так видны слепые зоны правил: где схема проходит незамеченной и какой порог её пропустил.
+Операции дуэли живут только внутри запроса: открытый файл, его оценки и results.csv не меняются.
+"""
+from dataclasses import dataclass
+from datetime import timedelta
+
+import pandas as pd
+
+from .graph import build_graph, describe, layout_flow, money_steps
+from .loader import REQUIRED
+from .rules import run_rules, very_big_amount
+from .scoring import Analysis, combine, level
+
+PAUSES = [2, 10, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880]   # минут между переводами
+FEES = [0, 5, 10, 15, 20, 25, 30, 40, 50]                           # сколько процентов оставляет себе каждый посредник
+AMOUNT = (50_000, 5_000_000)
+PEOPLE = {"chain": (2, 8), "split": (2, 6), "ring": (2, 5), "spread": (2, 12)}  # подставных счетов в каждом плане
+DROP_AGE = 14            # счета подставных людей обычно новые
+HISTORY = (5, 50)        # у отправителя должна быть обычная жизнь, с которой правила сравнивают сумму
+CAUGHT_SHARE = 0.5       # схема поймана, если 70+ получила половина операций, так же считает quality.py
+
+
+@dataclass
+class Arena:
+    """Обычный клиент из открытого файла, от имени которого играет человек."""
+    sender: str
+    history: pd.DataFrame
+    very_big: float
+    start: pd.Timestamp
+    city: str
+    age: float
+    taken: set
+
+
+def make_arena(analysis: Analysis) -> Arena:
+    """Берём самого активного клиента без признаков риска: его прошлое не подсказывает правилам ответ."""
+    tx, accounts = analysis.transactions, analysis.accounts
+    low, high = HISTORY
+    calm = accounts[(accounts["risk_score"] < 40) & accounts["sent_count"].between(low, high) & (accounts["received_count"] <= high)]
+    start = tx["timestamp"].max().normalize() + timedelta(days=2, hours=11)
+    taken = set(accounts["account"])
+    if calm.empty:
+        return Arena("Клиент", tx.iloc[:0][REQUIRED], very_big_amount(tx), start, "не указан", 400, taken)
+    sender = calm.sort_values(["sent_count", "account"], ascending=[False, True])["account"].iloc[0]
+    history = tx.loc[(tx["sender_account"] == sender) | (tx["receiver_account"] == sender), REQUIRED]
+    last = history[history["sender_account"] == sender].iloc[-1]
+    return Arena(sender, history, very_big_amount(tx), start, last["city"], last["sender_account_age_days"], taken)
+
+
+def make_moves(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int) -> pd.DataFrame:
+    """Переводы схемы в том же виде, что и строки файла."""
+    keep, wait, moves = 1 - fee / 100, timedelta(minutes=pause), []
+
+    def name(text):
+        while text in arena.taken:
+            text += "*"
+        return text
+
+    drops = [name(f"Дроп {i + 1}") for i in range(people)]
+    if plan == "spread":
+        for i, drop in enumerate(drops):
+            moves.append((arena.start + wait * i, arena.sender, drop, amount / people))
+    elif plan == "split":
+        hub, collector = name("Делитель"), name("Сборщик")
+        moves.append((arena.start, arena.sender, hub, amount))
+        for i, drop in enumerate(drops):
+            sent, part = arena.start + wait + timedelta(minutes=i), amount * keep / people
+            moves.append((sent, hub, drop, part))
+            moves.append((sent + wait, drop, collector, part * keep))
+    else:
+        route, money = [arena.sender, *drops] + ([arena.sender] if plan == "ring" else []), amount
+        for i, (sender, receiver) in enumerate(zip(route, route[1:])):
+            moves.append((arena.start + wait * i, sender, receiver, money))
+            money *= keep
+    moves.sort(key=lambda move: move[0])
+    return pd.DataFrame([{
+        "transaction_id": name(f"Ход {i}"), "timestamp": when, "sender_account": sender, "receiver_account": receiver,
+        "amount": float(max(1, round(money))), "channel": "mobile", "city": arena.city,
+        "sender_account_age_days": arena.age if sender == arena.sender else DROP_AGE,
+    } for i, (when, sender, receiver, money) in enumerate(moves, 1)])
+
+
+def _judge(arena: Arena, moves: pd.DataFrame):
+    """Те же правила и то же сложение баллов, что и для загруженного файла."""
+    rows = pd.concat([arena.history, moves], ignore_index=True) if len(arena.history) else moves
+    findings = run_rules(rows, arena.very_big)
+    return [combine(findings.transactions.get(i, [])) for i in moves["transaction_id"]], findings
+
+
+def _verdict(scores: list[int]) -> str:
+    share = sum(score >= 70 for score in scores) / len(scores)
+    return "caught" if share >= CAUGHT_SHARE else "partial" if share else "slipped"
+
+
+def play(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int) -> dict:
+    """Одна попытка: что увидели правила в каждом переводе."""
+    moves = make_moves(arena, plan, amount, people, pause, fee)
+    judged, findings = _judge(arena, moves)
+    scores = [score for score, _ in judged]
+    moves = moves.assign(risk_score=scores, risk_level=[level(score) for score in scores], reasons=[why for _, why in judged])
+    names = list(dict.fromkeys([*moves["sender_account"], *moves["receiver_account"]]))
+    accounts = [(name, combine(findings.accounts.get(name, []))[0]) for name in names]
+    accounts = pd.DataFrame([{"account": name, "risk_score": score, "risk_level": level(score)} for name, score in accounts])
+    graph = build_graph(moves)
+    last = moves.iloc[-1]
+    arrived = moves.loc[moves["receiver_account"] == last["receiver_account"], "amount"].sum() if plan != "spread" else moves["amount"].sum()
+    return {
+        "verdict": _verdict(scores), "caught": sum(score >= 70 for score in scores), "total": len(scores), "sender": arena.sender,
+        "risk": max(scores), "arrived": float(arrived), "minutes": int((last["timestamp"] - moves["timestamp"].iloc[0]).total_seconds() // 60),
+        "graph": {**describe(graph, layout_flow(graph), accounts), "steps": money_steps(moves)},
+        "moves": [{"id": row.transaction_id, "from": row.sender_account, "to": row.receiver_account, "amount": row.amount,
+                   "time": row.timestamp.isoformat(), "risk": row.risk_score, "reasons": row.reasons} for row in moves.itertuples()],
+    }
+
+
+def blind_spots(arena: Arena, plan: str, amount: int, people: int) -> dict:
+    """Карта слепых зон: та же схема при всех паузах и комиссиях. В дроблении вместо комиссии число получателей."""
+    low, high = PEOPLE[plan]
+    across = list(range(low, high + 1)) if plan == "spread" else FEES
+    cells = []
+    for value in across:
+        line = []
+        for pause in PAUSES:
+            size, fee = (value, 0) if plan == "spread" else (people, value)
+            scores = [score for score, _ in _judge(arena, make_moves(arena, plan, amount, size, pause, fee))[0]]
+            line.append({"risk": round(sum(scores) / len(scores)), "verdict": _verdict(scores)})
+        cells.append(line)
+    return {"pauses": PAUSES, "across": across, "by": "people" if plan == "spread" else "fee", "cells": cells}

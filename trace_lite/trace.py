@@ -1,4 +1,5 @@
 """Путь денег: от крупного перевода назад к источнику и вперёд к конечному получателю."""
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import timedelta
@@ -6,6 +7,7 @@ from datetime import timedelta
 import pandas as pd
 
 WINDOW = timedelta(hours=36)  # дольше деньги на счёте обычно уже не связать с этим переводом
+INSTANT = timedelta(microseconds=1)  # чтобы граница окна тоже подходила
 MIN_PART = 0.20               # часть меньше 20% суммы считаем обычной тратой
 MAX_SHARE = 1.05              # дальше не может уйти заметно больше, чем пришло
 
@@ -26,13 +28,19 @@ class Tracer:
         for row in self.rows.values():
             self.sent[row.sender_account].append(row)
             self.received[row.receiver_account].append(row)
+        self.times = {id(moves): [move.timestamp for move in moves]
+                      for side in (self.sent, self.received) for moves in side.values()}
+
+    def _between(self, moves: list, after, before) -> list:
+        """Переводы позже after и раньше before. Файл уже упорядочен по времени, поэтому ищем делением пополам."""
+        times = self.times.get(id(moves), [])
+        return moves[bisect_right(times, after):bisect_left(times, before)]
 
     def _next(self, row):
         """Куда получатель отправил эти деньги. Одну сумму могли разделить на части."""
         found, total = [], 0
-        for move in self.sent[row.receiver_account]:
-            if (timedelta(0) < move.timestamp - row.timestamp <= WINDOW
-                    and move.amount >= MIN_PART * row.amount
+        for move in self._between(self.sent.get(row.receiver_account, []), row.timestamp, row.timestamp + WINDOW + INSTANT):
+            if (move.amount >= MIN_PART * row.amount
                     and total + move.amount <= MAX_SHARE * row.amount):
                 found.append(move)
                 total += move.amount
@@ -40,8 +48,7 @@ class Tracer:
 
     def _previous(self, row):
         """Откуда у отправителя эти деньги: один крупный приход или много мелких."""
-        earlier = [move for move in self.received[row.sender_account]
-                   if timedelta(0) < row.timestamp - move.timestamp <= WINDOW]
+        earlier = self._between(self.received.get(row.sender_account, []), row.timestamp - WINDOW - INSTANT, row.timestamp)
         large = [move for move in earlier if row in self._next(move)]
         if large:
             return large

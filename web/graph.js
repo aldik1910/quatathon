@@ -3,7 +3,45 @@
 
 const SVG = "http://www.w3.org/2000/svg";
 const NODE_W = 116, NODE_H = 48;
-const SPEED = 900;  // сколько миллисекунд монета едет по одной стрелке
+const SPEED = 1000;  // сколько миллисекунд монета едет по одной стрелке
+const PASS = 420;    // и сколько добавляем, чтобы пройти через счёт к следующей стрелке
+const SETTLE = 220;  // за сколько ползунок доезжает до деления, когда его отпустили
+const easeBoth = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2);
+
+/* Плавный ползунок с делениями: ручка идёт за пальцем без рывков, а к ближайшему делению доезжает, когда её отпустили.
+   onpick получает номер деления только тогда, когда он сменился */
+function softSlider(input, onpick) {
+  let notch = Math.round(input.value), held = false, move = 0;
+  input.step = "any";
+  const limit = value => Math.min(Number(input.max), Math.max(Number(input.min), value));
+  function glide(goal) {
+    const mine = ++move, from = Number(input.value), started = performance.now();
+    if (calmMotion.matches || !input.isConnected || Math.abs(goal - from) < 0.001) { input.value = goal; return; }
+    requestAnimationFrame(function frame(now) {
+      if (mine !== move) return;
+      const part = Math.min(1, Math.max(0, (now - started) / SETTLE));
+      input.value = from + (goal - from) * (1 - Math.pow(1 - part, 3));
+      if (part < 1) requestAnimationFrame(frame);
+    });
+  }
+  const pick = value => { if (value !== notch) { notch = value; onpick(value); } };
+  const release = () => { if (held) { held = false; glide(notch); } };
+  input.addEventListener("pointerdown", () => { held = true; move += 1; });
+  input.addEventListener("input", () => { move += 1; pick(Math.round(input.value)); });
+  input.addEventListener("change", () => { held = false; glide(notch); });
+  for (const name of ["pointerup", "pointercancel", "blur"]) input.addEventListener(name, release);
+  input.addEventListener("keydown", event => {   // с клавиатуры ровно одно деление за нажатие
+    const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 2, PageDown: -2, Home: -Infinity, End: Infinity };
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    pick(limit(notch + steps[event.key]));
+    glide(notch);
+  });
+  return {
+    set(value) { notch = value; if (!held) glide(value); },          // доехать до деления
+    follow(value) { if (!held) { move += 1; notch = Math.round(value); input.value = value; } },  // идти вслед за монетой
+  };
+}
 
 function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS(SVG, tag);
@@ -124,7 +162,7 @@ function moneyGraph(data, options = {}) {
     cards.append(card);
     nodes.set(node.id, card);
   }
-  const coin = svg("g", { class: "coin", visibility: "hidden" }, svg("circle", { r: 13 }),
+  const coin = svg("g", { class: "coin" }, svg("circle", { r: 13 }),
     svg("path", { d: "M-5 -6h10M-5 -2h10M0 -2v9" }));
   picture.append(lines, labels, cards, coin);
   area.append(picture);
@@ -171,15 +209,17 @@ function moneyGraph(data, options = {}) {
     const play = document.createElement("button");
     play.type = "button"; play.className = "btn"; play.textContent = "Показать по шагам";
     const seek = document.createElement("input");
-    seek.type = "range"; seek.min = 1; seek.max = steps.length; seek.value = steps.length;
+    seek.type = "range"; seek.min = 0; seek.max = steps.length; seek.value = steps.length;
     seek.setAttribute("aria-label", "Шаг пути денег");
     const text = document.createElement("p");
     text.setAttribute("aria-live", "polite");
     text.textContent = `Всего переводов: ${steps.length}. Нажмите кнопку, и монета пройдёт весь путь.`;
     panel.append(play, seek, text);
 
-    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const calm = calmMotion, middle = id => places.get(id);
     let run = 0, playing = false;  // run меняется при каждом запуске и паузе, старый показ сам остановится
+    let rest = null;               // где монета остановилась: { id счёта, x, y }
+    const slider = softSlider(seek, count => { stop(); show(Math.max(1, count)); tell(Math.max(1, count) - 1); });
 
     function show(count) {
       const seenEdges = new Set(), seenNodes = new Set([steps[0].from]);
@@ -191,7 +231,6 @@ function moneyGraph(data, options = {}) {
         if (label) label.classList.toggle("off", !seenEdges.has(key));
       });
       nodes.forEach((card, id) => card.classList.toggle("off", !seenNodes.has(id)));
-      seek.value = Math.max(1, count);
     }
     function tell(index) {
       const s = steps[index];
@@ -202,49 +241,73 @@ function moneyGraph(data, options = {}) {
     }
     function follow(point) {  // на узком экране прокручиваем граф за монетой
       const scale = picture.clientWidth / width, x = (point.x - left) * scale;
-      if (x < area.scrollLeft + 60 || x > area.scrollLeft + area.clientWidth - 60) area.scrollLeft = x - area.clientWidth / 2;
+      if (area.scrollWidth > area.clientWidth + 1) area.scrollLeft += (x - area.clientWidth / 2 - area.scrollLeft) * 0.1;
     }
-    function ride(line, mine) {
-      return new Promise(done => {
-        const length = line.getTotalLength(), started = performance.now();
-        coin.setAttribute("visibility", "visible");
-        (function frame(now) {
+    const put = point => coin.setAttribute("transform", `translate(${point.x} ${point.y})`);
+    /* Проход через счёт: от края, куда монета приехала, мимо середины к началу следующей стрелки.
+       Точки берём через равные расстояния, чтобы скорость не прыгала */
+    function crossing(from, center, to) {
+      const at = t => ({ x: (1 - t) ** 2 * from.x + 2 * t * (1 - t) * center.x + t * t * to.x, y: (1 - t) ** 2 * from.y + 2 * t * (1 - t) * center.y + t * t * to.y });
+      const points = Array.from({ length: 41 }, (_, i) => at(i / 40)), far = [0];
+      for (let i = 1; i < points.length; i++) far.push(far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+      return { length: far.at(-1), at(distance) {
+        const i = Math.max(1, far.findIndex(value => value >= distance)), share = (distance - far[i - 1]) / (far[i] - far[i - 1] || 1);
+        return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * share, y: points[i - 1].y + (points[i].y - points[i - 1].y) * share };
+      } };
+    }
+    async function ride(line, step, index, mine) {
+      const length = line.getTotalLength(), start = line.getPointAtLength(0);
+      if (!rest || rest.id !== step.from) {   // следующий перевод начинается в другом месте: монета гаснет и появляется там
+        if (rest) { coin.classList.remove("on"); await wait(200); if (mine !== run) return; }
+        put(start); coin.getBoundingClientRect(); coin.classList.add("on");
+        rest = null;
+      }
+      const inside = rest ? crossing(rest, middle(step.from), start) : null, before = inside ? inside.length : 0, time = SPEED + (inside ? PASS : 0);
+      await new Promise(done => {
+        const started = performance.now();
+        requestAnimationFrame(function frame(now) {
           if (mine !== run || !box.isConnected) return done();
-          const part = Math.min(1, Math.max(0, (now - started) / SPEED));
-          const point = line.getPointAtLength(length * part * part * (3 - 2 * part));
-          coin.setAttribute("transform", `translate(${point.x} ${point.y})`);
-          follow(point);
-          if (part < 1) requestAnimationFrame(frame); else done();
-        })(started);
+          const part = Math.min(1, Math.max(0, (now - started) / time)), distance = easeBoth(part) * (before + length);
+          const point = distance < before ? inside.at(distance) : line.getPointAtLength(distance - before);
+          put(point); follow(point); slider.follow(index + easeBoth(part));
+          if (part < 1) return requestAnimationFrame(frame);
+          rest = { id: step.to, x: point.x, y: point.y };
+          done();
+        });
       });
     }
     const wait = time => new Promise(done => setTimeout(done, time));
     function stop() {
       run += 1; playing = false;
       play.textContent = "Показать по шагам";
-      coin.setAttribute("visibility", "hidden");
+      rest = null;
+      coin.classList.remove("on");
     }
     async function start() {
       const mine = ++run;
       playing = true; play.textContent = "Пауза";
-      const from = Number(seek.value) >= steps.length ? 0 : Number(seek.value);
+      const from = Number(seek.value) >= steps.length ? 0 : Math.floor(Number(seek.value));
       show(from);
+      slider.set(from);
+      if (!calm.matches) await wait(SETTLE);
+      if (mine !== run) return;
       for (let i = from; i < steps.length; i += 1) {
         tell(i);
         const { line } = edges.get(JSON.stringify([steps[i].from, steps[i].to]));
         line.classList.remove("off");
-        if (!calm.matches) await ride(line, mine);
+        nodes.get(steps[i].from).classList.remove("off");
+        if (!calm.matches) await ride(line, steps[i], i, mine);
         if (mine !== run || !box.isConnected) return;
         show(i + 1);
+        if (calm.matches) slider.set(i + 1);
         nodes.get(steps[i].to).classList.add("hit");
-        await wait(calm.matches ? 1500 : 450);
+        await wait(calm.matches ? 1500 : 260);
         nodes.get(steps[i].to).classList.remove("hit");
         if (mine !== run || !box.isConnected) return;
       }
       stop();
     }
     play.onclick = () => (playing ? stop() : start());
-    seek.oninput = () => { stop(); show(Number(seek.value)); tell(Number(seek.value) - 1); };
     if (options.autoplay && !calm.matches) setTimeout(() => { if (box.isConnected && !run) start(); }, 700);
     return panel;
   }

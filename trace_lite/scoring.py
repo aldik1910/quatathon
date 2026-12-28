@@ -46,13 +46,13 @@ def analyze(df: pd.DataFrame) -> Analysis:
     transactions["risk_level"] = [level(score) for score, _ in results]
     transactions["reasons"] = [reasons for _, reasons in results]
 
-    sent = df.groupby("sender_account")["amount"].agg(["count", "sum"])
-    received = df.groupby("receiver_account")["amount"].agg(["count", "sum"])
+    sent, received = ({name: (count, total) for name, count, total in
+                       df.groupby(side)["amount"].agg(["count", "sum"]).itertuples()} for side in ("sender_account", "receiver_account"))
     rows = []
     for account in sorted(set(df["sender_account"]) | set(df["receiver_account"])):
         score, reasons = combine(findings.accounts.get(account, []))
-        out_count, out_sum = sent.loc[account] if account in sent.index else (0, 0)
-        in_count, in_sum = received.loc[account] if account in received.index else (0, 0)
+        out_count, out_sum = sent.get(account, (0, 0))
+        in_count, in_sum = received.get(account, (0, 0))
         rows.append({
             "account": account, "risk_score": score, "risk_level": level(score), "reasons": reasons,
             "sent_count": int(out_count), "sent_sum": out_sum,

@@ -62,11 +62,16 @@ const forgetFile = () => storage("readwrite", files => files.delete("own"));
 async function send(url, options) {
   try { return await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте, что программа запущена."); }
 }
+// Большой файл сжимаем перед отправкой: у Vercel запрос не больше 4,5 МБ
+async function packed(file) {
+  if (file.size < 1e6 || !("CompressionStream" in window)) return file;
+  return new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
 async function ask(url, options = {}) {
   let answer = await send(url, options);
   if (answer.status === 410 && ownFile) {  // сервер забыл файл: повторяем запрос вместе с ним
     const form = options.body instanceof FormData ? options.body : new FormData();
-    form.append("csv", ownFile.csv, "own.csv");
+    form.append("csv", await packed(ownFile.csv), "own.csv");
     if (options.body && options.body !== form) form.append("asked", options.body);
     answer = await send(url, { method: "POST", body: form });
   }
@@ -233,7 +238,8 @@ function homePage() {
     tale, h("section", { class: "wrap page" }, h("h2", {}, "Как получается оценка"),
       h("div", { class: "how", style: "margin-top:24px" },
         h("div", { class: "card strong" }, h("h3", {}, "Сильный признак даёт 70 и больше"), h("p", {}, "Это целая схема: цепочка посредников, кольцо, сбор и вывод, дробление, ночная серия.")),
-        h("div", { class: "card weak" }, h("h3", {}, "Слабые признаки дают не больше 65"), h("p", {}, "Ночь, новый счёт или крупная сумма бывают и у честных людей, поэтому одних их мало.")))));
+        h("div", { class: "card weak" }, h("h3", {}, "Слабые признаки дают не больше 65"), h("p", {}, "Ночь, новый счёт или крупная сумма бывают и у честных людей, поэтому одних их мало."))),
+      h("div", { class: "card duel-call" }, h("div", {}, h("h3", {}, "Думаете, правила легко обойти?"), h("p", { class: "mute" }, "Соберите свою схему и проверьте. Все слепые зоны показываем на карте.")), h("a", { class: "btn", href: "#duel" }, "Обмануть систему"))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
 }
@@ -321,7 +327,7 @@ function explainBox(account, title = "Объяснить этот счёт") {
     data.text.split(/\n+/).map(part => h("p", {}, part)),
     h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
-    button.disabled = true; button.textContent = "Готовлю справку, до 25 секунд…";
+    button.disabled = true; button.textContent = "Готовлю справку, обычно до 10 секунд…";
     try {
       const data = await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json();
       if (data.by_ai) drafts.set(key, data);
@@ -529,7 +535,7 @@ function checkPage() {
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
 
 /* Переходы и файл */
-const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, check: checkPage };
+const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, duel: duelPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;
@@ -568,7 +574,7 @@ async function upload(file) {
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
     const csv = new Blob([await file.arrayBuffer()]);  // копия: файл на диске могут изменить или удалить
-    const data = await (await ask("/api/file", { method: "POST", body: csv })).json();
+    const data = await (await ask("/api/file", { method: "POST", body: await packed(csv) })).json();
     ownFile = { id: data.file, name: file.name, csv };
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
     open(data, file.name);
