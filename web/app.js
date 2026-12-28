@@ -359,11 +359,22 @@ async function openCrypto(file) {
   const data = await (await ask("/api/crypto", { method: "POST", body: form })).json();
   if (bank === state.file) cryptoState = { bank, name: file ? file.name : "", data };
 }
+function cryptoHelp() {
+  const rows = [["timestamp", "дата и время перевода", "2026-11-15 16:08"], ["to_wallet", "кошелёк, куда пришли деньги", "W-1007"], ["amount", "сумма в тенге", "658900"],
+    ["from_wallet", "кошелёк, откуда пришли. Можно не указывать", "W-1003"], ["amount_sol", "сколько монет Solana. Можно не указывать", "24.4"]];
+  return h("div", { class: "card stack" }, h("h3", {}, "Какой нужен файл"),
+    h("p", {}, "Сюда загружают второй файл: переводы на криптокошельки. Банковский файл со счетами загружают кнопкой «Загрузить CSV» вверху справа."),
+    h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Колонка", "Что в ней", "Пример"].map(text => h("th", {}, text)))),
+      h("tbody", {}, rows.map(([name, about, example]) => h("tr", {}, h("td", {}, h("b", {}, name)), h("td", {}, about), h("td", {}, example)))))),
+    h("div", { class: "row" }, downloadButton("Скачать пример файла", "crypto_demo.csv", () => ["/api/crypto-example.csv"], "btn quiet")),
+    h("p", { class: "small-text mute" }, "Все данные в примере вымышленные. Подключаться к настоящему блокчейну не нужно."));
+}
 function cryptoPage() {
   if (cryptoState && cryptoState.bank !== state.file) cryptoState = null;
   const load = async (button, file) => {
     const text = button.textContent, mine = drawing;
     button.disabled = true; button.textContent = "Ищу связи…";
+    messages.querySelectorAll(".bad").forEach(line => line.remove());  // прошлая ошибка уже не про этот файл
     try { await openCrypto(file); if (mine === drawing) show(); } catch (error) { button.disabled = false; button.textContent = text; say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
   };
   const choose = h("button", { type: "button", class: "btn violet", onclick: () => { cryptoInput.onchange = () => { const file = cryptoInput.files[0]; cryptoInput.value = ""; if (file) load(choose, file); }; cryptoInput.click(); } }, "Загрузить CSV с криптой");
@@ -371,7 +382,7 @@ function cryptoPage() {
   const top = [pageHead("Из банка в крипту", h("p", { class: "lead" }, "Загрузите второй файл с криптопереводами. Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма."), bridgeScene()),
     h("div", { class: "row" }, choose, sample)];
   const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
-  if (!cryptoState) return wrap(h("div", { class: "card" }, h("h3", {}, "Какой нужен файл"), h("p", { style: "margin-top:8px" }, "Колонки timestamp, to_wallet и amount (сумма в тенге). Колонка from_wallet не обязательна, но с ней видно схемы между кошельками. Для Solana можно добавить колонку amount_sol: сайт покажет и монеты. Подключаться к настоящему блокчейну не нужно.")));
+  if (!cryptoState) return wrap(cryptoHelp());
   const { data, name } = cryptoState;
   const item = (title, risk, text, graph, extra) => h("article", { class: "card detail" }, h("div", { class: "row between" }, h("h2", {}, title), risk), h("p", {}, text), moneyGraph(graph, { maxScale: 1 }), extra);
   return wrap(

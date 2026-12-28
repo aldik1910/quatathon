@@ -52,10 +52,14 @@ def load_crypto(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     columns = {}
     for field, names in NAMES.items():
         columns[field] = next((name for name in names if name in raw.columns), None)
-    needed = {"to": "to_wallet (или wallet)", "amount": "amount", "time": "timestamp"}
+    if not columns["to"] and {"sender_account", "receiver_account"} <= set(raw.columns):
+        raise DataError("Вы выбрали банковский файл: в нём счета, а не кошельки. Для него есть кнопка «Загрузить CSV» "
+                        "вверху справа. Сюда нужен другой файл, с переводами на криптокошельки.")
+    needed = {"to": "to_wallet (кошелёк, куда пришли деньги)", "amount": "amount (сумма в тенге)",
+              "time": "timestamp (дата и время)"}
     missing = [text for field, text in needed.items() if not columns[field]]
     if missing:
-        raise DataError("Это не таблица с криптопереводами. Не хватает колонок: " + ", ".join(missing))
+        raise DataError("В файле с криптопереводами не хватает колонок: " + ", ".join(missing) + ".")
     if len(raw) > MAX_ROWS:
         raise DataError(f"В файле больше {MAX_ROWS} криптопереводов. Разделите его на части.")
 

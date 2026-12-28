@@ -9,7 +9,7 @@ import pytest
 import app as app_module
 from trace_lite import assistant
 from trace_lite.crypto import find_links, load_crypto, study
-from trace_lite.loader import DataError
+from trace_lite.loader import DataError, load_csv
 
 ROOT = Path(__file__).parent.parent
 SAMPLE = (ROOT / "data/crypto_demo.csv").read_bytes()
@@ -165,4 +165,15 @@ def test_bonus_requests(monkeypatch):
     assert client.post("/api/explain", json=[1]).status_code == 400
     assert len(client.post("/api/crypto").get_json()["links"]) == 3
     bad = client.post("/api/crypto", data={"crypto": (io.BytesIO(b"a,b\n1,2"), "x.csv")})
-    assert bad.status_code == 400 and "Не хватает колонок" in bad.get_json()["error"]
+    assert bad.status_code == 400 and "не хватает колонок" in bad.get_json()["error"]
+
+
+def test_mixed_up_files_say_where_to_go():
+    client = app_module.app.test_client()
+    bank = (app_module.ROOT / "data" / "transactions.csv").read_bytes()
+    answer = client.post("/api/crypto", data={"crypto": (io.BytesIO(bank), "bank.csv")})
+    assert answer.status_code == 400 and "банковский файл" in answer.get_json()["error"]
+    example = client.get("/api/crypto-example.csv").data
+    with pytest.raises(DataError, match="в разделе «Крипта»"):
+        load_csv(example)
+    assert len(client.post("/api/crypto", data={"crypto": (io.BytesIO(example), "c.csv")}).get_json()["links"]) == 3
