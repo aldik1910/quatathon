@@ -58,7 +58,7 @@ button { cursor: pointer; }
 
 .note-line { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; margin-top: 16px; padding: 14px 18px; border-radius: 0; background: var(--mid-soft); font-weight: 500; }
 .note-line.bad { background: var(--high-soft); } .note-line.good { background: var(--blue-soft); }
-.note-line button { border: 0; background: none; font-weight: 650; padding: 2px 6px; text-decoration: underline; text-underline-offset: 3px; }
+.note-line button { flex: none; border: 0; background: none; font-weight: 650; padding: 2px 6px; text-decoration: underline; text-underline-offset: 3px; }
 .loading { padding-block: 90px; font-size: 22px; font-weight: 650; color: var(--mute); }
 .drop { position: fixed; inset: 16px; z-index: 30; display: grid; place-items: center; padding: 20px; border: 4px dashed var(--blue); border-radius: 0; background: var(--blue-soft); font-size: clamp(24px, 4vw, 44px); font-weight: 700; letter-spacing: -.025em; text-align: center; }
 footer { background: var(--alt); padding: 24px 0; font-size: 15px; color: var(--mute); font-weight: 450; }

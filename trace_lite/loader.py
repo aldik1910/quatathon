@@ -116,6 +116,8 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
     raw, broken = read_text_table(content)
     missing = [column for column in REQUIRED if column not in raw.columns]
+    if "sender_account" in missing and {"to_wallet", "wallet"} & set(raw.columns):
+        raise DataError("Вы выбрали файл с криптопереводами. Загрузите его в разделе «Крипта».")
     if len(missing) == len(REQUIRED):
         raise DataError("Это не таблица с транзакциями. В первой строке нужны колонки: " + ", ".join(REQUIRED))
     if missing:

@@ -221,6 +221,12 @@ def crypto():
         abort(400, str(error))
 
 
+@app.get("/api/crypto-example.csv")
+def crypto_example():
+    return Response((ROOT / "data" / "crypto_demo.csv").read_bytes(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=crypto_demo.csv"})
+
+
 @app.post("/api/report")
 def report():
     asked = question()
