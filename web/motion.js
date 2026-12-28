@@ -1,9 +1,9 @@
 // Живые картинки в шапках разделов. У каждого раздела своя, и каждая нарисована по данным открытого файла.
 "use strict";
 
-const paint = () => {
-  const style = getComputedStyle(document.documentElement), color = name => style.getPropertyValue(name).trim();
-  return { ink: color("--ink"), mute: color("--mute"), line: color("--line"), edge: color("--edge"), card: color("--card"), alt: color("--alt"), bg: color("--bg"), red: "#ff3a1d", amber: "#c07a10" };
+const paint = place => {   // цвета берём там, где стоит картинка: шапка раздела тёмная в обеих темах
+  const style = getComputedStyle(place), color = name => style.getPropertyValue(name).trim();
+  return { ink: color("--ink"), mute: color("--mute"), line: color("--line"), edge: color("--edge"), card: color("--card"), alt: color("--alt"), bg: color("--shell"), red: "#ff3a1d", amber: "#c07a10" };
 };
 const heat = (score, c) => (score >= 70 ? c.red : score >= 40 ? c.amber : c.edge);
 const settle = x => 1 - Math.pow(1 - clamp(x), 3);
@@ -13,7 +13,7 @@ const bounce = x => { const t = clamp(x) - 1; return 1 + 2.4 * t * t * t + 1.4 *
 function living(scene, label) {
   const canvas = h("canvas", {}), hint = h("span", { class: "living-hint" }), box = h("div", { class: "living", "aria-hidden": "true", title: "" }, canvas, hint);
   const pen = canvas.getContext("2d"), mouse = { x: -999, y: -999, on: false };
-  let seen = false, running = false, born = null, target = null, c = paint(), theme = document.documentElement.dataset.theme, size = { w: 0, h: 0 };
+  let seen = false, running = false, born = null, target = null, c = null, theme = document.documentElement.dataset.theme, size = { w: 0, h: 0 };
   function resize() {
     const scale = Math.min(devicePixelRatio || 1, 2);
     size = { w: box.clientWidth, h: box.clientHeight };
@@ -21,7 +21,7 @@ function living(scene, label) {
     pen.setTransform(scale, 0, 0, scale, 0, 0);
   }
   function once(t) {
-    if (theme !== document.documentElement.dataset.theme) { theme = document.documentElement.dataset.theme; c = paint(); }
+    if (!c || theme !== document.documentElement.dataset.theme) { theme = document.documentElement.dataset.theme; c = paint(box); }
     pen.clearRect(0, 0, size.w, size.h);
     target = scene(pen, { ...size, t, mouse, c }) || null;
     hint.textContent = target && mouse.on ? target.text : label;
@@ -39,10 +39,12 @@ function living(scene, label) {
   canvas.addEventListener("pointermove", event => { const place = canvas.getBoundingClientRect(); mouse.x = event.clientX - place.left; mouse.y = event.clientY - place.top; mouse.on = true; if (calmMotion.matches) once(60); });
   canvas.addEventListener("pointerleave", () => { mouse.x = mouse.y = -999; mouse.on = false; if (calmMotion.matches) once(60); });
   canvas.addEventListener("click", () => { if (target && target.open) target.open(); });
+  // Без анимации картинка сама не перерисуется: после смены темы делаем это один раз
+  addEventListener("recolor", function recolor() { if (!box.isConnected) removeEventListener("recolor", recolor); else if (calmMotion.matches && size.w) once(60); });
   return box;
 }
 // Шапка раздела: слева название и что здесь делать, справа живая картинка
-const pageHead = (title, lead, picture) => h("div", { class: "page-head" }, h("div", {}, h("h1", {}, title), lead), picture);
+const pageHead = (title, lead, picture, low) => h("div", { class: "page-head" + (low ? " low" : "") }, h("div", {}, h("h1", {}, title), lead), picture);
 
 /* Дела: картотека. Каждая папка это дело, высота это риск, закрытые папки опускаются в ящик */
 function drawerScene() {
@@ -140,7 +142,7 @@ function scannerScene(onpick) {
     if (!hit) return null;
     pen.strokeStyle = c.ink; pen.lineWidth = 2; pen.strokeRect(hit.x - 8, hit.y - 8, 16, 16);
     return { text: `${hit.row.transaction_id}: ${money(hit.row.amount)}, риск ${hit.row.risk_score}`, open: () => onpick(hit.row) };
-  }, "Точка это перевод: правее позже, выше больше сумма");
+  }, "Точка это перевод, выше больше сумма");
 }
 
 /* Граф: крупнейшая схема файла как река. Ширина рукава равна сумме перевода, штрихи бегут по течению */
@@ -149,8 +151,9 @@ function riverScene() {
   const flow = item ? flowScene(item) : null;
   return living((pen, { w, h: tall, t, mouse, c }) => {
     if (!flow) return null;
-    placeScene(flow, -w * 0.12, w * 1.24, tall * 1.5, tall * 0.3 / flow.most);
-    const y0 = tall * 0.46, head = calmMotion.matches ? w * 2 : t * w * 0.55, at = (r, p) => lerp(r.y0, r.y1, smooth(Math.min(1, p / 0.55))) + y0 + Math.sin(p * 5 - t * 1.3) * Math.min(3, r.size * 0.08) * Math.sin(p * Math.PI);
+    const small = w < 480;
+    placeScene(flow, -w * 0.12, w * 1.24, tall * 1.5, tall * (small ? 0.22 : 0.3) / flow.most, small ? 1.1 : 1);
+    const y0 = tall * (small ? 0.5 : 0.46), head = calmMotion.matches ? w * 2 : t * w * 0.55, at = (r, p) => lerp(r.y0, r.y1, smooth(Math.min(1, p / 0.55))) + y0 + Math.sin(p * 5 - t * 1.3) * Math.min(3, r.size * 0.08) * Math.sin(p * Math.PI);
     let hit = null;
     const over = r => mouse.on && mouse.x > r.x0 && mouse.x < r.x1 && Math.abs(mouse.y - at(r, (mouse.x - r.x0) / (r.x1 - r.x0))) < Math.max(9, r.size / 2);
     pen.save(); pen.beginPath(); pen.rect(0, 0, head, tall); pen.clip();
@@ -168,7 +171,11 @@ function riverScene() {
     }
     [...flow.sources, ...flow.middle, ...flow.sinks].forEach(s => {   // счета: пороги, через которые проходит река
       pen.fillStyle = c.ink; pen.fillRect(s.x - 4, s.y + y0 - s.size / 2 - 7, 8, s.size + 14);
-      pen.font = "650 13px Onest"; pen.textAlign = "center"; pen.fillText(s.account.replace("\u200b", "").slice(0, 12), clamp(s.x, 40, w - 40), s.y + y0 - s.size / 2 - 13);
+      const name = s.account.replace("\u200b", "").slice(0, 12), side = small ? 30 : 40;
+      pen.font = `650 ${small ? 11 : 13}px Onest`; pen.textAlign = "center";
+      const half = pen.measureText(name).width / 2 + 3, x = clamp(s.x, side, w - side), y = s.y + y0 - s.size / 2 - 13;
+      pen.fillStyle = c.bg; pen.fillRect(x - half, y - (small ? 10 : 12), half * 2, small ? 13 : 16);   // плашка: подпись читается и поверх реки
+      pen.fillStyle = c.ink; pen.fillText(name, x, y);
     });
     pen.restore();
     return hit;
@@ -226,7 +233,7 @@ function sieveScene() {
     }
     if (last) return { text: `Поймали ${caught} из ${balls.length} спрятанных схем, пропустили ${missed}` };
     return null;
-  }, "Шар это спрятанная схема, сито это наши правила");
+  }, "Шар это схема, сито это наши правила");
 }
 
 /* Короткие движения внутри страницы. Работе не мешают: число и список видны сразу */

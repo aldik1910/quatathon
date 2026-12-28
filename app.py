@@ -16,7 +16,7 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
-from trace_lite.assistant import Draft, by_rules, collect, explain
+from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import STATUSES, build_cases
 from trace_lite.crypto import study
 from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play
@@ -268,7 +268,10 @@ def ai_allowed() -> bool:
 
 @app.post("/api/explain")
 def explain_account():
-    """Справка по счёту: пишет ИИ, а без ключа или сети её собирают правила."""
+    """Справка по счёту: пишет ИИ, а без ключа или сети её собирают правила.
+
+    На запрос с quick сразу отдаём черновик по правилам. waiting значит, что страница может спросить ещё и ИИ.
+    """
     asked = question()
     work, account = current(asked.get("file")), asked.get("account")
     if account not in work.scores:
@@ -277,6 +280,8 @@ def explain_account():
     if not draft:
         info = next(work.accounts[work.accounts["account"] == account].itertuples(index=False))
         facts = collect(account, info, work.account_rows(account), work.cases)
+        if asked.get("quick") and has_key():  # черновик по правилам готов сразу, лимит запросов к ИИ он не тратит
+            return jsonify(text=by_rules(facts), by_ai=False, waiting=True, note="Пока это черновик по правилам сайта.")
         draft = explain(facts) if ai_allowed() else Draft(by_rules(facts), False, "Слишком много запросов к ИИ подряд, поэтому справку собрали правила сайта.")
         if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
             work.drafts[account] = draft

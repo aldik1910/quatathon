@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import app as app_module
 from trace_lite.cases import build_cases
 from trace_lite.graph import build_graph, layout_account, layout_flow, money_steps
 from trace_lite.groups import build_groups
@@ -77,3 +78,23 @@ def test_groups_connect_cases_through_shared_accounts(analysis):
             assert len(link.roles) >= 2
             assert link.account not in shops or "получил" not in link.roles.values()
     assert before == analysis.transactions["risk_score"].tolist()
+
+
+def test_possible_victims_are_not_red():
+    """Необычная сумма, ночная серия или карта в двух городах без других схем не делают счёт красным."""
+    work = app_module.demo()
+    scores = work.scores
+    assert max(scores[a] for a in ("ACC0026", "ACC0047", "ACC0078", "ACC0206")) <= 65
+    risky = work.tx[work.tx["risk_score"] >= 70]
+    assert {"ACC0026", "ACC0047", "ACC0078"} <= set(risky["sender_account"])
+
+
+def test_transit_reason_names_the_right_side():
+    reasons = app_module.demo().tx.set_index("transaction_id")["reasons"]
+    assert "Получатель отправил почти всю сумму дальше в течение часа" in reasons["T000380"]
+
+
+def test_single_operations_have_clear_names():
+    kinds = [case.kind for case in app_module.demo().cases if len(case.tx_ids) == 1]
+    assert sorted(set(kinds)) == ["Карта в двух городах", "Необычная сумма"]
+    assert kinds.count("Карта в двух городах") == 4 and len(kinds) == 9

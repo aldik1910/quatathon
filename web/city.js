@@ -22,6 +22,22 @@ const MAX_PILLARS = 420, MAX_ARCS = 160, MAX_FLOORS = 25;
 
 // Когда что показываем: доли прокрутки
 const TIME = { gate: 0.17, story: 0.22, days: [0.62, 0.81], tower: 0.89 };
+/* Перелёты без текста проходим быстрее: [начало, конец, во сколько раз]. PACE это узлы [доля прокрутки, место в истории] */
+const FLIGHTS = [[0.08, 0.185, 2.4], [0.568, 0.62, 2.4], [0.815, 0.91, 2.4]];
+const PACE = (() => {
+  const knots = [[0, 0]];
+  let way = 0, at = 0;
+  for (const [from, to, speed] of [...FLIGHTS, [1, 1, 1]]) {
+    way += from - at; knots.push([way, from]);
+    way += (to - from) / speed; knots.push([way, to]);
+    at = to;
+  }
+  return knots.map(([scroll, place]) => [scroll / way, place]);
+})();
+function along(value, from, to) {   // from и to это номера колонок в PACE
+  const i = Math.max(1, PACE.findIndex(knot => knot[from] >= value)), a = PACE[i - 1], b = PACE[i];
+  return b[from] > a[from] ? a[to] + (b[to] - a[to]) * (value - a[from]) / (b[from] - a[from]) : b[to];
+}
 
 const wave = x => x - Math.floor(x);
 const chance = n => wave(Math.sin(n * 127.1 + 11.7) * 43758.5453);   // одинаковая «случайность» при каждом открытии
@@ -79,9 +95,9 @@ const puff = () => texture(128, (pen, size) => {
 });
 
 /* Дымка: гуще у земли, ночью у реки подсвечена красным */
-const HAZE_VARS = `uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDense; uniform float uNight; varying vec3 vWorld;`;
+const HAZE_VARS = `uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDense; uniform float uNight; uniform float uClear; varying vec3 vWorld;`;
 const HAZE = `{ float far = length(vWorld - cameraPosition), low = exp(-max(vWorld.y, 0.) * .075);
-  float hide = 1. - exp(-mix(max(far - 135., 0.) * 3., far, uNight) * uDense * mix(.75 + .5 * low, .4 + 1.5 * low, uNight));
+  float hide = 1. - exp(-mix(max(far - uClear, 0.) * 3., far, uNight) * uDense * mix(.75 + .5 * low, .4 + 1.5 * low, uNight));
   float valley = exp(-abs(vWorld.x) * .11) * exp(-max(vWorld.y, 0.) * .2) * smoothstep(-345., -300., vWorld.z);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze + uGlow * uNight * valley * .1, hide) + uGlow * uNight * valley * .006; }`;
 
@@ -131,7 +147,7 @@ function letterShapes(path) {
 function buildWorld(renderer, stories, floors) {
   const scene = new THREE.Scene(), outside = new THREE.Group(), inside = new THREE.Group();
   scene.add(outside, inside);
-  const shared = { uHaze: { value: new THREE.Color() }, uGlow: { value: RED3.clone() }, uDense: { value: 0.004 }, uNight: { value: 0 }, uTime: { value: 0 }, uHead: { value: 1e4 }, uDay: { value: 1e4 }, uArcs: { value: 0 } };
+  const shared = { uHaze: { value: new THREE.Color() }, uGlow: { value: RED3.clone() }, uDense: { value: 0.004 }, uNight: { value: 0 }, uTime: { value: 0 }, uHead: { value: 1e4 }, uDay: { value: 1e4 }, uArcs: { value: 0 }, uClear: { value: 135 } };
 
   function hazy(material, { vars = "", vertexVars = "", vertex = "", color = "", end = "" } = {}) {
     material.onBeforeCompile = shader => {
@@ -419,7 +435,7 @@ export function cityStory(items) {
 
   // Текст: заголовок, подписи к двум делам, счётчик дней, выбор этажа
   const hero = h("div", { class: "city-hero" }, h("h1", {}, "Куда ушли деньги"),
-    h("p", {}, "Outflow проверяет переводы, собирает подозрительные в дела и объясняет каждую оценку. Решение принимает человек."),
+    h("p", {}, heroText()),
     h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#ai" }, "Спросить ИИ"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
   const captions = stories.map(({ item }) => h("article", { class: "city-caption" }, h("h2", {}, item.kind), h("p", {}, item.story), h("a", { class: "btn light", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`)));
   const tags = world.labels.map(label => h("div", { class: `city-tag ${label.kind}${label.risk >= 70 ? " hot" : ""}` }, label.text, label.kind === "account" ? h("small", {}, `риск ${label.risk}`) : null));
@@ -448,7 +464,7 @@ export function cityStory(items) {
   pick(0);
 
   const STOPS = [["Начало", 0], ["Путь денег", 0.27], ["По дням", 0.76], ["Дела", 0.97]];
-  const jump = p => { const place = box.getBoundingClientRect(); scrollTo({ top: scrollY + place.top + p * (place.height - stage.clientHeight), behavior: "smooth" }); };
+  const jump = p => { const place = box.getBoundingClientRect(); scrollTo({ top: scrollY + place.top + along(p, 1, 0) * (place.height - stage.clientHeight), behavior: "smooth" }); };
   const rail = h("nav", { class: "city-rail", "aria-label": "Части истории" }, STOPS.map(([name, p]) => h("button", { type: "button", onclick: () => jump(p) }, name)));
   const layer = h("div", { class: "city-layer" }, tags, hero, captions, days, lobby, rail);
   const stage = h("div", { class: "stage city-stage" }, canvas, layer);
@@ -460,8 +476,8 @@ export function cityStory(items) {
   function plan() {
     const wide = size.width / size.height;
     tall = wide < 0.9;
-    const back = tall ? 98 : clamp(212 / wide, 104, 170), side = tall ? 16 : 47, first = views[0], last = views.at(-1), storyEnd = TIME.days[0] - 0.035;
-    route = [[0, [side + 6, tall ? 15 : 10, back], [side + 3, tall ? 30 : 19, 0]], [0.05, [side, 10.5, back * 0.93], [side - 3, tall ? 26 : 18, 0]], [0.12, [0.6, 12, 36], [0, 11.8, 0]], [TIME.gate - 0.02, [0, 11.8, 9], [0, 11.8, -20]], [TIME.gate + 0.02, [0, 11.8, -13], [0, 9, -50]]];
+    const back = tall ? clamp(96 / wide, 120, 235) : clamp(212 / wide, 104, 170), side = tall ? 46 : 47, first = views[0], last = views.at(-1), storyEnd = TIME.days[0] - 0.035;
+    route = [[0, [side + (tall ? 3 : 6), tall ? 15 : 10, back], [side + 3, tall ? 42 : 19, 0]], [0.05, [side, 10.5, back * 0.93], [side - 3, tall ? 36 : 18, 0]], [0.12, [0.6, 12, 36], [0, 11.8, 0]], [TIME.gate - 0.02, [0, 11.8, 9], [0, 11.8, -20]], [TIME.gate + 0.02, [0, 11.8, -13], [0, 9, -50]]];
     views.forEach((view, i) => {
       const from = lerp(TIME.story, storyEnd, i / views.length), to = lerp(TIME.story, storyEnd, (i + 1) / views.length);
       route.push([from + 0.015, [i ? -5 : 2, 13, view.start + 36], [0, 2, view.start - 16]], [lerp(from, to, 0.55), [9, 15, lerp(view.start, view.end, 0.5) + 34], [-1, 1, lerp(view.start, view.end, 0.5) - 14]], [to - 0.015, [-3, 15, view.end + 40], [0, 2, view.end - 6]]);
@@ -470,6 +486,7 @@ export function cityStory(items) {
     const high = floors.length * FLOOR_H, away = Math.max(62, high * 2.25) * (tall ? 1.15 : 1);
     route.push([TIME.tower, [-34, high * 0.72 + 6, TOWER.z + away + 40], [tall ? 0 : -14, high * 0.5, TOWER.z]], [1, [tall ? 0 : -22, high * 0.52 + 3, TOWER.z + away], [tall ? 0 : -21, high * (tall ? 0.2 : 0.58), TOWER.z]]);
     void last;
+    shared.uClear.value = Math.max(135, back + 25);   // издалека буквы не должны тонуть в дымке
   }
   function measure() {
     const width = stage.clientWidth, height = stage.clientHeight;
@@ -482,6 +499,7 @@ export function cityStory(items) {
     const style = getComputedStyle(document.documentElement);
     shared.day = new THREE.Color(style.getPropertyValue("--bg").trim());
     shared.dark = document.documentElement.dataset.theme === "dark";
+    world.steel.color.set(shared.dark ? "#a3afb5" : "#050607");   // в тёмной теме чёрные буквы сливались с фоном
     world.floor.material.color.set(shared.dark ? "#1a2024" : "#c9d1d6");
     world.sun.shadow.needsUpdate = true;
   }
@@ -617,7 +635,7 @@ export function cityStory(items) {
     world.scene.traverse(node => { if (node.geometry) node.geometry.dispose(); if (node.material) node.material.dispose(); });
     lens.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
-  const scene = { box, stage, measure, draw, dispose };
+  const scene = { box, stage, measure, draw, dispose, pace: scroll => along(scroll, 0, 1) };
   return scene;
 }
 function localStorageGet(name) { try { return localStorage.getItem(name); } catch (error) { return null; } }
