@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Outflow</title>
+<meta name="description" content="Outflow проверяет переводы, собирает подозрительные в дела и объясняет каждую оценку. Решение принимает человек.">
+<meta property="og:title" content="Outflow: куда ушли деньги">
+<meta property="og:description" content="Проверка переводов с понятными причинами и графом пути денег.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -11,6 +14,7 @@
 <script src="graph.js" defer></script>
 <script src="story.js" defer></script>
 <script src="motion.js" defer></script>
+<script src="duel.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -19,7 +23,7 @@
   <div class="wrap top">
     <a class="brand" href="#home">Outflow</a>
     <nav class="tabs" aria-label="Разделы">
-      <a href="#home">Главная</a><a href="#ai">ИИ-помощник</a><a href="#cases">Дела</a><a href="#groups">Группы</a><a href="#risks">Операции</a><a href="#graph">Граф</a><a href="#crypto">Крипта</a><a href="#check">Проверка</a>
+      <a href="#home">Главная</a><a href="#ai">ИИ-помощник</a><a href="#cases">Дела</a><a href="#groups">Группы</a><a href="#risks">Операции</a><a href="#graph">Граф</a><a href="#crypto">Крипта</a><a href="#duel">Дуэль</a><a href="#check">Проверка</a>
     </nav>
     <div class="right">
       <button type="button" class="theme" id="theme" aria-label="Сменить тему: светлая или тёмная">

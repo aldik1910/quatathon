@@ -2,10 +2,13 @@
 
 Страница лежит в папке web, а здесь только ответы на её запросы. Все расчёты в папке trace_lite.
 """
+import gzip
 import hashlib
 import json
 import os
-from collections import OrderedDict
+import time
+import zlib
+from collections import OrderedDict, defaultdict, deque
 from functools import cached_property, lru_cache
 from pathlib import Path
 from threading import Lock
@@ -13,9 +16,10 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
-from trace_lite.assistant import collect, explain
+from trace_lite.assistant import Draft, by_rules, collect, explain
 from trace_lite.cases import STATUSES, build_cases
 from trace_lite.crypto import study
+from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
@@ -29,10 +33,15 @@ ROOT = Path(__file__).parent
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей
 MAX_NOTE = 2000
+MAX_FILE = 50 * 1024 * 1024
+PACK_FROM = 1024  # ответы крупнее сжимаем: Vercel не отдаёт больше 4,5 МБ, а таблица операций сжимается примерно в 10 раз
+AI_PER_VISITOR = (10, 60)      # запросов к ИИ с одного адреса за столько секунд
+AI_FOR_ALL = (300, 24 * 3600)  # и со всех вместе за сутки, чтобы никто не сжёг бесплатный лимит
+LONG_LIVED = ("/three.js", "/fonts/")  # меняются редко, браузер может не спрашивать о них каждый раз
 MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
 app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
-app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_FILE
 app.json.ensure_ascii = False
 app.json.sort_keys = False
 
@@ -65,6 +74,10 @@ class Workspace:
         return {**describe(graph, layout_flow(graph), self.accounts), "steps": money_steps(rows)}
 
     @cached_property
+    def arena(self):
+        return make_arena(self.analysis)
+
+    @cached_property
     def paths(self) -> list[dict]:
         """Крупные переводы: сначала те, где деньги пошли дальше, затем по сумме."""
         big = self.tx[self.tx["amount"] >= BIG_AMOUNT].nlargest(MAX_PATHS, "amount")
@@ -76,19 +89,53 @@ def file_id(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()[:16]
 
 
+def unpack(content: bytes) -> bytes:
+    """Большой файл страница присылает сжатым. Распаковываем не больше разрешённого размера."""
+    if not content.startswith(b"\x1f\x8b"):
+        return content
+    try:
+        packed = zlib.decompressobj(wbits=31)
+        content = packed.decompress(content, MAX_FILE + 1)
+    except zlib.error:
+        raise DataError("Файл повреждён. Загрузите его ещё раз.") from None
+    if len(content) > MAX_FILE:
+        abort(413)
+    if not packed.eof:
+        raise DataError("Файл загрузился не полностью. Загрузите его ещё раз.")
+    return content
+
+
 _opened: OrderedDict[str, Workspace] = OrderedDict()
+_counting: dict[str, Lock] = {}   # файлы, которые считаются прямо сейчас
 _lock = Lock()
 
 
+def remembered(key: str) -> Workspace | None:
+    with _lock:
+        if key in _opened:
+            _opened.move_to_end(key)
+        return _opened.get(key)
+
+
 def open_file(content: bytes) -> Workspace:
+    """Считаем файл вне общей очереди: пока идёт большой файл, остальные разделы и люди не ждут."""
     key = file_id(content)
     with _lock:
-        if key not in _opened:
-            _opened[key] = Workspace(content)
-            while len(_opened) > MAX_FILES:
-                _opened.popitem(last=False)
-        _opened.move_to_end(key)
-        return _opened[key]
+        turn = _counting.setdefault(key, Lock())
+    with turn:  # один и тот же файл дважды одновременно не считаем
+        work = remembered(key)
+        if work:
+            return work
+        try:
+            work = Workspace(content)
+            with _lock:
+                _opened[key] = work
+                while len(_opened) > MAX_FILES:
+                    _opened.popitem(last=False)
+        finally:
+            with _lock:
+                _counting.pop(key, None)
+        return work
 
 
 def demo() -> Workspace:
@@ -103,15 +150,18 @@ def current(key: str | None) -> Workspace:
     """
     if not key:
         return demo()
-    with _lock:
-        if key in _opened:
-            return _opened[key]
+    work = remembered(key)
+    if work:
+        return work
     demo_file = demo()
     if key == demo_file.id:
         return demo_file
     sent = request.files.get("csv")
     if sent:
-        content = sent.read()
+        try:
+            content = unpack(sent.read())
+        except DataError as error:
+            abort(400, str(error))
         if file_id(content) == key:
             return open_file(content)
     abort(410, "Сервер перезапускался и забыл этот файл. Загрузите CSV ещё раз.")
@@ -145,7 +195,7 @@ def get_file():
 @app.post("/api/file")
 def upload():
     try:
-        return as_json(open_file(request.files["csv"].read() if "csv" in request.files else request.get_data()))
+        return as_json(open_file(unpack(request.files["csv"].read() if "csv" in request.files else request.get_data())))
     except DataError as error:
         abort(400, str(error))
 
@@ -190,7 +240,30 @@ def question() -> dict:
         asked = json.loads(request.form["asked"]) if "asked" in request.form else request.get_json()
     except ValueError:
         asked = None
-    return asked if isinstance(asked, dict) else abort(400, "Непонятный запрос.")
+    if not isinstance(asked, dict) or not all(isinstance(asked.get(name), str | None) for name in ("file", "account", "case", "plan")):
+        abort(400, "Непонятный запрос.")
+    return asked
+
+
+_asked_ai = defaultdict(deque)  # когда спрашивали ИИ: отдельно каждый адрес и все вместе
+
+
+def ai_allowed() -> bool:
+    """Считаем в памяти сервера: на Vercel серверов несколько, поэтому это защита от случайного потока, а не точный счётчик."""
+    visitor = request.headers.get("X-Real-IP") or request.remote_addr or ""
+    now, limits = time.monotonic(), ((visitor, AI_PER_VISITOR), ("все", AI_FOR_ALL))
+    with _lock:
+        if len(_asked_ai) > 5000:
+            for name in [name for name, times in _asked_ai.items() if name != "все" and now - times[-1] > AI_PER_VISITOR[1]]:
+                del _asked_ai[name]
+        for name, (_, seconds) in limits:
+            while _asked_ai[name] and now - _asked_ai[name][0] > seconds:
+                _asked_ai[name].popleft()
+        if any(len(_asked_ai[name]) >= count for name, (count, _) in limits):
+            return False
+        for name, _ in limits:
+            _asked_ai[name].append(now)
+        return True
 
 
 @app.post("/api/explain")
@@ -203,10 +276,39 @@ def explain_account():
     draft = work.drafts.get(account)
     if not draft:
         info = next(work.accounts[work.accounts["account"] == account].itertuples(index=False))
-        draft = explain(collect(account, info, work.account_rows(account), work.cases))
+        facts = collect(account, info, work.account_rows(account), work.cases)
+        draft = explain(facts) if ai_allowed() else Draft(by_rules(facts), False, "Слишком много запросов к ИИ подряд, поэтому справку собрали правила сайта.")
         if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
             work.drafts[account] = draft
     return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note)
+
+
+def whole(asked: dict, name: str, low: int, high: int) -> int:
+    value = asked.get(name)
+    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+        abort(400, f"Неверное значение {name}: нужно целое число от {low} до {high}.")
+    return value
+
+
+def duel_setup() -> tuple:
+    asked = question()
+    plan = asked.get("plan")
+    if plan not in PEOPLE:
+        abort(400, "Такого плана нет.")
+    return asked, current(asked.get("file")).arena, plan, whole(asked, "amount", *AMOUNT), whole(asked, "people", *PEOPLE[plan])
+
+
+@app.post("/api/duel")
+def duel():
+    """Человек собрал схему: смотрим, поймают ли её правила. В файл она не попадает."""
+    asked, *setup = duel_setup()
+    return jsonify(play(*setup, whole(asked, "pause", PAUSES[0], PAUSES[-1]), whole(asked, "fee", FEES[0], FEES[-1])))
+
+
+@app.post("/api/duel/map")
+def duel_map():
+    _, *setup = duel_setup()
+    return jsonify(blind_spots(*setup))
 
 
 @app.post("/api/crypto")
@@ -282,19 +384,36 @@ def get_check():
 
 @app.errorhandler(400)
 @app.errorhandler(404)
+@app.errorhandler(405)
 @app.errorhandler(410)
 @app.errorhandler(413)
 @app.errorhandler(500)
 def show_error(error):
-    texts = {413: "Файл больше 50 МБ. Разделите его на части.", 500: "Ошибка на сервере. Попробуйте ещё раз."}
-    return jsonify(error=texts.get(error.code, error.description)), error.code
+    texts = {413: "Файл больше 50 МБ. Разделите его на части.", 500: "Ошибка на сервере. Попробуйте ещё раз.",
+             405: "Такой запрос здесь не работает."}
+    unknown_page = error.code == 404 and request.endpoint in (None, "static")
+    return jsonify(error="Такой страницы нет." if unknown_page else texts.get(error.code, error.description)), error.code
 
 
 @app.after_request
 def protect(response):
     """Страница загружает только свои файлы: чужой код из имени счёта не запустится."""
-    response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'"
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+                                                   "base-uri 'none'; frame-ancestors 'self'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "public, max-age=86400" if request.path.startswith(LONG_LIVED) and response.status_code < 400 else "no-cache"
+    return pack(response)
+
+
+def pack(response):
+    """Сжимаем ответы с данными сами, чтобы большой файл уместился в лимит Vercel."""
+    if (response.mimetype not in ("application/json", "text/csv") or response.direct_passthrough or "Content-Encoding" in response.headers
+            or "gzip" not in request.accept_encodings or response.content_length is None or response.content_length < PACK_FROM):
+        return response
+    response.set_data(gzip.compress(response.get_data(), 5))
+    response.headers["Content-Encoding"] = "gzip"
+    response.vary.add("Accept-Encoding")
     return response
 
 

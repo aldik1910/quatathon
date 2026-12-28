@@ -1,13 +1,15 @@
 """ИИ-ассистент: короткая справка по счёту, всегда черновик для аналитика.
 
 Модели передаём только посчитанные признаки. Номера счетов и операций заменяем кодами [С1], [О1],
-а настоящие подставляем обратно уже у себя. Ответ проверяем: если в нём есть код или сумма, которых не было
-в признаках, или обвинение, показываем справку по правилам. Без ключа или интернета справка тоже по правилам.
+а настоящие подставляем обратно уже у себя. Ответ проверяем: в нём не должно быть кода или суммы, которых не было
+в признаках, обвинения и чужих фактов, например суммы одной операции рядом с номером другой. Если ошибка есть,
+один раз просим исправить, потом показываем справку по правилам. Без ключа или интернета справка тоже по правилам.
 """
 import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -24,12 +26,16 @@ MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")  # у обеих есть
 TRY_NEXT = (404, 429, 500, 503)  # модель убрали, лимит кончился, сервер занят
 REFUSALS = {**dict.fromkeys((400, 401, 403), "Gemini не принял ключ или запрос"), 429: "Бесплатный лимит Gemini пока исчерпан"}
 TIMEOUT = 12          # секунд на одну модель: если молчит, спрашиваем следующую
+RETRY_BEFORE = 10     # исправить ответ просим, только если первый пришёл быстрее: аналитик не должен ждать долго
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
 ACCUSING = re.compile(r"винов|мошенник|преступник|заблокир|заморо[зж]|арест", re.IGNORECASE)
 CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
+SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
+RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
 
@@ -41,6 +47,7 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 Правила:
 - Используй только факты из сообщения. Ничего не додумывай и не считай новых сумм.
 - Ссылайся на операции и счета их кодами точно как в тексте, например [О1] и [С1].
+- Сумму, получателя и слова «в N раз выше» пиши рядом с кодом именно той операции, к которой они относятся.
 - Никого не обвиняй и не предлагай ограничивать счёт. Решение принимает аналитик.
 - Не больше 120 слов."""
 
@@ -89,6 +96,11 @@ def _describe(row) -> str:
             f"на {row.receiver_account}, риск {row.risk_score}")
 
 
+def _operation(row) -> str:
+    """Операция со всеми её причинами: по ним видно, к чему относится каждый признак."""
+    return f"{_describe(row)}. Причины: {'; '.join(row.reasons)}"
+
+
 def _facts(facts: dict, codes: Codes) -> str:
     """Сообщение для модели, где вместо номеров стоят коды."""
     info = facts["info"]
@@ -104,7 +116,7 @@ def _facts(facts: dict, codes: Codes) -> str:
              f"Отправил {info.sent_count} раз, всего {money(info.sent_sum)}. "
              f"Получил {info.received_count} раз, всего {money(info.received_sum)}.",
              "Причины оценки:", *[f"- {reason}" for reason in info.reasons],
-             "Главные операции:", *[f"- {_describe(row)}. Причина: {row.reasons[0]}" for row in facts["rows"]]]
+             "Главные операции:", *[f"- {_operation(row)}" for row in facts["rows"]]]
     if facts["cases"]:
         lines += ["Дела с этим счётом:", *[f"- {case.kind}: {case.story}" for case in facts["cases"]]]
     return codes.hide("\n".join(lines))
@@ -135,6 +147,34 @@ def by_rules(facts: dict) -> str:
 
 def _numbers(text: str) -> set[str]:
     return {re.sub(r"\s", "", found) for found in AMOUNT.findall(CODE.sub(" ", text))}
+
+
+def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
+    """Не приписал ли ИИ факты одной операции другой. Пустая строка - всё на своих местах.
+
+    Проверяем по предложениям: сумма, «в N раз» и получатель должны относиться к операциям из того же предложения.
+    """
+    info = facts["info"]
+    totals = _numbers(f"{money(info.sent_sum)}; {money(info.received_sum)}")
+    rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
+    for sentence in SENTENCE.split(answer):
+        named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
+        if not named:
+            continue
+        ids = {rows[code].transaction_id for code in named}
+        stories = [case.story for case in facts["cases"] if ids & set(case.tx_ids)]
+        about = codes.hide(" ".join([_operation(rows[code]) for code in named] + stories))
+        label = " и ".join(named)
+        if {n for n in _numbers(sentence) if len(n) >= 4} - _numbers(about) - totals:
+            return f"сумма не относится к операции {label}"
+        if set(TIMES.findall(sentence)) - set(TIMES.findall(about)):
+            return f"слова «в N раз» не относятся к операции {label}"
+        receivers = {codes.code["С", rows[code].receiver_account] for code in named}
+        if set(RECEIVER.findall(sentence)) - receivers:
+            return f"получатель указан не тот, что в операции {label}"
+        if {code for code in CODE.findall(sentence) if code.startswith("[С")} - set(CODE.findall(about)) - {codes.code["С", facts["account"]]}:
+            return f"счёт не участвует в операции {label}"
+    return ""
 
 
 def problem(answer: str, facts: str, codes: Codes) -> str:
@@ -187,13 +227,17 @@ def explain(facts: dict, ask=_ask_model) -> Draft:
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
     codes = Codes()
     text = _facts(facts, codes)
+    started = time.monotonic()
     try:
         answer = ask(text)
+        wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
+        if wrong and time.monotonic() - started < RETRY_BEFORE:
+            answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
+            wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
     except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")
         reason = REFUSALS.get(getattr(error, "code", None), "ИИ сейчас не отвечает")
         return Draft(draft, False, f"{reason}, поэтому справку собрали правила сайта.")
-    wrong = problem(answer, text, codes)
     if wrong:
-        return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({wrong}), поэтому справку собрали правила сайта.")
+        return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({codes.show(wrong)}), поэтому справку собрали правила сайта.")
     return Draft(codes.show(answer), True, "")

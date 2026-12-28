@@ -17,10 +17,10 @@ MAX_NODES = 40  # больше человек на экране не разбе�
 def build_graph(transactions: pd.DataFrame) -> nx.DiGraph:
     """Все переводы A -> B собираем в одну стрелку с общей суммой."""
     graph = nx.DiGraph()
-    grouped = transactions.groupby(["sender_account", "receiver_account"])
-    for (sender, receiver), rows in grouped:
-        graph.add_edge(sender, receiver, total=rows["amount"].sum(), count=len(rows),
-                       risk=int(rows["risk_score"].max()), first=rows["timestamp"].min())
+    grouped = transactions.groupby(["sender_account", "receiver_account"]).agg(
+        total=("amount", "sum"), count=("amount", "size"), risk=("risk_score", "max"), first=("timestamp", "min"))
+    for (sender, receiver), total, count, risk, first in grouped.itertuples():
+        graph.add_edge(sender, receiver, total=total, count=int(count), risk=int(risk), first=first)
     return graph
 
 
