@@ -177,3 +177,24 @@ def test_mixed_up_files_say_where_to_go():
     with pytest.raises(DataError, match="в разделе «Крипта»"):
         load_csv(example)
     assert len(client.post("/api/crypto", data={"crypto": (io.BytesIO(example), "c.csv")}).get_json()["links"]) == 3
+
+
+@pytest.mark.parametrize("answer, good", [
+    ("[О1]: отправитель является новым контрагентом.", False), ("[О1]: новый отправитель [С1].", False),
+    ("[О1]: отправитель [С1] перевёл деньги, получатель новый.", True),
+    ("[О1]: отправитель новому получателю раньше не платил.", True)])
+def test_mixed_up_sides_are_rejected(work, monkeypatch, answer, good):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    assert assistant.explain(facts_of(work, "ACC0007"), ask=lambda text: answer).by_ai is good
+
+
+def test_quick_draft_comes_before_ai(monkeypatch):
+    """Пока ИИ думает, страница уже показывает черновик по правилам. Без ключа ждать нечего."""
+    asked = fake_gemini(monkeypatch, reply("Операция [О1] со счётом [С1]."))
+    client = app_module.app.test_client()
+    body = {"account": "ACC0144"}
+    quick = client.post("/api/explain", json={**body, "quick": True}).get_json()
+    assert quick["waiting"] and not quick["by_ai"] and "ACC0144" in quick["text"] and not asked
+    assert client.post("/api/explain", json=body).get_json()["by_ai"] and len(asked) == 1
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert "waiting" not in client.post("/api/explain", json={"account": "ACC0060", "quick": True}).get_json()

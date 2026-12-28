@@ -189,9 +189,10 @@ def find_transit(ctx: Context, out: Findings):
     for row, onward in _onward(ctx, TRANSIT_WINDOW, TRANSIT_SHARE).values():
         if row.transaction_id in in_chains:  # звенья цепочки уже получили баллы за то же самое
             continue
-        signal = Signal("transit", 30, "Деньги пришли и почти полностью ушли дальше в течение часа")
-        out.transactions[row.transaction_id].append(signal)
-        out.transactions[onward.transaction_id].append(signal)
+        out.transactions[row.transaction_id].append(
+            Signal("transit", 30, "Получатель отправил почти всю сумму дальше в течение часа"))
+        out.transactions[onward.transaction_id].append(
+            Signal("transit", 30, "Отправитель получил деньги и в течение часа почти все отправил дальше"))
         out.accounts[onward.sender_account].append(
             Signal("transit", 30, _passed_on(row, onward)))
 
@@ -562,9 +563,8 @@ def soften_victims(out: Findings):
     к счёту. Поэтому сами операции остаются рискованными, а счёт владельца только за это красным не становится.
     """
     for account, signals in out.accounts.items():
-        if any(s.rule == "chain_start" for s in signals):
-            out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
-                                     for s in signals]
+        out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
+                                 for s in signals]
 
 
 def run_rules(df: pd.DataFrame, very_big: float | None = None) -> Findings:

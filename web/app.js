@@ -84,6 +84,10 @@ async function ask(url, options = {}) {
 }
 const api = (name, params = {}) => ask(`/api/${name}?` + new URLSearchParams({ file: state.file, ...params })).then(a => a.json());
 
+// Первое, что читает новый человек: что сделать и что он получит
+const heroText = () => ownFile
+  ? "Открыт ваш файл. Outflow оценил риск каждого перевода, объяснил причины и показал на графе, куда ушли деньги. Решение принимает человек."
+  : "Загрузите CSV с переводами: Outflow оценит риск каждого, объяснит причины и покажет на графе, куда ушли деньги. Сейчас открыт пример. Решение принимает человек.";
 function say(text, kind = "", action = null) {
   const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), action, h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
   messages.append(line);
@@ -107,6 +111,7 @@ function scoreView(score) {
       ["низкий", "средний", "высокий"].map(l => h("i", { class: l === name ? "on" : "" })),
       h("b", { style: `left:${score}%` }), h("span", { style: "left:40%" }, "40"), h("span", { style: "left:70%" }, "70")));
 }
+const brief = reason => reason.replace(/:\s[^:]*→.*$/, "");   // в таблице без перечня счетов: он есть в графе и в полной причине
 const reasonsView = reasons => h("ul", { class: "reasons" }, reasons.map(text => h("li", {}, text)));
 
 function segmented(name, options, chosen, onpick) {
@@ -129,7 +134,7 @@ function rowsTable(ids) {
     ["Риск", "Операция", "Когда", "От кого", "Кому"].map(t => h("th", {}, t)), h("th", { class: "num" }, "Сумма"), h("th", {}, "Главная причина"))),
     h("tbody", {}, rows.map(row => h("tr", {}, h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, row.transaction_id),
       h("td", { class: "nowrap" }, inTable(row.timestamp)), h("td", { class: "name" }, accountLink(row.sender_account)),
-      h("td", { class: "name" }, accountLink(row.receiver_account)), h("td", { class: "num" }, money(row.amount)), h("td", { class: "why" }, row.reasons[0])))))),
+      h("td", { class: "name" }, accountLink(row.receiver_account)), h("td", { class: "num" }, money(row.amount)), h("td", { class: "why" }, brief(row.reasons[0]))))))),
     ids.length > PAGE_SIZE ? h("p", { class: "mute small-text" }, `Показаны первые ${PAGE_SIZE} из ${number(ids.length)}.`) : null);
 }
 const accountLink = account => h("button", { type: "button", class: "linkish", title: "Показать связи счёта", onclick: () => go("graph", "account", account) }, account);
@@ -237,8 +242,8 @@ function homePage() {
   const page = h("div", {}, state.cases.length ? null : h("section", { class: "wrap page" }, h("h1", {}, "Операций с высоким риском нет"), h("p", { class: "lead" }, "Операции со средним риском смотрите в разделе «Операции».")),
     tale, h("section", { class: "wrap page" }, h("h2", {}, "Как получается оценка"),
       h("div", { class: "how", style: "margin-top:24px" },
-        h("div", { class: "card strong" }, h("h3", {}, "Сильный признак даёт 70 и больше"), h("p", {}, "Это целая схема: цепочка посредников, кольцо, сбор и вывод, дробление, ночная серия.")),
-        h("div", { class: "card weak" }, h("h3", {}, "Слабые признаки дают не больше 65"), h("p", {}, "Ночь, новый счёт или крупная сумма бывают и у честных людей, поэтому одних их мало."))),
+        h("div", { class: "card strong" }, h("h3", {}, "Сильный признак даёт 70 и больше"), h("p", {}, "Целая схема: цепочка посредников, кольцо, «разделили и собрали», сбор и вывод, дробление, ночная серия. Или сочетание фактов: сумма от 10 раз выше обычной новому получателю, карта в двух городах и необычная сумма.")),
+        h("div", { class: "card weak" }, h("h3", {}, "Слабые признаки дают не больше 65"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
       h("div", { class: "card duel-call" }, h("div", {}, h("h3", {}, "Думаете, правила легко обойти?"), h("p", { class: "mute" }, "Соберите свою схему и проверьте. Все слепые зоны показываем на карте.")), h("a", { class: "btn", href: "#duel" }, "Обмануть систему"))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
@@ -257,13 +262,13 @@ function casesPage(key) {
   const { cases } = state;
   if (!cases.length) return simple("Дел нет", "Операций с высоким риском в этом файле не найдено. Средний риск смотрите в разделе «Операции».");
   const item = cases.find(c => c.key === key) || cases[0];
-  const list = h("div", { class: "list" }), bar = h("i"), counter = h("p", { class: "lead" });
+  const list = h("div", { class: "list" }), bar = h("i"), counter = h("b", {});
   function refresh() {
     const place = list.scrollTop, closed = cases.filter(c => work.statuses[c.key] === "Закрыто").length;
     list.replaceChildren(...cases.map(c => caseCard(c, c === item)));
     list.scrollTop = place;
     bar.style.width = `${closed / cases.length * 100}%`;
-    counter.textContent = `Закрыто ${closed} из ${cases.length}. Начните с верхних: у них самый высокий риск.`;
+    counter.textContent = `Закрыто ${closed} из ${cases.length}`;
   }
   refresh();
   const graph = h("div", { style: "min-height:180px" });
@@ -274,14 +279,13 @@ function casesPage(key) {
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Дела", counter, drawerScene()), h("div", { class: "progress" }, bar),
+    pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Начните с верхних: у них самый высокий риск."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
       h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
-      item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
       h("div", { class: "work" }, h("div", {}, h("span", { class: "label" }, "Статус"), segmented("Статус", state.statuses.map(s => [s, s]), status(), value => { work.statuses[item.key] = value; remember(); refresh(); if (value === "Закрыто") stampOn(list.querySelector("[aria-current]")); })),
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note)),
-      explainRiskiest(item.accounts),
-      h("div", { class: "row" }, reportButton(() => ({ case: item.key, status: status(), note: note.value }))),
+      item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Связи ${a}`))),
+      h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
   page.addEventListener("shown", () => {
     const now = list.querySelector("[aria-current]");
@@ -324,15 +328,22 @@ const drafts = new Map();  // готовые справки ИИ: не ждём 
 function explainBox(account, title = "Объяснить этот счёт") {
   const box = h("div", { "aria-live": "polite" }), key = `${state.file}/${account}`, draw = data => box.replaceChildren(h("div", { class: "draft" },
     h("p", { class: "draft-mark" }, `Черновик для аналитика, счёт ${account}`),
+    data.waiting ? h("p", { class: "small-text draft-wait" }, "ИИ пишет свою справку, это до 25 секунд. Она появится здесь сама.") : null,
     data.text.split(/\n+/).map(part => h("p", {}, part)),
     h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
+  const request = async quick => (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account, quick }) })).json();
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
-    button.disabled = true; button.textContent = "Готовлю справку, обычно до 10 секунд…";
+    button.disabled = true; button.textContent = "Готовлю справку…";
+    let data = null;
     try {
-      const data = await (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) })).json();
-      if (data.by_ai) drafts.set(key, data);
+      data = await request(true);   // черновик по правилам готов сразу, ИИ дописывает свой позже
       draw(data);
-    } catch (error) { button.disabled = false; button.textContent = title; say(error.message, "bad"); }
+      if (data.waiting) { data = await request(false); draw(data); }
+      if (data.by_ai) drafts.set(key, data);
+    } catch (error) {
+      if (data) draw({ ...data, waiting: false, note: "ИИ сейчас не отвечает, поэтому справку собрали правила сайта." });
+      else { button.disabled = false; button.textContent = title; say(error.message, "bad"); }
+    }
   } }, title);
   if (drafts.has(key)) draw(drafts.get(key)); else box.append(button);
   return box;
@@ -345,12 +356,14 @@ function explainRiskiest(accounts) {
 function assistantPage(id) {
   const account = state.accountById.has(id) ? id : state.accounts[0].account, row = state.accountById.get(account);
   const select = picker("ai-account", state.accounts.map(a => ({ value: a.account, title: a.account, risk: a.risk_score, note: a.reasons[0] })), account, value => go("ai", value));
-  const box = explainBox(account);
+  const box = explainBox(account), own = state.transactions.filter(t => t.sender_account === account || t.receiver_account === account);
+  const marked = own.filter(t => t.risk_score >= 40), shown = (marked.length ? marked : own).sort((a, b) => b.risk_score - a.risk_score).slice(0, 6);
   if (box.firstChild.tagName === "BUTTON") box.firstChild.classList.remove("violet");  // здесь это главная кнопка
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    h("div", {}, h("h1", {}, "ИИ-помощник"), h("p", { class: "lead" }, "Выберите счёт, и ИИ коротко объяснит, что произошло, почему такой риск и что проверить. Баллы считают правила, решение принимает аналитик.")),
+    pageHead("ИИ-помощник", h("p", { class: "lead" }, "Выберите счёт, и ИИ коротко объяснит, что произошло, почему такой риск и что проверить. Баллы считают правила, решение принимает аналитик."), null),
     h("div", {}, h("label", { class: "label", for: "ai-account" }, "Счёт, сначала самые рискованные"), select),
-    h("div", { class: "with-side" }, h("div", { class: "card" }, box),
+    h("div", { class: "with-side" }, h("div", { class: "card detail" }, box,
+      h("div", {}, h("h3", {}, "Что было на этом счёте"), h("p", { class: "small-text mute", style: "margin:6px 0 8px" }, `${marked.length ? "Операции с высоким и средним риском" : "Рискованных операций нет, вот обычные"}: ${shown.length} из ${number(own.length)}, по порядку времени.`), rowsTable(shown.map(row => row.transaction_id)))),
       h("aside", { class: "card side" }, h("h3", {}, `Счёт ${account}`), scoreView(row.risk_score), reasonsView(row.reasons),
         h("div", { class: "stack" }, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(account) }, "Показать на графе"))))));
 }
@@ -369,7 +382,7 @@ function cryptoHelp() {
   const rows = [["timestamp", "дата и время перевода", "2026-11-15 16:08"], ["to_wallet", "кошелёк, куда пришли деньги", "W-1007"], ["amount", "сумма в тенге", "658900"],
     ["from_wallet", "кошелёк, откуда пришли. Можно не указывать", "W-1003"], ["amount_sol", "сколько монет Solana. Можно не указывать", "24.4"]];
   return h("div", { class: "card stack" }, h("h3", {}, "Какой нужен файл"),
-    h("p", {}, "Сюда загружают второй файл: переводы на криптокошельки. Банковский файл со счетами загружают кнопкой «Загрузить CSV» вверху справа."),
+    h("p", {}, "Сюда загружают второй файл: переводы на криптокошельки. Банковский файл со счетами загружают кнопкой «Загрузить CSV» рядом с меню."),
     h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Колонка", "Что в ней", "Пример"].map(text => h("th", {}, text)))),
       h("tbody", {}, rows.map(([name, about, example]) => h("tr", {}, h("td", {}, h("b", {}, name)), h("td", {}, about), h("td", {}, example)))))),
     h("div", { class: "row" }, downloadButton("Скачать пример файла", "crypto_demo.csv", () => ["/api/crypto-example.csv"], "btn quiet")),
@@ -407,6 +420,7 @@ function cryptoPage() {
 /* Операции и счета */
 function risksPage() {
   const table = h("div", { class: "card" }), side = h("aside", { class: "card side", "aria-label": "Почему такая оценка" }), chips = h("div", { class: "chips", role: "group", "aria-label": "Уровень риска" });
+  const inline = matchMedia("(max-width: 1080px)");   // на узком экране причина раскрывается прямо под строкой
   const isTx = () => query.view === "tx", idOf = row => (isTx() ? row.transaction_id : row.account);
   const columns = () => (isTx() ? [["risk_score", "Риск"], ["transaction_id", "Операция"], ["sender_account", "От кого"], ["receiver_account", "Кому"], ["amount", "Сумма", "num"], ["timestamp", "Когда"], [null, "Почему"]]
     : [["risk_score", "Риск"], ["account", "Счёт"], ["sent_sum", "Отправил", "num"], ["received_sum", "Получил", "num"], [null, "Почему"]]);
@@ -428,18 +442,28 @@ function risksPage() {
       side.hidden = true;
       return;
     }
-    const picked = found.find(row => idOf(row) === query.picked) || found[0];
-    const pick = row => { query.picked = idOf(row); draw(); if (innerWidth <= 1080) side.scrollIntoView({ block: "start" }); };
+    const picked = found.find(row => idOf(row) === query.picked) || (inline.matches ? null : found[0]), rows = found.slice(0, query.shown);
+    if (picked && !rows.includes(picked)) rows.push(picked);   // выбрали на картинке операцию, до которой список ещё не дошёл
+    const pick = row => {   // строка остаётся на месте, даже если над ней закрылась другая
+      const place = () => { const line = table.querySelector(`[data-id="${CSS.escape(idOf(row))}"]`); return line ? line.getBoundingClientRect().top : 0; }, before = place();
+      query.picked = inline.matches && row === picked ? null : idOf(row);
+      draw();
+      scrollBy(0, place() - before);
+      table.querySelector(`[data-id="${CSS.escape(idOf(row))}"] button`).focus({ preventScroll: true });
+    };
     const cells = row => (isTx() ? [h("td", { class: "name" }, row.sender_account), h("td", { class: "name" }, row.receiver_account), h("td", { class: "num" }, money(row.amount)), h("td", { class: "nowrap" }, inTable(row.timestamp))]
       : [h("td", { class: "num" }, money(row.sent_sum)), h("td", { class: "num" }, money(row.received_sum))]);
     table.replaceChildren(h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, columns().map(([name, title, cls]) =>
       h("th", { class: cls, "aria-sort": name === query.sort ? (query.down ? "descending" : "ascending") : null }, name ? h("button", { type: "button", onclick: () => {
         query.down = name === query.sort ? !query.down : true; query.sort = name; draw();
       } }, title + (name === query.sort ? (query.down ? " ↓" : " ↑") : "")) : title)))),
-    h("tbody", {}, found.slice(0, query.shown).map(row => h("tr", { class: "pick", "aria-selected": String(row === picked), onclick: () => pick(row) },
-      h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish" }, idOf(row))), cells(row), h("td", { class: "why" }, row.reasons[0])))))),
+    h("tbody", {}, rows.flatMap(row => [h("tr", { class: `pick ${isTx() ? "tx" : "account"}`, "data-id": idOf(row), "aria-selected": String(row === picked), onclick: () => pick(row) },
+      h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish", "aria-expanded": inline.matches ? String(row === picked) : null }, idOf(row))), cells(row), h("td", { class: "why" }, h("span", {}, brief(row.reasons[0])))),
+      inline.matches && row === picked ? h("tr", { class: "opened" }, h("td", { colspan: columns().length }, side)) : null].filter(Boolean))))),
     found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : "");
-    side.hidden = false;
+    side.hidden = !picked;
+    if (!inline.matches && side.parentElement !== board) board.append(side);
+    if (!picked) return;
     const accounts = isTx() ? [...new Set([picked.sender_account, picked.receiver_account])] : [picked.account];
     const age = picked.sender_account_age_days;
     side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), scoreView(picked.risk_score), reasonsView(picked.reasons),
@@ -452,15 +476,17 @@ function risksPage() {
   }
   const search = h("input", { class: "field", type: "search", placeholder: "Счёт, операция или город", "aria-label": "Поиск", oninput: () => { query.text = search.value; query.shown = PAGE_SIZE; draw(); } });
   search.value = query.text;
+  const board = h("div", { class: "with-side ops" }, table);
   draw();
+  inline.addEventListener("change", function turn() { if (board.isConnected) draw(); else inline.removeEventListener("change", turn); });
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Операции и счета", h("div", {}, h("p", { class: "lead" }, "Выберите строку, и справа появится причина оценки."), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
+    pageHead("Операции и счета", h("div", {}, h("p", { class: "lead" }, inline.matches ? "Нажмите на строку, и под ней откроется причина оценки." : "Выберите строку, и справа появится причина оценки."), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать results.csv", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
       query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] };
       show(); document.querySelector(".side").scrollIntoView({ block: "center" });
     })),
     h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
       query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
-    }), chips), search), markedView(), h("div", { class: "with-side" }, table, side)));
+    }), chips), search), markedView(), board));
 }
 
 /* Граф */
@@ -485,7 +511,7 @@ async function pathView(body, id) {
       note: inTable(row.timestamp) + (path.length > 1 ? `, путь из ${plural(path.length, "перевода", "переводов", "переводов")}` : ""),
       group: moved ? "Деньги пошли дальше" : "Остались у получателя или след потерялся" };
   }), chosen, value => go("graph", "path", value));
-  const result = h("div", { class: "card detail" });
+  const result = h("div", { class: "card detail bare" });
   body.replaceChildren(h("label", { class: "label", for: "path" }, "Крупный перевод"), select, h("div", { style: "margin-top:22px" }, result));
   fill(result, api("path", { tx: chosen }), data => [
     h("dl", { class: "answers", style: "margin:0" }, [["Отправили", data.sources.join(", ")], ["Прошли через", data.middle.join(", ") || "никого"], ["Получили в конце", data.receivers.map(r => `${r.account} (${money(r.amount)})`).join(", ")]]
@@ -532,7 +558,19 @@ function checkPage() {
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверяем сами себя",
     h("p", { class: "lead" }, "Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила."), sieveScene()), result));
 }
-const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", { class: "lead" }, text)));
+const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
+
+/* Меню на телефоне: все разделы сразу, без прокрутки вбок */
+const menuButton = document.getElementById("menu"), tabs = document.getElementById("tabs");
+function openMenu(on) {
+  tabs.classList.toggle("open", on);
+  menuButton.setAttribute("aria-expanded", String(on));
+  menuButton.setAttribute("aria-label", on ? "Закрыть меню" : "Меню");
+}
+menuButton.addEventListener("click", () => openMenu(!tabs.classList.contains("open")));
+tabs.addEventListener("click", event => { if (event.target.closest("a")) openMenu(false); });
+document.addEventListener("click", event => { if (!event.target.closest(".nav")) openMenu(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && tabs.classList.contains("open")) { openMenu(false); menuButton.focus(); } });
 
 /* Переходы и файл */
 const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, duel: duelPage, check: checkPage };
@@ -543,6 +581,8 @@ function show() {
   if (parts[0] === "main") return;
   const name = Object.hasOwn(PAGES, parts[0]) ? parts[0] : "home";
   drawing += 1;
+  openMenu(false);
+  document.documentElement.dataset.page = name === "home" ? "home" : "work";
   const page = PAGES[name](...parts.slice(1).filter(Boolean));
   main.replaceChildren(page);
   scrollTo(0, 0);
@@ -552,7 +592,7 @@ function show() {
   document.querySelectorAll(".tabs a").forEach(link => {
     if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
     link.setAttribute("aria-current", "page");
-    link.parentElement.scrollLeft = link.offsetLeft - link.parentElement.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
+    link.parentElement.scrollLeft = link.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
     moveMarker(link);
   });
 }
@@ -579,7 +619,8 @@ async function upload(file) {
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
     open(data, file.name);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
-    if (location.hash === "#home" || !location.hash) show(); else go("home");
+    const next = data.cases.length ? "cases" : "risks";   // сразу показываем результат: оценку, причины и граф
+    if (location.hash === `#${next}`) show(); else go(next);
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad"); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
 }
@@ -589,6 +630,7 @@ document.getElementById("file").addEventListener("change", event => { upload(eve
 document.getElementById("theme").addEventListener("click", () => {
   const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
+  dispatchEvent(new Event("recolor"));   // картинки и 3D берут новые цвета
   try { localStorage.setItem("trace-theme", theme); } catch (error) { /* запоминать негде */ }
 });
 const motionButton = document.getElementById("motion"), motionText = () => { motionButton.textContent = calmMotion.matches ? "Включить анимацию" : "Выключить анимацию"; document.documentElement.classList.toggle("calm", calmMotion.matches); };

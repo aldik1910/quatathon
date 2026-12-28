@@ -69,8 +69,9 @@ def build_cases(analysis: Analysis) -> list[Case]:
             list(dict.fromkeys(scheme.accounts)), list(rows.index),
             rows["timestamp"].min(), rows["timestamp"].max(), story, index))
     for row in by_id[(by_id["risk_score"] >= 70) & ~by_id.index.isin(used)].itertuples(index=False):
+        kind = "Карта в двух городах" if row.reasons[0].startswith("Карта:") else "Необычная сумма"
         cases.append(Case(
-            f"Операция-{row.transaction_id}", "Одна операция", row.risk_score, row.amount,
+            f"Операция-{row.transaction_id}", kind, row.risk_score, row.amount,
             [row.sender_account, row.receiver_account], [row.transaction_id], row.timestamp, row.timestamp,
             f"{row.sender_account} отправил {money(row.amount)} на {row.receiver_account}. {row.reasons[0]}.", None))
     return sorted(cases, key=lambda c: (-c.risk, -c.amount))

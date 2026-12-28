@@ -61,7 +61,7 @@ function placeScene(scene, left, width, height, thick, spread = 1) {
 function flowStory(items) {
   const scenes = items.map(flowScene), canvas = h("canvas", { "aria-hidden": "true" }), pen = canvas.getContext("2d");
   const title = h("h1", {}, "Куда ушли деньги");
-  const intro = h("div", { class: "flow-intro" }, h("p", {}, "Outflow проверяет переводы, собирает подозрительные в дела и объясняет каждую оценку. Решение принимает человек."),
+  const intro = h("div", { class: "flow-intro" }, h("p", {}, heroText()),
     h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#ai" }, "Спросить ИИ"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
   const captions = scenes.map(({ item }) => h("article", { class: "flow-caption" }, h("h2", {}, item.kind), h("div", {}, h("p", {}, item.story),
     h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`))));
@@ -238,14 +238,15 @@ function homeStory() {
   let items = ["Разделили и собрали", "Цепочка посредников", "Сбор и вывод"].map(kind => state.cases.find(c => c.kind === kind)).filter(Boolean);
   if (!items.length) items = state.cases.slice(0, 1);   // в файле нет этих схем: показываем самое рискованное дело
   const calm = calmMotion.matches, root = h("div", { class: "tale" + (calm ? " still" : "") }), mine = drawing;
-  let scenes = [], now = [], last = 0;
+  let scenes = [], now = [], last = 0, redraw = null;
+  addEventListener("recolor", function recolor() { if (!root.isConnected) removeEventListener("recolor", recolor); else if (redraw) redraw(); else measure(); });
   const measure = () => scenes.forEach(s => s.measure());
   function flat() {
     const first = items.length ? flowStory(items) : null, days = daysStory();
     scenes = [first, days].filter(Boolean);
     root.replaceChildren(...[first && first.box, numbersBand(), days && days.box, state.cases.length ? casePicker() : null].filter(Boolean));
     if (!calm) return;
-    const show = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } };   // без движения: первый кадр потока и последний день
+    const show = redraw = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } };   // без движения: первый кадр потока и последний день
     show(); document.fonts.ready.then(show);
     if (days) days.draw(1);
   }
@@ -269,7 +270,7 @@ function homeStory() {
     scenes.forEach((scene, i) => {
       const place = scene.box.getBoundingClientRect();
       if (place.bottom < 0 || place.top > innerHeight) { now[i] = null; return; }
-      const goal = clamp(-place.top / (place.height - scene.stage.clientHeight));
+      const done = clamp(-place.top / (place.height - scene.stage.clientHeight)), goal = scene.pace ? scene.pace(done) : done;
       now[i] = now[i] == null ? goal : lerp(now[i], goal, 1 - Math.exp(-passed / 110));   // плавно догоняем прокрутку
       if (Math.abs(goal - now[i]) < 0.0001) now[i] = goal;
       scene.draw(now[i], time / 1000);
