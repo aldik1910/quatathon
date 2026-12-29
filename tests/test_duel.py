@@ -174,6 +174,19 @@ def test_facts_of_other_operation_are_rejected(work, monkeypatch, answer):
     assert not draft.by_ai and "не прошёл проверку" in draft.note and "[" not in draft.note
 
 
+def test_usual_amount_belongs_to_sender(work, monkeypatch):
+    """Настоящая ошибка ИИ: обычную сумму отправителя ACC0217 он приписал получателю ACC0223."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    facts = facts_of(work, "ACC0223")
+    first = next(row.transaction_id for row in facts["rows"] if row.sender_account == "ACC0217")
+    text = "Операция %s на 900 000 ₸ в 129 раз выше обычной суммы для %s."
+    seen = []
+    drafts = [assistant.explain(facts, ask=lambda sent: seen.append(sent) or coded(facts, text % (first, name)))
+              for name in ("ACC0217", "ACC0223")]
+    assert [draft.by_ai for draft in drafts] == [True, False]
+    assert "выше обычной для отправителя [С2]" in seen[0]
+
+
 def test_model_can_fix_its_mistake(work, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test")
     facts, asked = facts_of(work, "ACC0007"), []

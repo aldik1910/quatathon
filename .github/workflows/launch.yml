@@ -1,0 +1,29 @@
+name: Запуск на Windows
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Запускаем start.bat, как человек двойным нажатием
+        shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c','start.bat'
+          foreach ($i in 1..100) {
+            try { $page = Invoke-WebRequest http://localhost:8501/ -UseBasicParsing -TimeoutSec 5; break } catch { Start-Sleep 5 }
+          }
+          if (-not $page -or $page.Content -notmatch 'Outflow') { throw 'Сайт не открылся' }
+          Invoke-WebRequest http://localhost:8501/api/results.csv -UseBasicParsing -OutFile site.csv
+          python -c "import csv; a,b=[list(csv.reader(open(f,encoding='utf-8-sig'))) for f in ('site.csv','results.csv')]; assert a==b and len(a)==1001; print('results.csv совпадает с сайтом')"
+        env:
+          PYTHONUTF8: "1"
+      - name: Тесты
+        run: .venv\Scripts\python -m pytest -q

@@ -1,0 +1,27 @@
+name: Запуск на Mac
+# Компьютеров Mac у GitHub мало, очередь бывает долгой. Поэтому на main запускаем вручную: Actions, Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [uluchsheniya]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Запускаем командами из README
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -q -r requirements.txt
+          .venv/bin/python app.py &
+          curl -s --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8501/ | grep -q Outflow
+          curl -sf http://localhost:8501/api/results.csv -o site.csv
+          python3 -c "import csv; a,b=[list(csv.reader(open(f,encoding='utf-8-sig'))) for f in ('site.csv','results.csv')]; assert a==b and len(a)==1001; print('results.csv совпадает с сайтом')"
+      - name: Тесты
+        run: .venv/bin/python -m pytest -q

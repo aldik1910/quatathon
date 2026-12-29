@@ -1,6 +1,8 @@
 """ИИ-ассистент и крипта: что уходит модели, как проверяется ответ, какие связи находим."""
 import io
 import json
+import threading
+import time
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -101,6 +103,23 @@ def test_slow_model_is_replaced(work, monkeypatch):
     """Первая модель думает слишком долго: справку пишет вторая."""
     asked = fake_gemini(monkeypatch, TimeoutError(), reply("Операция [О1] со счётом [С1]."))
     assert assistant.explain(facts_of(work, "ACC0188")).by_ai and len(asked) == 2
+
+
+def test_second_model_does_not_wait_for_first(work, monkeypatch):
+    """Первая модель молчит: через несколько секунд спрашиваем вторую и берём её ответ, не дожидаясь первой."""
+    monkeypatch.setenv("GEMINI_API_KEY", "secret")
+    monkeypatch.setattr(assistant, "SECOND_AFTER", 0.05)
+    first_may_end = threading.Event()
+
+    def urlopen(request, timeout):
+        if assistant.MODELS[0] in request.full_url:
+            first_may_end.wait(10)
+        return io.BytesIO(json.dumps(reply("Операция [О1] со счётом [С1].")).encode())
+
+    monkeypatch.setattr(assistant, "urlopen", urlopen)
+    started = time.monotonic()
+    assert assistant.explain(facts_of(work, "ACC0188")).by_ai and time.monotonic() - started < 5
+    first_may_end.set()
 
 
 @pytest.mark.parametrize("answers, calls, note", [
