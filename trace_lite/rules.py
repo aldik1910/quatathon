@@ -36,6 +36,7 @@ MIN_HISTORY = 2               # столько других операций н�
 FAN_IN_WINDOW = timedelta(hours=36)
 SPREAD_RATIO = 5              # и каждая сумма во столько раз выше обычной для отправителя
 SPREAD_RECEIVERS = 4          # столько разных людей получили суммы чуть ниже одного порога за сутки
+SCATTER_WINDOW = timedelta(hours=72)       # раздача: деньги ушли новым людям частями меньше крупной суммы
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
 NIGHT_END_HOUR = 6
@@ -488,6 +489,45 @@ def find_spread(ctx: Context, senders: dict, out: Findings):
             out.accounts[sender].append(signal)
 
 
+def find_scatter(ctx: Context, out: Findings):
+    """Свой признак: счёт за трое суток раздал деньги нескольким новым людям, и каждая часть намного выше обычной.
+
+    Каждая часть не больше крупной суммы и не похожа на круглый порог, поэтому другие правила её не видят.
+    Зарплату не трогаем, если счёт уже платил похожие суммы: сравниваем с его прошлым до раздачи.
+    """
+    known = {i for scheme in out.schemes for i in scheme.tx_ids}
+    for sender, rows in ctx.sent.items():
+        if len(rows) < SPREAD_RECEIVERS + 4:
+            continue
+        seen, parts = set(), []
+        for i, row in enumerate(rows):
+            is_new = row.receiver_account not in seen
+            seen.add(row.receiver_account)
+            if (i >= 4 and is_new and TRANSIT_MIN_AMOUNT <= row.amount <= BIG_AMOUNT
+                    and row.receiver_account not in ctx.shops and row.transaction_id not in known):
+                parts.append((i, row))
+        # Обычную сумму берём до первой части раздачи, иначе сама раздача её поднимет
+        found, start = {}, 0
+        while start < len(parts):
+            index, first = parts[start]
+            usual = median(r.amount for r in rows[:index])
+            group = [r for _, r in parts[start:] if r.timestamp - first.timestamp <= SCATTER_WINDOW and r.amount >= SPREAD_RATIO * usual]
+            if len(group) >= SPREAD_RECEIVERS and sum(r.amount for r in group) >= BIG_AMOUNT and first in group:
+                found.update({r.transaction_id: r for r in group})
+                start += len(group)
+            else:
+                start += 1
+        if not found:
+            continue
+        total = sum(r.amount for r in found.values())
+        signal = Signal("scatter", 75, f"Счёт раздал {money(total)} {plural(len(found), 'новому получателю', 'новым получателям', 'новым получателям')} "
+                        "частями намного выше обычной суммы. Проверьте, не зарплата ли это", True)
+        for tx_id in found:
+            out.transactions[tx_id].append(signal)
+        out.accounts[sender].append(signal)
+        out.schemes.append(Scheme("Раздача", list(found), [sender, *(r.receiver_account for r in found.values())]))
+
+
 # ---------- Признаки одной операции ----------
 
 def find_impossible_travel(ctx: Context, out: Findings):
@@ -530,7 +570,7 @@ def find_single_signs(ctx: Context, out: Findings):
         if ratio >= 5 and row.amount >= SCHEME_MIN_AMOUNT:
             text = f"Сумма в {times(ratio)} выше обычной для счёта"
             enough_history = len(ctx.sent[row.sender_account]) >= 4
-            if ratio >= UNUSUAL_RATIO and row.amount >= BIG_AMOUNT and is_new and not is_shop and enough_history:
+            if ratio >= UNUSUAL_RATIO and is_new and not is_shop and enough_history:
                 signals.append(Signal("amount", 70, text + ", получатель новый", True))
             else:
                 if is_shop:
@@ -552,7 +592,7 @@ def find_single_signs(ctx: Context, out: Findings):
 
 ALL_RULES = [
     find_rings, find_chains, find_transit, find_split_and_collect, find_fan_in, find_series,
-    find_below_limit, find_slow_chains, find_impossible_travel, find_single_signs,
+    find_below_limit, find_scatter, find_slow_chains, find_impossible_travel, find_single_signs,
 ]
 
 
@@ -563,7 +603,7 @@ def soften_victims(out: Findings):
     к счёту. Поэтому сами операции остаются рискованными, а счёт владельца только за это красным не становится.
     """
     for account, signals in out.accounts.items():
-        out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
+        out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel", "scatter") else s
                                  for s in signals]
 
 

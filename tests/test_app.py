@@ -7,6 +7,7 @@ import pytest
 
 import app as app_module
 from app import app
+from trace_lite.cases import decision_text
 from trace_lite.graph import MAX_NODES, build_graph, layout_account, layout_flow, neighborhood
 from trace_lite.loader import REQUIRED, load_csv
 from trace_lite.scoring import analyze
@@ -50,6 +51,16 @@ def test_every_case_has_graph_and_report(client, demo):
     pdf = client.post("/api/report", json={"case": case["key"], "status": "Закрыто", "note": "Проверил"})
     assert pdf.data.startswith(b"%PDF")
     assert client.post("/api/report", json={"account": "ACC0109"}).data.startswith(b"%PDF")
+
+
+def test_outcome_gets_into_report(client, demo, monkeypatch):
+    """Вывод аналитика доходит до отчёта, а чужое значение отбрасываем."""
+    seen = []
+    monkeypatch.setattr(app_module, "make_report", lambda *args: seen.append(args[-1]) or b"%PDF")
+    for outcome in (*demo["outcomes"], "<b>что угодно</b>", ["Подозрительно"], None):
+        assert client.post("/api/report", json={"case": demo["cases"][0]["key"], "outcome": outcome}).status_code == 200
+    assert seen == ["Подозрительно", "Всё в порядке", "Нужны документы", "", "", ""]
+    assert demo["need_papers"] in demo["outcomes"]
 
 
 def test_money_path(client):
@@ -118,6 +129,37 @@ def test_summary_report_for_uploaded_file(client):
     assert client.get("/api/summary.pdf", query_string={"file": "0000000000000000"}).status_code == 410
 
 
+def test_example_file_opens(client):
+    """Пример из подсказки можно сразу загрузить, и в нём есть что смотреть."""
+    example = client.get("/api/example.csv").data
+    assert set(example.decode().splitlines()[0].split(",")) == set(REQUIRED)
+    opened = client.post("/api/file", data=example).get_json()
+    assert opened["cases"] and not opened["warnings"] and len(opened["transactions"]) == 913
+
+
+def test_optional_cells_may_be_empty():
+    """Подсказка обещает: канал, город и возраст счёта можно не заполнять."""
+    rows, _ = load_csv((",".join(REQUIRED) + "\nT000001,2026-11-14 03:12,ACC0144,ACC0066,247500,,,").encode())
+    assert len(rows) == 1
+
+
+def test_decisions_get_into_summary(client, demo, monkeypatch):
+    """Выводы доходят до общего отчёта, чужие дела и неизвестные слова отбрасываем."""
+    first, second, third, *_ = [case["key"] for case in demo["cases"]]
+    sent = {first: {"status": "Закрыто", "outcome": "Подозрительно"}, second: {"status": "Закрыто", "outcome": "<b>"},
+            third: "мусор", "Чужое дело": {"status": "Закрыто", "outcome": "Подозрительно"}}
+    pdf = client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": sent})
+    assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
+    seen = []
+    monkeypatch.setattr(app_module, "make_file_report", lambda *args: seen.append(args[-1]) or b"%PDF")
+    client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": sent})
+    client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": ["не словарь"]})
+    client.get("/api/summary.pdf")
+    texts = [[decision_text(*pair) for pair in one.values()] for one in seen]
+    assert texts[0][:3] == ["Подозрительно", "Закрыто без вывода", "Не разобрано"] and len(texts[0]) == len(demo["cases"])
+    assert set(texts[1]) == set(texts[2]) == {"Не разобрано"}
+
+
 def test_server_restores_forgotten_file(client):
     """Сервер перезапустился: страница повторяет запрос и прикладывает файл, номер файла не меняется."""
     csv = (ROOT / "data/demo.csv").read_bytes()
@@ -135,6 +177,8 @@ def test_server_restores_forgotten_file(client):
     for url in (f"/api/case?file={key}&key={opened['cases'][0]['key']}", f"/api/paths?file={key}",
                 f"/api/account?file={key}&account={account}", f"/api/summary.pdf?file={key}"):
         assert again(url).status_code == 200, url
+    asked = json.dumps({"file": key, "decisions": {opened["cases"][0]["key"]: {"status": "Закрыто", "outcome": "Подозрительно"}}})
+    assert again("/api/summary.pdf", asked=asked).data.startswith(b"%PDF")
     asked = json.dumps({"file": key, "account": account})
     assert again("/api/report", asked=asked).data.startswith(b"%PDF")
 
