@@ -8,7 +8,9 @@
 import json
 import logging
 import os
+import queue
 import re
+import threading
 import time
 from dataclasses import dataclass
 from urllib.error import HTTPError
@@ -25,7 +27,8 @@ URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateConten
 MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")  # у обеих есть бесплатный лимит
 TRY_NEXT = (404, 429, 500, 503)  # модель убрали, лимит кончился, сервер занят
 REFUSALS = {**dict.fromkeys((400, 401, 403), "Gemini не принял ключ или запрос"), 429: "Бесплатный лимит Gemini пока исчерпан"}
-TIMEOUT = 12          # секунд на одну модель: если молчит, спрашиваем следующую
+TIMEOUT = 12          # секунд на одну модель
+SECOND_AFTER = 5      # если первая модель молчит столько секунд, спрашиваем и вторую: берём ответ, который придёт раньше
 RETRY_BEFORE = 10     # исправить ответ просим, только если первый пришёл быстрее: аналитик не должен ждать долго
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
@@ -38,6 +41,7 @@ CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
+USUAL = re.compile(r"обычн\w*(?:\s+(?!на\b)\w+){0,3}\s+(\[С\d+\])", re.IGNORECASE)  # чья это обычная сумма
 RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
@@ -52,6 +56,7 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 - Ссылайся на операции и счета их кодами точно как в тексте, например [О1] и [С1].
 - Сумму, получателя и слова «в N раз выше» пиши рядом с кодом именно той операции, к которой они относятся.
 - Не путай стороны перевода. В строке «[С1] отправил 1 000 ₸ на [С2]» отправитель [С1], а получатель [С2].
+- Обычная сумма всегда относится к отправителю операции, а не к получателю.
 - «Получатель новый» значит, что отправитель раньше не переводил деньги этому получателю. Отправителя новым не называй.
 - Никого не обвиняй и не предлагай ограничивать счёт. Решение принимает аналитик.
 - Не больше 120 слов."""
@@ -103,7 +108,9 @@ def _describe(row) -> str:
 
 def _operation(row) -> str:
     """Операция со всеми её причинами: по ним видно, к чему относится каждый признак."""
-    return f"{_describe(row)}. Причины: {'; '.join(row.reasons)}"
+    # На экране ясно, о чьём счёте речь. Модели пишем прямо, иначе она может приписать обычную сумму получателю
+    reasons = "; ".join(row.reasons).replace("обычной для счёта", f"обычной для отправителя {row.sender_account}")
+    return f"{_describe(row)}. Причины: {reasons}"
 
 
 def _facts(facts: dict, codes: Codes) -> str:
@@ -164,6 +171,9 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
     for sentence in SENTENCE.split(answer):
         named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
+        senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
+        if set(USUAL.findall(sentence)) - senders:
+            return "обычная сумма приписана не отправителю"
         if not named:
             continue
         ids = {rows[code].transaction_id for code in named}
@@ -206,17 +216,34 @@ def _ask_model(text: str) -> str:
                        "contents": [{"role": "user", "parts": [{"text": text}]}],
                        "generationConfig": {"maxOutputTokens": MAX_TOKENS,
                                             "thinkingConfig": {"thinkingLevel": "low"}}}).encode()
-    for model in MODELS:
-        request = Request(URL.format(model), body, {
-            "Content-Type": "application/json", "x-goog-api-key": os.environ[KEY].strip()})
+    key, answers = os.environ[KEY].strip(), queue.Queue()
+
+    def call(model: str):
+        request = Request(URL.format(model), body, {"Content-Type": "application/json", "x-goog-api-key": key})
         try:
             with urlopen(request, timeout=TIMEOUT) as response:
-                return _answer(json.load(response))
-        except OSError as error:  # сюда входят и ответ с ошибкой, и слишком долгое ожидание
-            refused = isinstance(error, HTTPError) and error.code not in TRY_NEXT
-            if refused or model == MODELS[-1]:
-                raise
-    raise ValueError("список моделей пуст")
+                answers.put((_answer(json.load(response)), None))
+        except Exception as error:  # ошибку разбираем ниже, в основном потоке
+            answers.put((None, error))
+
+    waiting, left = 0, list(MODELS)
+    while True:
+        if left:
+            threading.Thread(target=call, args=(left.pop(0),), daemon=True).start()
+            waiting += 1
+        try:
+            answer, error = answers.get(timeout=SECOND_AFTER if left else TIMEOUT + 1)
+        except queue.Empty:
+            if left:
+                continue
+            raise TimeoutError("модели молчат") from None
+        waiting -= 1
+        if error is None:
+            return answer
+        # OSError это и ответ с ошибкой, и слишком долгое ожидание. При них есть смысл спросить другую модель
+        refused = not isinstance(error, OSError) or isinstance(error, HTTPError) and error.code not in TRY_NEXT
+        if not waiting and (refused or not left):
+            raise error
 
 
 def _answer(data: dict) -> str:

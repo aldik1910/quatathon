@@ -19,6 +19,9 @@ const KINDS = {
   "Карта в двух городах": "Картой платили в двух далёких городах. За это время доехать из одного в другой нельзя.",
   "Необычная сумма": "Сумма намного больше той, что обычно отправляют с этого счёта.",
 };
+// Эти схемы команда добавила сама, в условии кейса их нет
+const OWN = ["Кольцо", "Разделили и собрали", "Раздача", "Карта в двух городах"];
+const ownMark = kind => (OWN.includes(kind) ? h("span", { class: "own" }, "наше правило") : null);
 let state = null;       // открытый файл
 let work = {};          // статусы, заметки и отметки аналитика по этому файлу
 let query = { view: "tx", levels: ["высокий", "средний"], text: "", sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE };
@@ -156,7 +159,7 @@ const accountLink = account => h("button", { type: "button", class: "linkish", t
 const legend = clickable => h("div", { class: "legend" }, h("span", {}, "Карточка: счёт. Стрелка: перевод, красная, если риск высокий."), [["#d92c10", "высокий риск"], ["#9a5a00", "средний"], ["#5a686f", "низкий"]].map(([color, text]) =>
   h("span", {}, h("i", { style: `background:${color}` }), text)), clickable ? h("span", {}, "Нажмите на счёт, чтобы увидеть его связи.") : null);
 const glossary = () => h("details", { class: "glossary" }, h("summary", {}, "Что значат названия схем"),
-  h("dl", {}, Object.entries(KINDS).map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))));
+  h("dl", {}, Object.entries(KINDS).map(([name, text]) => h("div", {}, h("dt", {}, name, ownMark(name)), h("dd", {}, text)))));
 
 function downloadButton(label, filename, request, style = "btn violet") {
   return h("button", { type: "button", class: style, onclick: async event => {
@@ -264,7 +267,10 @@ function homePage() {
         h("div", { class: "card strong" }, h("h3", {}, "Похоже на схему: 70 баллов и больше"), h("p", {}, "Найдена целая схема, например цепочка посредников или кольцо. Или совпало несколько фактов: сумма в 10 раз больше обычной и новый получатель, карта в двух городах и необычная сумма.")),
         h("div", { class: "card weak" }, h("h3", {}, "Просто необычно: не больше 65 баллов"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
       glossary(),
-      h("div", { class: "card duel-call" }, h("div", {}, h("h3", {}, "Думаете, правила легко обойти?"), h("p", { class: "mute" }, "Соберите свою схему и проверьте. Все слепые зоны показываем на карте.")), h("a", { class: "btn", href: "#duel" }, "Обмануть систему"))));
+      h("h2", { class: "own-title" }, "Что мы придумали сами"),
+      h("div", { class: "how own-list" },
+        h("div", { class: "card" }, h("h3", {}, "Дуэль"), h("p", {}, "Вы собираете свою схему и пробуете обмануть систему. Карта показывает, какие варианты она поймает, а какие пропустит."), h("a", { class: "btn", href: "#duel" }, "Обмануть систему")),
+        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача, карта в двух городах и медленная цепочка. Часть из них закрывает дыры, которые мы нашли в «Дуэли»."), h("a", { class: "btn quiet", href: "#check" }, "Как мы их проверили")))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
 }
@@ -322,7 +328,7 @@ function casesPage(key) {
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег и под ним выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
+      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind, ownMark(item.kind)), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`))),
       h("div", { class: "work" }, outcomeBox, statusBox,
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
@@ -369,7 +375,7 @@ const drafts = new Map();  // готовые справки ИИ: не ждём 
 function explainBox(account, title = "Объяснить этот счёт") {
   const box = h("div", { "aria-live": "polite" }), key = `${state.file}/${account}`, draw = data => box.replaceChildren(h("div", { class: "draft" },
     h("p", { class: "draft-mark" }, `Черновик для аналитика, счёт ${account}`),
-    data.waiting ? h("p", { class: "small-text draft-wait" }, "ИИ пишет свою справку, это до 25 секунд. Она появится здесь сама.") : null,
+    data.waiting ? h("p", { class: "small-text draft-wait" }, "ИИ пишет свою справку, обычно это 5–15 секунд. Она появится здесь сама.") : null,
     data.text.split(/\n+/).map(part => h("p", {}, part)),
     h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
   const request = async quick => (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account, quick }) })).json();
