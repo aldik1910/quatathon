@@ -1,4 +1,5 @@
 """Дела: операции одной схемы собираем вместе, чтобы аналитик разбирал их как одну историю."""
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 from dataclasses import dataclass
 
 import pandas as pd

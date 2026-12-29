@@ -2,6 +2,7 @@
 
 Страница лежит в папке web, а здесь только ответы на её запросы. Все расчёты в папке trace_lite.
 """
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 import gzip
 import hashlib
 import json
@@ -240,7 +241,7 @@ def question() -> dict:
         asked = json.loads(request.form["asked"]) if "asked" in request.form else request.get_json()
     except ValueError:
         asked = None
-    if not isinstance(asked, dict) or not all(isinstance(asked.get(name), str | None) for name in ("file", "account", "case", "plan")):
+    if not isinstance(asked, dict) or not all(isinstance(asked.get(name), (str, type(None))) for name in ("file", "account", "case", "plan")):
         abort(400, "Непонятный запрос.")
     return asked
 

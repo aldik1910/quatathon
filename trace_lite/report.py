@@ -1,4 +1,5 @@
 """Отчёт для аналитика в PDF: оценка, причины, картинка графа и таблица операций."""
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 import io
 from pathlib import Path
 

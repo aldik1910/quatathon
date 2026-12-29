@@ -4,6 +4,7 @@
 Слабые сигналы по отдельности встречаются и у честных людей, поэтому без сильного
 сигнала оценка не поднимается выше WEAK_LIMIT (см. scoring.py).
 """
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace

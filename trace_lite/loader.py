@@ -40,6 +40,15 @@ def _decode(content: bytes) -> str:
     raise DataError("Это не текстовый файл. Нужна таблица в формате CSV.")
 
 
+def _without_long_rows(text: str, separator: str, broken: list) -> str:
+    """Убирает строки, где полей больше, чем колонок, и складывает их в broken."""
+    rows = [row for row in csv.reader(io.StringIO(text), delimiter=separator) if row]
+    broken += [row for row in rows if len(row) > len(rows[0])]
+    good = io.StringIO()
+    csv.writer(good, delimiter=separator).writerows(row for row in rows if len(row) <= len(rows[0]))
+    return good.getvalue()
+
+
 def _read_table(text: str) -> tuple[pd.DataFrame, int]:
     """Таблица из текста и число строк, где полей больше, чем колонок."""
     if text.count('"') % 2:  # иначе строки после такой кавычки пропали бы незаметно
@@ -55,6 +64,8 @@ def _read_table(text: str) -> tuple[pd.DataFrame, int]:
         pass
     broken = []
     try:  # медленный способ: пропускает только испорченные строки
+        if int(pd.__version__.split(".")[0]) < 3:  # старый pandas не пропускает длинные строки, а молча обрезает их
+            text = _without_long_rows(text, separator, broken)
         table = pd.read_csv(io.StringIO(text), engine="python", on_bad_lines=broken.append, **options)
     except (pd.errors.ParserError, csv.Error, ValueError) as error:
         raise DataError("Не получилось прочитать таблицу. Проверьте, что это CSV с одинаковым числом колонок в строках.") from error
