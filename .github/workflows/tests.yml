@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04  # в более новых образах нет Python 3.9
     strategy:
       matrix:
         python: ["3.9", "3.12"]  # 3.9 встроен в Mac, 3.12 на сайте
