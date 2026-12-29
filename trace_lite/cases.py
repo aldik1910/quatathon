@@ -7,6 +7,8 @@ from .rules import duration, money, plural
 from .scoring import Analysis
 
 STATUSES = ["Новое", "В работе", "Закрыто"]
+NEED_PAPERS = "Нужны документы"                              # с таким выводом дело ещё в работе
+OUTCOMES = ["Подозрительно", "Всё в порядке", NEED_PAPERS]  # вывод аналитика по делу
 
 
 @dataclass
@@ -21,6 +23,13 @@ class Case:
     end: pd.Timestamp
     story: str
     scheme_index: int | None  # номер схемы на графе, у одиночной операции его нет
+
+
+def decision_text(status: str, outcome: str) -> str:
+    """Чем закончилась проверка дела, для общего отчёта."""
+    if outcome:
+        return outcome
+    return {"Закрыто": "Закрыто без вывода", "В работе": "В работе"}.get(status, "Не разобрано")
 
 
 def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, float]:
@@ -49,6 +58,9 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
         return (f"{first.sender_account} ночью за {spent} сделал {count} разным людям, "
                 f"всего {money(total)}. Возможно, счётом управляет кто-то другой."), total
     people = rows["receiver_account"].nunique()
+    if kind == "Раздача":
+        return (f"{first.sender_account} за {spent} сделал {count} новым получателям, всего {money(total)}. "
+                "Каждая сумма намного выше обычной для этого счёта."), total
     if people > 1:
         return (f"{first.sender_account} сделал {count} разным людям за {spent}, всего {money(total)}. Каждая сумма чуть "
                 "ниже круглого порога и намного выше обычной для этого счёта."), total
