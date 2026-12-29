@@ -27,9 +27,13 @@ function duelScore(add) {
   return score;
 }
 
+// Ярче всего слепые зоны: их человек и ищет. Пойманное приглушено
+const DUEL_LEGEND = [["slipped", "слепая зона, пропустили"], ["partial", "заметили часть"], ["caught", "поймали"]];
+const duelColors = place => { const style = getComputedStyle(place); return Object.fromEntries(DUEL_LEGEND.map(([name]) => [name, style.getPropertyValue(`--duel-${name}`).trim()])); };
+
 /* Рельеф: столбик это вариант схемы, высота это средний риск. look() отдаёт карту и выбранную клетку */
 function duelTerrain(look, onpick) {
-  let heights = [], raised = [], shape = "", drop = null, falling = false, spot = null, last = 0;
+  let heights = [], raised = [], shape = "", drop = null, falling = false, spot = null, last = 0, theme = null, paintCell = null;
   const box = living((pen, { w, h: tall, t, mouse, c }) => {
     const { map, col, row } = look();
     if (!map) return null;
@@ -58,7 +62,7 @@ function duelTerrain(look, onpick) {
       const up = heights[j][i], body = [at(i, j, up), at(i + 1, j, up), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), at(i, j + 1, up)];
       if (Math.abs(inside(body, mouse.x, mouse.y)) === body.length && (!over || i + j >= over.i + over.j)) over = { i, j };
     }
-    const paintCell = { caught: c.red, partial: "#d08a1e", slipped: c.edge };
+    if (theme !== c) { theme = c; paintCell = duelColors(box); }   // новая тема, новые цвета
     const face = (points, color, shade) => {
       pen.beginPath(); points.forEach(([x, y], k) => (k ? pen.lineTo(x, y) : pen.moveTo(x, y))); pen.closePath();
       pen.fillStyle = color; pen.fill();
@@ -82,7 +86,7 @@ function duelTerrain(look, onpick) {
     last = t;
     const [x, y] = at(spot.col + 0.5, spot.row + 0.5, ground + lift(spot.col, spot.row)), size = small ? 9 : 14;
     pen.strokeStyle = c.ink; pen.lineWidth = 2; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x, y - 22 - hang); pen.stroke();
-    pen.fillStyle = c.ink; pen.beginPath(); pen.arc(x, y - 22 - size - hang, size, 0, 7); pen.fill();
+    pen.fillStyle = c.ink; pen.beginPath(); pen.arc(x, y - 22 - size - hang, size, 0, 7); pen.fill(); pen.strokeStyle = c.card; pen.stroke();
     pen.fillStyle = c.card; pen.font = `700 ${size * 1.3}px Onest, sans-serif`; pen.textAlign = "center"; pen.textBaseline = "middle"; pen.fillText("₸", x, y - 21 - size - hang);
     // Подписи по двум ближним краям
     pen.fillStyle = c.mute; pen.font = `500 ${small ? 10.5 : 13}px Onest, sans-serif`; pen.textBaseline = "top";
@@ -91,7 +95,7 @@ function duelTerrain(look, onpick) {
     if (!over) return null;
     const cell = map.cells[over.j][over.i], what = map.by === "fee" ? `комиссия ${map.across[over.j]}%` : plural(map.across[over.j], "получатель", "получателя", "получателей");
     return { text: `Пауза ${pauseText(map.pauses[over.i])}, ${what}: ${DUEL_WORDS[cell.verdict].title.toLowerCase()}, риск ${cell.risk}`, open: () => onpick(over.i, over.j) };
-  }, "Столбик это вариант схемы, чем выше, тем больше риск");
+  }, "Столбик это вариант схемы, высота это риск");
   box.classList.add("terrain");
   const canvas = box.querySelector("canvas");
   // На телефоне нет наведения: сначала сообщаем холсту место касания, потом сработает нажатие
@@ -128,7 +132,7 @@ function duelPage() {
   const post = (name, body) => ask(`/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(answer => answer.json());
   const spread = () => setup.plan === "spread", spot = () => ({ map, col: setup.pause, row: map ? clamp(spread() ? map.across.indexOf(setup.people) : setup.fee, 0, map.across.length - 1) : 0 });
   const terrain = duelTerrain(spot, (i, j) => { setup.pause = i; if (spread()) setup.people = map.across[j]; else setup.fee = j; sync(); });
-  const summary = h("p", { class: "small-text mute", "aria-live": "polite" }), about = h("p", { class: "mute small-text" }), result = h("div", { "aria-live": "polite" });
+  const summary = h("p", { class: "duel-sum", "aria-live": "polite" }), about = h("p", { class: "mute small-text" }), axes = h("p", { class: "small-text mute" }), result = h("div", { "aria-live": "polite" });
   const board = h("dl", { class: "duel-board" });
   const drawBoard = add => { const score = duelScore(add); board.replaceChildren(...[["Outflow", score.caught], ["Ничьи", score.partial], ["Вы", score.slipped]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, String(value))))); };
 
@@ -153,6 +157,7 @@ function duelPage() {
   function sync() {
     const plan = DUEL_PLANS[setup.plan];
     people.rename(plan.who); about.textContent = plan.about; fee.hidden = spread();
+    axes.textContent = `Числа слева: пауза между переводами. Числа справа: ${spread() ? "сколько людей получат деньги" : "комиссия каждого дропа"}.`;
     [amount, people, pause, fee].forEach(box => box.sync());
     terrain.redraw();
   }
@@ -165,7 +170,8 @@ function duelPage() {
         if (mine !== asked) return;
         map = data;
         const cells = map.cells.flat(), count = name => cells.filter(cell => cell.verdict === name).length;
-        summary.textContent = `Мы проверили ${plural(cells.length, "вариант", "варианта", "вариантов")} этой схемы. Поймали ${count("caught")}, заметили частично ${count("partial")}, пропустили ${count("slipped")}.`;
+        const all = plural(cells.length, "варианта", "вариантов", "вариантов"), rest = `поймали ${count("caught")}, заметили частично ${count("partial")}`;
+        summary.replaceChildren(h("b", {}, `Слепых зон: ${count("slipped")} из ${all}`), ` (${rest}).`);
         loophole.disabled = !duelLoophole(map);
         terrain.redraw();
       } catch (error) { if (mine === asked) summary.textContent = error.message; }
@@ -179,8 +185,8 @@ function duelPage() {
       if (mine !== drawing) return;
       terrain.hit(); drawBoard(data.verdict); showResult(data);
     } catch (error) { say(error.message, "bad"); }
-    launch.disabled = false; launch.textContent = "Запустить деньги";
-  } }, "Запустить деньги");
+    launch.disabled = false; launch.textContent = "Проверить схему";
+  } }, "Проверить схему");
   const loophole = h("button", { type: "button", class: "btn quiet", disabled: true, onclick: () => {
     const best = map && duelLoophole(map);
     if (!best) return;
@@ -203,12 +209,12 @@ function duelPage() {
 
   drawBoard(); sync(); refresh();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Обмани систему", h("p", { class: "lead" }, "Вы мошенник, дропы это подставные счета. Соберите схему, и те же правила, что проверяют файл, попробуют её поймать. Так банк находит слепые зоны раньше преступников."), board),
+    pageHead("Дуэль", h("p", { class: "lead" }, "Обманите систему. Вы играете за мошенника: проводите деньги через подставные счета, их называют дропами. Настройте схему, и те же правила, что проверяют файл, попробуют её поймать."), board),
     h("div", { class: "split duel" }, h("div", { class: "card stack duel-setup" },
       segmented("План", Object.entries(DUEL_PLANS).map(([key, plan]) => [key, plan.name]), setup.plan, value => {
         setup.plan = value; const [low, high] = DUEL_PLANS[value].people;
         setup.people = clamp(setup.people, low, high); sync(); refresh();
       }), about, amount, people, pause, fee, launch, loophole),
-    h("div", { class: "card duel-map" }, h("h3", {}, "Карта слепых зон"), terrain, h("div", { class: "legend" }, [["#ff3a1d", "поймали"], ["#d08a1e", "заметили часть"], ["var(--edge)", "пропустили"]].map(([color, text]) => h("span", {}, h("i", { style: `background:${color}` }), text)), h("span", {}, "Нажмите на столбик, чтобы выбрать вариант")), summary)),
+    h("div", { class: "card duel-map" }, h("h3", {}, "Карта слепых зон"), summary, terrain, h("div", { class: "legend" }, DUEL_LEGEND.map(([name, text]) => h("span", {}, h("i", { style: `background:var(--duel-${name})` }), text)), h("span", {}, "Нажмите на столбик, чтобы выбрать вариант")), axes)),
     result));
 }

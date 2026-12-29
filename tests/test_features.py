@@ -68,7 +68,7 @@ def test_groups_connect_cases_through_shared_accounts(analysis):
     cases = build_cases(analysis)
     scores = dict(zip(analysis.accounts["account"], analysis.accounts["risk_score"]))
     groups = build_groups(analysis.transactions, cases, scores)
-    assert [len(g.cases) for g in groups] == [8, 3, 3, 2, 2]
+    assert [len(g.cases) for g in groups] == [9, 3, 3, 2, 2]
     assert groups[0].links[0].account == "ACC0188" and len(groups[0].links[0].roles) == 3
     keys = [c.key for g in groups for c in g.cases]
     assert len(keys) == len(set(keys))
@@ -97,4 +97,4 @@ def test_transit_reason_names_the_right_side():
 def test_single_operations_have_clear_names():
     kinds = [case.kind for case in app_module.demo().cases if len(case.tx_ids) == 1]
     assert sorted(set(kinds)) == ["Карта в двух городах", "Необычная сумма"]
-    assert kinds.count("Карта в двух городах") == 4 and len(kinds) == 9
+    assert kinds.count("Карта в двух городах") == 4 and len(kinds) == 10

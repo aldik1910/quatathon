@@ -11,6 +11,7 @@ from fpdf.fonts import FontFace
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
+from .cases import NEED_PAPERS, OUTCOMES, decision_text
 from .graph import COLORS, INK
 from .rules import money
 
@@ -43,7 +44,7 @@ def graph_picture(graph: nx.DiGraph, places: dict, levels: dict) -> io.BytesIO:
 
 
 def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.DataFrame,
-                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "") -> bytes:
+                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "", outcome: str = "") -> bytes:
     pdf = FPDF()
     pdf.add_font("Sans", "", FONTS / "DejaVuSans.ttf")
     pdf.add_font("Sans", "B", FONTS / "DejaVuSans-Bold.ttf")
@@ -63,6 +64,8 @@ def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.D
         write(line)
     if status:
         write(f"Статус: {status}", bold=True)
+    if outcome:
+        write(f"Вывод аналитика: {outcome}", bold=True)
     if note:
         write(f"Заметка аналитика: {note}")
     pdf.image(graph_picture(graph, places, levels), w=pdf.epw)
@@ -112,8 +115,8 @@ def day_picture(tx: pd.DataFrame) -> io.BytesIO:
 
 
 def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases: list,
-                     warnings: list[str]) -> bytes:
-    """Общий отчёт по всему файлу: сводка, уровни риска, найденные схемы, дела и рискованные счета."""
+                     warnings: list[str], decisions: dict | None = None) -> bytes:
+    """Общий отчёт по всему файлу: сводка, выводы аналитика, уровни риска, найденные схемы, дела и рискованные счета."""
     pdf = FPDF()
     pdf.add_font("Sans", "", FONTS / "DejaVuSans.ttf")
     pdf.add_font("Sans", "B", FONTS / "DejaVuSans-Bold.ttf")
@@ -157,6 +160,14 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
         for text in warnings:
             write(f"• {text}", 9)
 
+    results = [decision_text(*(decisions or {}).get(case.key, ("", ""))) for case in cases]
+    if cases:
+        section("Выводы аналитика")
+        done = sum(result in OUTCOMES and result != NEED_PAPERS for result in results)
+        write(f"Вывод сделан по {done} из {len(cases)} дел." if done else "Окончательных выводов пока нет.")
+        table((60, 30), ("LEFT", "RIGHT"), ["Вывод", "Дел"], [
+            [name_, results.count(name_)] for name_ in (*OUTCOMES, "Закрыто без вывода", "В работе", "Не разобрано") if results.count(name_)])
+
     section("Уровни риска")
     rows = []
     for name_ in LEVELS:
@@ -183,9 +194,9 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
                sorted(kinds.items(), key=lambda pair: -pair[1][0])])
 
         section("Дела, сверху самый высокий риск")
-        table((10, 12, 38, 22, 108), ("RIGHT", "RIGHT", "LEFT", "LEFT", "LEFT"),
-              ["№", "Риск", "Схема", "Счёт", "Что произошло"],
-              [[i, c.risk, c.kind, c.accounts[0], c.story] for i, c in enumerate(cases[:MAX_CASES], 1)], size=7.5)
+        table((10, 12, 32, 20, 88, 28), ("RIGHT", "RIGHT", "LEFT", "LEFT", "LEFT", "LEFT"),
+              ["№", "Риск", "Схема", "Счёт", "Что произошло", "Вывод"],
+              [[i, c.risk, c.kind, c.accounts[0], c.story, results[i - 1]] for i, c in enumerate(cases[:MAX_CASES], 1)], size=7.5)
         if len(cases) > MAX_CASES:
             write(f"Показаны первые {MAX_CASES} дел из {len(cases)}.", 9)
     else:

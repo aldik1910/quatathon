@@ -11,6 +11,7 @@ from datetime import timedelta
 from math import asin, cos, radians, sin, sqrt
 from statistics import median
 
+import networkx as nx
 import pandas as pd
 
 # Пороги собраны здесь, чтобы их было легко менять и объяснять
@@ -27,7 +28,7 @@ SLOW_CHAIN_WINDOW = timedelta(hours=12)
 SLOW_CHAIN_SHARE = (0.50, 1.00)
 SLOW_CHAIN_POINTS = (40, 80)
 RING_WINDOW = timedelta(hours=72)
-RING_MAX_LENGTH = 6
+RING_MAX_LENGTH = 10          # больше счетов в кольце не ищем
 SPLIT_WINDOW = timedelta(hours=3)          # за столько сумму раздали, и за столько же каждую часть переслали
 SPLIT_PART_SHARE = (0.75, 1.00)
 FAN_IN_SENDERS = 5
@@ -36,6 +37,7 @@ MIN_HISTORY = 2               # столько других операций н�
 FAN_IN_WINDOW = timedelta(hours=36)
 SPREAD_RATIO = 5              # и каждая сумма во столько раз выше обычной для отправителя
 SPREAD_RECEIVERS = 4          # столько разных людей получили суммы чуть ниже одного порога за сутки
+SCATTER_WINDOW = timedelta(hours=72)       # раздача: деньги ушли новым людям частями меньше крупной суммы
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
 NIGHT_END_HOUR = 6
@@ -295,11 +297,21 @@ def find_slow_chains(ctx: Context, out: Findings):
 def find_rings(ctx: Context, out: Findings):
     """Свой признак: деньги прошли по кругу и вернулись к отправителю."""
     used = set()
+    # Кольцо возможно только внутри группы счетов, где из каждого можно дойти до каждого. Остальные переводы не проверяем
+    links = nx.DiGraph((row.sender_account, row.receiver_account) for row in ctx.rows)
+    group = {account: number for number, accounts in enumerate(nx.strongly_connected_components(links))
+             for account in accounts}
+    inside = {row.transaction_id for row in ctx.rows if group[row.sender_account] == group[row.receiver_account]}
 
-    def walk(path):
+    def walk(path, tried):
         start, last = path[0], path[-1]
+        # Этот перевод уже проверяли с таким же или большим запасом шагов: без этого плотный файл считался бы часами
+        if tried.get(last.transaction_id, RING_MAX_LENGTH + 1) <= len(path):
+            return None
+        tried[last.transaction_id] = len(path)
         for row in ctx.sent_after(last.receiver_account, last.timestamp, RING_WINDOW):
-            if (row.timestamp - start.timestamp > RING_WINDOW or row.transaction_id in used
+            if (row.transaction_id not in inside or row.transaction_id in used
+                    or row.timestamp - start.timestamp > RING_WINDOW
                     or not 0.85 <= row.amount / last.amount <= 1.05):
                 continue
             if row.receiver_account == start.sender_account:
@@ -307,15 +319,15 @@ def find_rings(ctx: Context, out: Findings):
                     return path + [row]
             elif len(path) + 1 < RING_MAX_LENGTH and row.receiver_account not in {
                     r.sender_account for r in path}:
-                ring = walk(path + [row])
+                ring = walk(path + [row], tried)
                 if ring:
                     return ring
         return None
 
     for first in ctx.rows:
-        if first.amount < SCHEME_MIN_AMOUNT or first.transaction_id in used:
+        if first.amount < SCHEME_MIN_AMOUNT or first.transaction_id in used or first.transaction_id not in inside:
             continue
-        ring = walk([first])
+        ring = walk([first], {})
         if not ring:
             continue
         accounts = [row.sender_account for row in ring]
@@ -488,6 +500,45 @@ def find_spread(ctx: Context, senders: dict, out: Findings):
             out.accounts[sender].append(signal)
 
 
+def find_scatter(ctx: Context, out: Findings):
+    """Свой признак: счёт за трое суток раздал деньги нескольким новым людям, и каждая часть намного выше обычной.
+
+    Каждая часть не больше крупной суммы и не похожа на круглый порог, поэтому другие правила её не видят.
+    Зарплату не трогаем, если счёт уже платил похожие суммы: сравниваем с его прошлым до раздачи.
+    """
+    known = {i for scheme in out.schemes for i in scheme.tx_ids}
+    for sender, rows in ctx.sent.items():
+        if len(rows) < SPREAD_RECEIVERS + 4:
+            continue
+        seen, parts = set(), []
+        for i, row in enumerate(rows):
+            is_new = row.receiver_account not in seen
+            seen.add(row.receiver_account)
+            if (i >= 4 and is_new and TRANSIT_MIN_AMOUNT <= row.amount <= BIG_AMOUNT
+                    and row.receiver_account not in ctx.shops and row.transaction_id not in known):
+                parts.append((i, row))
+        # Обычную сумму берём до первой части раздачи, иначе сама раздача её поднимет
+        found, start = {}, 0
+        while start < len(parts):
+            index, first = parts[start]
+            usual = median(r.amount for r in rows[:index])
+            group = [r for _, r in parts[start:] if r.timestamp - first.timestamp <= SCATTER_WINDOW and r.amount >= SPREAD_RATIO * usual]
+            if len(group) >= SPREAD_RECEIVERS and sum(r.amount for r in group) >= BIG_AMOUNT and first in group:
+                found.update({r.transaction_id: r for r in group})
+                start += len(group)
+            else:
+                start += 1
+        if not found:
+            continue
+        total = sum(r.amount for r in found.values())
+        signal = Signal("scatter", 75, f"Счёт раздал {money(total)} {plural(len(found), 'новому получателю', 'новым получателям', 'новым получателям')} "
+                        "частями намного выше обычной суммы. Проверьте, не зарплата ли это", True)
+        for tx_id in found:
+            out.transactions[tx_id].append(signal)
+        out.accounts[sender].append(signal)
+        out.schemes.append(Scheme("Раздача", list(found), [sender, *(r.receiver_account for r in found.values())]))
+
+
 # ---------- Признаки одной операции ----------
 
 def find_impossible_travel(ctx: Context, out: Findings):
@@ -529,8 +580,9 @@ def find_single_signs(ctx: Context, out: Findings):
 
         if ratio >= 5 and row.amount >= SCHEME_MIN_AMOUNT:
             text = f"Сумма в {times(ratio)} выше обычной для счёта"
-            enough_history = len(ctx.sent[row.sender_account]) >= 4
-            if ratio >= UNUSUAL_RATIO and row.amount >= BIG_AMOUNT and is_new and not is_shop and enough_history:
+            # По двум прошлым суммам обычную видно хуже, поэтому превышение нужно вдвое больше
+            enough_history = len(ctx.sent[row.sender_account]) >= 4 or ratio >= 2 * UNUSUAL_RATIO
+            if ratio >= UNUSUAL_RATIO and is_new and not is_shop and enough_history:
                 signals.append(Signal("amount", 70, text + ", получатель новый", True))
             else:
                 if is_shop:
@@ -552,7 +604,7 @@ def find_single_signs(ctx: Context, out: Findings):
 
 ALL_RULES = [
     find_rings, find_chains, find_transit, find_split_and_collect, find_fan_in, find_series,
-    find_below_limit, find_slow_chains, find_impossible_travel, find_single_signs,
+    find_below_limit, find_scatter, find_slow_chains, find_impossible_travel, find_single_signs,
 ]
 
 
@@ -563,7 +615,7 @@ def soften_victims(out: Findings):
     к счёту. Поэтому сами операции остаются рискованными, а счёт владельца только за это красным не становится.
     """
     for account, signals in out.accounts.items():
-        out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel") else s
+        out.accounts[account] = [replace(s, strong=False) if s.rule in ("amount", "night_series", "travel", "scatter") else s
                                  for s in signals]
 
 

@@ -44,6 +44,34 @@ def test_ring():
         ("2026-02-01 18:00:00", "C", "A", 290000)])
 
 
+def ring_of(size, hours=7):
+    """Обычные для этих счетов суммы, поэтому другие правила такое кольцо не замечают."""
+    names = [f"R{i}" for i in range(size)]
+    usual = [(f"2026-01-{10 + day} 12:00:00", name, "SHOP", 60000) for day in range(4) for name in names]
+    start = pd.Timestamp("2026-02-01 08:00:00")
+    return usual + [(str(start + pd.Timedelta(hours=hours * i)), name, names[(i + 1) % size], 60000 - 500 * i)
+                    for i, name in enumerate(names)]
+
+
+@pytest.mark.parametrize("size", [3, 6, 7, 8, 10])
+def test_long_ring(size):
+    result = analyze(table(ring_of(size)))
+    assert "Кольцо" in {scheme.kind for scheme in result.schemes}
+    assert (result.transactions["risk_score"].iloc[-size:] >= 70).all()
+
+
+def test_too_slow_ring_is_not_a_ring():
+    assert "Кольцо" not in kinds(ring_of(7, hours=13))
+
+
+def test_unusual_amount_with_short_history():
+    """После двух прошлых операций высокий риск даёт только превышение от 20 раз."""
+    for amount, high in ((130000, True), (75000, False)):
+        rows = [("2026-01-10 12:00:00", "N", "SHOP", 5000), ("2026-01-12 12:00:00", "N", "SHOP", 5000),
+                ("2026-02-01 12:00:00", "N", "NEW", amount)]
+        assert (analyze(table(rows)).transactions["risk_score"].iloc[-1] >= 70) == high
+
+
 def test_split_and_collect():
     assert "Разделили и собрали" in kinds([
         ("2026-02-01 12:00:00", "A", "X", 400000), ("2026-02-01 12:10:00", "X", "P", 200000),

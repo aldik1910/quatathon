@@ -9,6 +9,7 @@ import pytest
 
 import app as app_module
 from trace_lite import assistant, duel
+from trace_lite.cases import build_cases
 from trace_lite.loader import REQUIRED, load_csv
 from trace_lite.rules import median_of_others
 from trace_lite.scoring import analyze
@@ -108,6 +109,35 @@ def test_equal_salary_is_not_high_risk():
     rows = [f"Z{month}{i},2026-0{month}-10 10:{i:02}:00,FIRM,W{i},99000,web,Актобе,900" for month in (2, 3, 4) for i in range(8)]
     tx = scored(rows).transactions
     assert tx.loc[tx["sender_account"] == "FIRM", "risk_score"].max() < 70
+
+
+def test_scatter_to_new_people():
+    """Части меньше 100 000 ₸ и не похожи на круглый порог, но для счёта это в 12 раз больше обычного."""
+    rows = [f"D{i},2026-02-0{1 + i // 2} 1{i}:00:00,A,R{i},{60000 + i * 1300},mobile,Актобе,500" for i in range(5)]
+    result = scored(rows)
+    assert (result.transactions.tail(5)["risk_score"] >= 70).all()
+    assert [scheme.kind for scheme in result.schemes] == ["Раздача"]
+    assert "раздал" in " ".join(result.transactions.iloc[-1]["reasons"])
+    # владелец счёта может быть пострадавшим, поэтому сам счёт красным не становится
+    assert result.accounts.set_index("account").loc["A", "risk_score"] <= 65
+    assert "новым получателям" in build_cases(result)[0].story
+
+
+def test_scatter_ignores_usual_payments():
+    """Тем же людям уже платили, частей мало или суммы для счёта обычные: это не раздача."""
+    known = [f"K{i},2026-01-2{i} 10:00:00,A,R{i},5000,mobile,Актобе,500" for i in range(5)]
+    again = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(5)]
+    few = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(3)]
+    usual = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},21000,mobile,Актобе,500" for i in range(5)]
+    for rows in (known + again, few, usual):
+        assert not scored(rows).schemes
+
+
+def test_unusual_amount_below_100_000():
+    """Сумма в 14 раз выше обычной новому человеку подозрительна и при 70 000 ₸, а в магазине нет."""
+    assert scored(["D1,2026-02-01 12:00:00,A,NEW,70000,mobile,Актобе,500"]).transactions.iloc[-1]["risk_score"] >= 70
+    shop = [f"S{i},2026-01-1{i} 12:00:00,B{i},NEW,4000,card,Актобе,500" for i in range(10)]
+    assert scored(shop + ["D1,2026-02-01 12:00:00,A,NEW,70000,mobile,Актобе,500"]).transactions.iloc[-1]["risk_score"] < 70
 
 
 @pytest.mark.parametrize("amounts", [[5, 1, 9], [2, 2, 2, 8], [3, 1, 4, 1, 5, 9, 2, 6]])

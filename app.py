@@ -17,7 +17,7 @@ from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
-from trace_lite.cases import STATUSES, build_cases
+from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.crypto import study
 from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play
 from trace_lite.groups import build_groups
@@ -173,7 +173,7 @@ def as_json(work: Workspace) -> Response:
     tables = [json.loads(table.to_json(orient="records")) for table in (transactions, work.accounts)]
     return jsonify(
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
-        big_amount=BIG_AMOUNT, statuses=STATUSES,
+        big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS,
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat()}
                for c in work.cases],
@@ -328,6 +328,12 @@ def crypto():
         abort(400, str(error))
 
 
+@app.get("/api/example.csv")
+def file_example():
+    return Response((ROOT / "data" / "demo.csv").read_bytes(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=outflow_example.csv"})
+
+
 @app.get("/api/crypto-example.csv")
 def crypto_example():
     return Response((ROOT / "data" / "crypto_demo.csv").read_bytes(), mimetype="text/csv",
@@ -340,6 +346,7 @@ def report():
     work = current(asked.get("file"))
     note = str(asked.get("note") or "")[:MAX_NOTE]
     status = asked.get("status") if asked.get("status") in STATUSES else ""
+    outcome = asked.get("outcome") if asked.get("outcome") in OUTCOMES else ""
     if "case" in asked:
         case = next((c for c in work.cases if c.key == asked["case"]), None) or abort(404, "Такого дела нет.")
         title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story], work.rows(case.tx_ids)
@@ -355,15 +362,27 @@ def report():
         places = layout_account(graph, account)
     levels = dict(zip(work.accounts["account"], work.accounts["risk_level"]))
     pdf = make_report(title, score, level(score), lines, rows.sort_values("timestamp"), graph, places,
-                      levels, status, note)
+                      levels, status, note, outcome)
     return Response(pdf, mimetype="application/pdf")
+
+
+def known_decisions(sent, cases) -> dict[str, tuple[str, str]]:
+    """Статус и вывод по каждому делу файла. Чужие дела и неизвестные слова отбрасываем."""
+    sent, result = sent if isinstance(sent, dict) else {}, {}
+    for case in cases:
+        one = sent.get(case.key)
+        status, outcome = (one.get("status"), one.get("outcome")) if isinstance(one, dict) else ("", "")
+        result[case.key] = (status if status in STATUSES else STATUSES[0], outcome if outcome in OUTCOMES else "")
+    return result
 
 
 @app.route("/api/summary.pdf", methods=["GET", "POST"])
 def get_summary():
-    work = current(request.args.get("file"))
-    name = str(request.args.get("name") or "")[:120]
-    pdf = make_file_report(name, work.tx, work.accounts, work.cases, work.warnings)
+    """Общий отчёт. Выводы аналитика хранит только браузер, поэтому страница присылает их вместе с запросом."""
+    asked = question() if request.is_json or "asked" in request.form else request.args
+    work = current(asked.get("file") or request.args.get("file"))
+    name = str(asked.get("name") or request.args.get("name") or "")[:120]
+    pdf = make_file_report(name, work.tx, work.accounts, work.cases, work.warnings, known_decisions(asked.get("decisions"), work.cases))
     return Response(pdf, mimetype="application/pdf",
                     headers={"Content-Disposition": "attachment; filename=outflow-summary.pdf"})
 
