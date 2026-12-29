@@ -11,6 +11,7 @@ from datetime import timedelta
 from math import asin, cos, radians, sin, sqrt
 from statistics import median
 
+import networkx as nx
 import pandas as pd
 
 # Пороги собраны здесь, чтобы их было легко менять и объяснять
@@ -27,7 +28,7 @@ SLOW_CHAIN_WINDOW = timedelta(hours=12)
 SLOW_CHAIN_SHARE = (0.50, 1.00)
 SLOW_CHAIN_POINTS = (40, 80)
 RING_WINDOW = timedelta(hours=72)
-RING_MAX_LENGTH = 6
+RING_MAX_LENGTH = 10          # больше счетов в кольце не ищем
 SPLIT_WINDOW = timedelta(hours=3)          # за столько сумму раздали, и за столько же каждую часть переслали
 SPLIT_PART_SHARE = (0.75, 1.00)
 FAN_IN_SENDERS = 5
@@ -296,11 +297,21 @@ def find_slow_chains(ctx: Context, out: Findings):
 def find_rings(ctx: Context, out: Findings):
     """Свой признак: деньги прошли по кругу и вернулись к отправителю."""
     used = set()
+    # Кольцо возможно только внутри группы счетов, где из каждого можно дойти до каждого. Остальные переводы не проверяем
+    links = nx.DiGraph((row.sender_account, row.receiver_account) for row in ctx.rows)
+    group = {account: number for number, accounts in enumerate(nx.strongly_connected_components(links))
+             for account in accounts}
+    inside = {row.transaction_id for row in ctx.rows if group[row.sender_account] == group[row.receiver_account]}
 
-    def walk(path):
+    def walk(path, tried):
         start, last = path[0], path[-1]
+        # Этот перевод уже проверяли с таким же или большим запасом шагов: без этого плотный файл считался бы часами
+        if tried.get(last.transaction_id, RING_MAX_LENGTH + 1) <= len(path):
+            return None
+        tried[last.transaction_id] = len(path)
         for row in ctx.sent_after(last.receiver_account, last.timestamp, RING_WINDOW):
-            if (row.timestamp - start.timestamp > RING_WINDOW or row.transaction_id in used
+            if (row.transaction_id not in inside or row.transaction_id in used
+                    or row.timestamp - start.timestamp > RING_WINDOW
                     or not 0.85 <= row.amount / last.amount <= 1.05):
                 continue
             if row.receiver_account == start.sender_account:
@@ -308,15 +319,15 @@ def find_rings(ctx: Context, out: Findings):
                     return path + [row]
             elif len(path) + 1 < RING_MAX_LENGTH and row.receiver_account not in {
                     r.sender_account for r in path}:
-                ring = walk(path + [row])
+                ring = walk(path + [row], tried)
                 if ring:
                     return ring
         return None
 
     for first in ctx.rows:
-        if first.amount < SCHEME_MIN_AMOUNT or first.transaction_id in used:
+        if first.amount < SCHEME_MIN_AMOUNT or first.transaction_id in used or first.transaction_id not in inside:
             continue
-        ring = walk([first])
+        ring = walk([first], {})
         if not ring:
             continue
         accounts = [row.sender_account for row in ring]
@@ -569,7 +580,8 @@ def find_single_signs(ctx: Context, out: Findings):
 
         if ratio >= 5 and row.amount >= SCHEME_MIN_AMOUNT:
             text = f"Сумма в {times(ratio)} выше обычной для счёта"
-            enough_history = len(ctx.sent[row.sender_account]) >= 4
+            # По двум прошлым суммам обычную видно хуже, поэтому превышение нужно вдвое больше
+            enough_history = len(ctx.sent[row.sender_account]) >= 4 or ratio >= 2 * UNUSUAL_RATIO
             if ratio >= UNUSUAL_RATIO and is_new and not is_shop and enough_history:
                 signals.append(Signal("amount", 70, text + ", получатель новый", True))
             else:
