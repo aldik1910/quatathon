@@ -1,4 +1,4 @@
-name: Запуск на Windows и Mac
+name: Запуск на Windows
 on:
   push:
   pull_request:
@@ -27,21 +27,3 @@ jobs:
           PYTHONUTF8: "1"
       - name: Тесты
         run: .venv\Scripts\python -m pytest -q
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version-file: .python-version
-      - name: Запускаем командами из README
-        run: |
-          python3 -m venv .venv
-          .venv/bin/python -m pip install -q -r requirements.txt
-          .venv/bin/python app.py &
-          curl -s --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8501/ | grep -q Outflow
-          curl -sf http://localhost:8501/api/results.csv -o site.csv
-          python3 -c "import csv; a,b=[list(csv.reader(open(f,encoding='utf-8-sig'))) for f in ('site.csv','results.csv')]; assert a==b and len(a)==1001; print('results.csv совпадает с сайтом')"
-      - name: Тесты
-        run: .venv/bin/python -m pytest -q

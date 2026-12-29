@@ -28,7 +28,7 @@ python3 -m venv .venv
 .venv/bin/python app.py
 ```
 
-После каждого изменения GitHub сам запускает проект на чистых Windows и macOS по этой инструкции и сверяет `results.csv` с сайтом: `.github/workflows/launch.yml`.
+После каждого изменения GitHub сам запускает `start.bat` на чистом Windows и сверяет `results.csv` с сайтом: `.github/workflows/launch.yml`. Такая же проверка для macOS запускается вручную: `launch-mac.yml`.
 
 Откройте http://localhost:8501, там уже есть демо-данные кейса. Свой CSV загружается кнопкой «Загрузить CSV» или перетаскиванием на страницу. Остановить программу: Ctrl+C.
 
