@@ -83,7 +83,7 @@ def arguments(ctx: Context, case: Case, rows: list) -> tuple[list[str], list[str
     before = [row for row in ctx.sent[first.sender_account] if row.transaction_id not in inside]
     cities = Counter(row.city for row in before)
     if len(before) >= 3 and first.city not in cities:
-        bad.append(f"Первый перевод сделан из города {first.city}, а обычно этот счёт платит из города {cities.most_common(1)[0][0]}. "
+        bad.append(f"{'Оплата сделана' if case.kind == 'Карта в двух городах' else 'Первый перевод сделан'} из города {first.city}, а обычно этот счёт платит из города {cities.most_common(1)[0][0]}. "
                    "На баллы один город не влияет.")
     if first.timestamp.hour < NIGHT_END_HOUR and len(before) >= 3 and not any(row.timestamp.hour < NIGHT_END_HOUR for row in before):
         bad.append("Раньше этот счёт ночью деньги не переводил.")
