@@ -41,6 +41,7 @@ SPREAD_RATIO = 5              # и каждая сумма во столько �
 SPREAD_RECEIVERS = 4          # раздача: столько новых людей получили деньги
 EMPTY_RATIO = 3                  # если все получатели пустые счета, хватает меньшего: суммы в 3 раза выше обычной
 EMPTY_RECEIVERS = 3              # и трёх человек
+PAYROLL_PAUSE = timedelta(minutes=15)  # выплаты пачкой, одна за другой, похожи на зарплату
 SCATTER_WINDOW = timedelta(hours=72)       # за такое время
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
@@ -51,7 +52,9 @@ TRAVEL_RATIO = 2              # и сумма во столько раз бол�
 YOUNG_ACCOUNT_DAYS = 30
 UNUSUAL_RATIO = 10            # во сколько раз сумма больше обычной, чтобы считать её необычной
 SHOP_SENDERS = 10             # столько разных плательщиков обычно у магазина
-MAX_SPEED_KMH = 900           # быстрее пассажирского самолёта
+CAR_KMH = 130                 # быстрее этого по прямой на машине не проехать
+PLANE_KMH = 900               # скорость пассажирского самолёта
+AIRPORT_HOURS = 1             # и хотя бы час на посадку и дорогу из аэропорта
 CITIES = {                    # широта, долгота
     "Актобе": (50.28, 57.17), "Астана": (51.17, 71.43), "Алматы": (43.24, 76.89),
     "Караганда": (49.80, 73.10), "Атырау": (47.11, 51.92), "Шымкент": (42.32, 69.59),
@@ -121,6 +124,11 @@ def distance_km(first: str, second: str) -> float:
     lat1, lon1, lat2, lon2 = map(radians, (*CITIES[first], *CITIES[second]))
     h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
     return 2 * 6371 * asin(sqrt(h))
+
+
+def fastest_hours(km: float) -> float:
+    """За сколько часов можно добраться: на машине или самолётом, что быстрее."""
+    return min(km / CAR_KMH, AIRPORT_HOURS + km / PLANE_KMH)
 
 
 def median_of_others(amounts: list[float]) -> list[float]:
@@ -555,9 +563,12 @@ def find_scatter(ctx: Context, out: Findings):
     """Свой признак: счёт за трое суток раздал деньги нескольким новым людям, и каждая часть намного выше обычной.
 
     По отдельности такие части почти не выделяются. Части крупнее 100 000 ₸ берём, только если они чуть ниже
-    круглого порога: без этого условия правило отмечало бы зарплату (мы это проверили).
+    круглого порога или ушли на пустые счета и не одной пачкой: иначе правило отмечало бы зарплату.
     Зарплату не трогаем, если счёт уже платил похожие суммы: сравниваем с его прошлым до раздачи.
     """
+    def usual_part(row):
+        return row.amount <= BIG_AMOUNT or near_limit(row.amount)
+
     known = {i for scheme in out.schemes for i in scheme.tx_ids}
     # Пустой счёт: в файле у него только этот один перевод. У друзей и работников обычно есть и другие операции
     empty = {account for account, got in ctx.received.items() if len(got) == 1 and not ctx.sent.get(account)}
@@ -568,7 +579,7 @@ def find_scatter(ctx: Context, out: Findings):
         for i, row in enumerate(rows):
             is_new = row.receiver_account not in seen
             seen.add(row.receiver_account)
-            if (i >= 4 and is_new and row.amount >= TRANSIT_MIN_AMOUNT and (row.amount <= BIG_AMOUNT or near_limit(row.amount))
+            if (i >= 4 and is_new and row.amount >= TRANSIT_MIN_AMOUNT and (usual_part(row) or row.receiver_account in empty)
                     and row.receiver_account not in ctx.shops and row.transaction_id not in known):
                 parts.append((i, row))
         # Обычную сумму берём до первой части раздачи, иначе сама раздача её поднимет
@@ -578,9 +589,12 @@ def find_scatter(ctx: Context, out: Findings):
             before = [r.amount for r in rows[:index] if r.transaction_id not in given]
             usual = median(before)
             near = [r for _, r in parts[start:] if r.timestamp - first.timestamp <= SCATTER_WINDOW]
-            group = [r for r in near if r.amount >= SPREAD_RATIO * usual]
+            group = [r for r in near if r.amount >= SPREAD_RATIO * usual and usual_part(r)]
             enough = len(group) >= SPREAD_RECEIVERS
             to_empty = [r for r in near if r.amount >= EMPTY_RATIO * usual and r.receiver_account in empty]
+            pauses = [b.timestamp - a.timestamp for a, b in zip(to_empty, to_empty[1:])]
+            if pauses and median(pauses) <= PAYROLL_PAUSE:
+                to_empty = [r for r in to_empty if usual_part(r)]
             if len(to_empty) >= max(EMPTY_RECEIVERS, len(group)):
                 group, enough = to_empty, True
             if enough and sum(r.amount for r in group) >= BIG_AMOUNT and first in group:
@@ -610,7 +624,7 @@ def find_scatter(ctx: Context, out: Findings):
 # ---------- Признаки одной операции ----------
 
 def find_impossible_travel(ctx: Context, out: Findings):
-    """Свой признак: карта использована в двух городах быстрее, чем можно долететь.
+    """Свой признак: карта использована в двух городах быстрее, чем можно доехать или долететь.
 
     Город сам по себе высокий риск не даёт: нужна ещё сумма выше обычной.
     Отмечаем вторую оплату. Если крупной была первая, а потом заплатил сам владелец, отмечаем первую.
@@ -620,7 +634,7 @@ def find_impossible_travel(ctx: Context, out: Findings):
         for previous, row in zip(cards, cards[1:]):
             km = distance_km(previous.city, row.city)
             hours = max((row.timestamp - previous.timestamp).total_seconds() / 3600, 1 / 60)
-            if km < 100 or km / hours < MAX_SPEED_KMH:
+            if km < 100 or hours >= fastest_hours(km):
                 continue
             ratio = ctx.ratio.get(row.transaction_id, 0)
             text = (f"Карта: {previous.city}, а через {minutes(row.timestamp - previous.timestamp)} мин "

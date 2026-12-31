@@ -132,3 +132,25 @@ def test_big_payment_before_the_owner_is_the_one_marked():
     result = analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0])
     risk = result.transactions.set_index("transaction_id")["risk_score"]
     assert risk["BIG"] >= 70 and risk["HOME"] < 70
+
+
+def scored(*rows):
+    from trace_lite.loader import REQUIRED, load_csv
+    from trace_lite.scoring import analyze
+    past = [f"N{d},2026-01-0{d} 12:00:00,A,SHOP,20000,card,Астана,500" for d in range(1, 7)]
+    result = analyze(load_csv("\n".join([",".join(REQUIRED), *past, *rows]).encode())[0])
+    return result.transactions.set_index("transaction_id")["risk_score"]
+
+
+@pytest.mark.parametrize("pause, caught", [(60, True), (3, False)])
+def test_big_parts_to_empty_accounts(pause, caught):
+    """Части по 150 000 ₸ на пустые счета с паузами это раздача, а пачкой за несколько минут похоже на зарплату."""
+    risk = scored(*(f"P{n},2026-01-08 {10 + n * pause // 60}:{n * pause % 60:02}:00,A,NEW{n},150000,mobile,Астана,500" for n in range(5)))
+    assert all((risk[f"P{n}"] >= 70) == caught for n in range(5))
+
+
+@pytest.mark.parametrize("time, caught", [("12:30", True), ("14:30", False)])
+def test_near_cities_are_checked_by_car(time, caught):
+    """Караганда и Астана рядом: за полчаса не доехать, за два с половиной часа можно."""
+    risk = scored("C1,2026-01-08 12:00:00,A,SHOP,20000,card,Астана,500", f"C2,2026-01-08 {time}:00,A,SHOP,60000,card,Караганда,500")
+    assert (risk["C2"] >= 70) == caught
