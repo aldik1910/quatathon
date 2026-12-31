@@ -159,6 +159,9 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
         if any(combine(findings.transactions.get(i, []))[0] >= HIGH for i in case.tx_ids):
             break
     else:
+        if case.kind == "Карта в двух городах":
+            return {"step": 0, "steps": len(rows), "time": None, "early": False, "saved": 0.0,
+                    "text": "Сигнал пришёл бы после следующей оплаты, когда карта сработала в другом городе."}
         return {"step": 0, "steps": len(rows), "time": None, "early": False, "saved": 0.0,
                 "text": "В тот день сигнала не было бы: истории счёта ещё не хватало, и система увидела это только по всему файлу."}
     now, later = rows[number - 1], rows[number:]

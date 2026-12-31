@@ -246,7 +246,7 @@ a.linkish { text-decoration: underline; text-underline-offset: 3px; text-decorat
 
 /* Граф */
 .graph { position: relative; }
-.graph-area { overflow: auto; max-height: 560px; border-radius: 0; background: var(--alt); scrollbar-width: thin; }
+.graph-area { overflow: auto; max-height: 640px; border-radius: 0; background: var(--alt); scrollbar-width: thin; }
 .graph svg { display: block; margin: 0 auto; }
 .edge { fill: none; stroke: var(--arrow); stroke-width: 2.5; transition: opacity .45s ease; } .edge.risk { stroke: #ff3a1d; stroke-width: 4; }
 .edge.guess { stroke-dasharray: 10 9; } .edge.tie { stroke: color-mix(in srgb, var(--edge) 55%, transparent); stroke-width: 2; } .edge.tie.chief { stroke: var(--ink); stroke-width: 3.5; }

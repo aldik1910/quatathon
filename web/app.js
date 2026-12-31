@@ -642,7 +642,7 @@ function signCard(sign, opened) {
     h("p", {}, sign.rule),
     h("dl", { class: "sign-why" }, [["Чем помогает аналитику", sign.help], ["Почему такой порог", sign.limit],
       ["Что будет без него", `${effect} На придуманных файлах схем найдено ${sign.found} из ${sign.planted}, а без него ${sign.without}.`]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))),
-    h("div", { class: "scroll" }, h("table", { class: "sweep" }, h("thead", {}, h("tr", {}, h("th", {}, "Если сдвинуть порог"), h("th", { class: "num" }, "Нашли схем"), h("th", { class: "num" }, "Ложных тревог"))),
+    h("div", { class: "scroll" }, h("table", { class: "sweep" }, h("thead", {}, h("tr", {}, h("th", {}, "Если сдвинуть порог"), h("th", { class: "num" }, "Нашли схем"), h("th", { class: "num" }, "Ложных тревог, вместе с похожими на схемы"))),
       h("tbody", {}, sign.sweep.map(step => h("tr", { class: step.now ? "now" : null }, h("td", {}, step.text, step.now ? h("b", {}, ", сейчас") : null),
         h("td", { class: "num" }, `${step.found} из ${sign.planted}`), h("td", { class: "num" }, number(step.false))))))));
 }

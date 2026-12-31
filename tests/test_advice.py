@@ -121,3 +121,14 @@ def test_live_stops_on_time(demo, monkeypatch):
     from trace_lite import advice
     monkeypatch.setattr(advice, "LIVE_SECONDS", -1)
     assert advice.live(*demo) == {"signals": [], "extra": [], "late": 0, "complete": False}
+
+
+def test_big_payment_before_the_owner_is_the_one_marked():
+    """Вор заплатил много в чужом городе, через 15 минут владелец купил хлеб дома: отмечаем крупную, а не хлеб."""
+    from trace_lite.loader import REQUIRED, load_csv
+    from trace_lite.scoring import analyze
+    lines = [f"N{d},2026-01-0{d} 12:00:00,A,SHOP,5000,card,Актобе,500" for d in range(1, 7)]
+    lines += ["BIG,2026-01-08 12:00:00,A,SHOP2,30000,card,Шымкент,500", "HOME,2026-01-08 12:15:00,A,SHOP,4000,card,Актобе,500"]
+    result = analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0])
+    risk = result.transactions.set_index("transaction_id")["risk_score"]
+    assert risk["BIG"] >= 70 and risk["HOME"] < 70

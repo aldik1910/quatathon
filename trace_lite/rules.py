@@ -613,6 +613,7 @@ def find_impossible_travel(ctx: Context, out: Findings):
     """Свой признак: карта использована в двух городах быстрее, чем можно долететь.
 
     Город сам по себе высокий риск не даёт: нужна ещё сумма выше обычной.
+    Отмечаем вторую оплату. Если крупной была первая, а потом заплатил сам владелец, отмечаем первую.
     """
     for account, rows in ctx.sent.items():
         cards = [r for r in rows if r.channel in ("card", "atm") and r.city in CITIES]
@@ -626,12 +627,15 @@ def find_impossible_travel(ctx: Context, out: Findings):
                     f"уже {row.city} ({km:.0f} км), доехать невозможно")
             growth = row.amount / previous.amount
             strong = ratio >= TRAVEL_RATIO or growth >= TRAVEL_RATIO
+            flagged, earlier = row, ctx.ratio.get(previous.transaction_id, 0)
+            if not strong and earlier >= TRAVEL_RATIO and growth <= 1 / TRAVEL_RATIO:
+                flagged, strong, ratio = previous, True, earlier
             if ratio >= TRAVEL_RATIO:
-                text += f"; сумма в {ratio:.1f} раза выше обычной"
+                text += f"; сумма в {times(ratio)} выше обычной"
             elif strong:
-                text += f"; сумма в {growth:.1f} раза больше прошлой оплаты"
+                text += f"; сумма в {times(growth)} больше прошлой оплаты"
             signal = Signal("travel", 75 if strong else 40, text, strong)
-            out.transactions[row.transaction_id].append(signal)
+            out.transactions[flagged.transaction_id].append(signal)
             out.accounts[account].append(signal)
 
 
