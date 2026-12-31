@@ -63,3 +63,12 @@ def test_big_amount_is_not_new_for_the_account():
     assert score["NEW"] < 70
     score, _ = risk(("NEW", "05 12:00", "A", "F1", 100000))
     assert score["NEW"] >= 70
+
+
+def test_gathering_case_is_named_after_the_collector():
+    """В списке дел «Сбор и вывод» аналитик видит счёт, где собрали деньги, а не случайного отправителя."""
+    from trace_lite.cases import build_cases
+    lines = [f"I{i},2026-02-01 1{i}:00:00,P{i},HUB,50000,mobile,Актобе,500" for i in range(5)]
+    lines.append("OUT,2026-02-01 20:00:00,HUB,END,240000,mobile,Актобе,400")
+    cases = build_cases(analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0]))
+    assert [case.accounts[0] for case in cases if case.kind == "Сбор и вывод"] == ["HUB"]

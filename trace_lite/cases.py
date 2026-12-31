@@ -84,9 +84,11 @@ def build_cases(analysis: Analysis) -> list[Case]:
         if scheme.note:
             story += f" {scheme.note}"
         used.update(scheme.tx_ids)
+        # В «Сборе» главный счёт тот, где собрали деньги, а не первый из отправителей
+        first = [rows.iloc[-1]["sender_account"]] if scheme.kind == "Сбор и вывод" else []
         cases.append(Case(
             f"{scheme.kind}-{rows.index[0]}", scheme.kind, int(rows["risk_score"].max()), amount,
-            list(dict.fromkeys(scheme.accounts)), list(rows.index),
+            list(dict.fromkeys(first + scheme.accounts)), list(rows.index),
             rows["timestamp"].min(), rows["timestamp"].max(), story, index))
     for row in by_id[(by_id["risk_score"] >= 70) & ~by_id.index.isin(used)].itertuples(index=False):
         kind = "Карта в двух городах" if row.reasons[0].startswith("Карта:") else "Необычная сумма"
