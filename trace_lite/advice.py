@@ -126,7 +126,7 @@ def live(df, ctx: Context, cases: list[Case]) -> dict:
             break
         signal = first_signal(df, ctx, case)
         if signal["time"]:
-            signals.append({"key": case.key, "kind": case.kind, "risk": case.risk, "amount": float(case.amount), "account": case.accounts[0], **signal})
+            signals.append({"key": case.key, "kind": case.kind, "risk": case.risk, "amount": float(case.amount), "account": case.accounts[0], "ask": ASK[case.kind], **signal})
         else:
             late += 1
     # Крупный перевод, который в тот день выглядел опасным, а по всему файлу нет: например, магазин был ещё незнаком

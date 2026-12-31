@@ -7,7 +7,7 @@ function livePage() {
   const stage = h("div", {}, h("p", { class: "loading", role: "status" }, "Готовлю эфир…")), mine = drawing;
   api("live").then(data => { if (mine === drawing) stage.replaceChildren(liveStage(data)); }).catch(error => stage.replaceChildren(h("p", {}, error.message)));
   return h("section", { class: "page live" }, h("div", { class: "wrap" },
-    pageHead("Эфир", h("p", { class: "lead" }, "Проиграем файл так, будто переводы идут прямо сейчас. Система не знает, что будет дальше, и поднимает тревогу в тот момент, когда хватает фактов."), null), stage));
+    pageHead("Эфир", h("p", { class: "lead" }, "Проиграем файл так, будто переводы идут прямо сейчас. Так видно, успел бы сотрудник банка остановить деньги. Система не знает, что будет дальше, и поднимает тревогу, когда хватает фактов."), null), stage));
 }
 
 function liveStage(data) {
@@ -22,18 +22,19 @@ function liveStage(data) {
   const card = h("div", { class: "live-card", "aria-live": "polite" }), feed = h("ol", { class: "live-feed" });
   const slider = h("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Время в файле", oninput: () => { stop(); hold = 0; seek(first + span * slider.value / 1000); } });
   const play = h("button", { type: "button", class: "btn", onclick: () => (playing ? stop() : start()) }), next = h("button", { type: "button", class: "btn quiet", onclick: () => { stop(); hold = 0; if (events[passed]) seek(events[passed].at); } }, "К следующему сигналу");
+  const legend = h("ul", { class: "live-legend" }, [["", "серая точка: обычный перевод, чем выше, тем больше сумма"], ["hot", "красная: сигнал, пора проверить"], ["extra", "жёлтая: лишняя тревога"], ["later", "бледная: перевода ещё не было"]].map(([kind, text]) => h("li", {}, h("i", { class: kind }), text)));
   const box = h("div", { class: "live-box" },
     h("div", { class: "live-top" }, clock,
       h("dl", {}, h("div", {}, h("dt", {}, "Прошло переводов"), h("dd", {}, seen)), h("div", {}, h("dt", {}, "Сигналов"), h("dd", {}, alarms)),
         h("div", { class: "wide" }, h("dt", {}, "Можно было успеть остановить"), h("dd", {}, saved)))),
-    field, h("div", { class: "live-controls" }, play, next, slider),
+    field, legend, h("div", { class: "live-controls" }, play, next, slider),
     h("div", { class: "live-bottom" }, card, h("div", {}, h("h3", {}, "Сигналы, новые сверху"), feed)),
     h("p", { class: "small-text mute" }, "«Можно было успеть остановить» это деньги, которые в момент сигнала ещё лежали на счетах схемы или ещё не были отправлены. Считаем только схемы, где после сигнала были другие переводы. Остановить перевод может только сотрудник банка."));
 
   function eventCard(event) {
-    if (!event) return [h("h3", {}, "Пока тихо"), h("p", { class: "mute" }, "Первый сигнал появится здесь.")];
+    if (!event) return [h("h3", {}, "Как пользоваться"), h("ol", { class: "live-how" }, h("li", {}, "Нажмите «Начать эфир». Месяц пройдёт за минуту."), h("li", {}, "На каждом сигнале эфир сам остановится на пару секунд. Здесь появится, что случилось и что спросить у клиента."), h("li", {}, "Нажмите «Пауза» и «Открыть дело», чтобы разобраться подробно."))];
     if (!event.real) return [h("h3", {}, "Лишняя тревога"), h("p", {}, `${event.account}, ${money(event.amount)}. ${event.text}`), h("p", {}, h("a", { class: "linkish", href: "#risks" }, `Операция ${event.tx}`))];
-    return [h("div", { class: "row" }, badge(event.risk), h("h3", {}, event.kind)), h("p", { class: "mute" }, `${event.account}, ${money(event.amount)}`), signalLine(event), h("p", {}, event.text), h("p", {}, h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(event.key) }, "Открыть дело"))].filter(Boolean);
+    return [h("div", { class: "row" }, badge(event.risk), h("h3", {}, event.kind)), h("p", { class: "mute" }, `${event.account}, ${money(event.amount)}`), signalLine(event), h("p", {}, event.text), h("p", {}, h("b", {}, "Что сделать. "), event.ask), h("p", {}, h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(event.key) }, "Открыть дело"))].filter(Boolean);
   }
   function tell() {
     const gone = events.slice(0, passed), now = gone.at(-1);
@@ -70,6 +71,13 @@ function liveStage(data) {
     pen.font = "14px Onest, sans-serif"; pen.fillStyle = colors.mute; pen.textAlign = "center";
     const week = 7 * 864e5, step = Math.max(week, Math.ceil(span / 5 / week) * week);
     for (let mark = first; mark <= last; mark += step) pen.fillText(day(new Date(mark).toISOString()).slice(0, 5), clamp(x(mark), 28, w - 28), tall - 8);
+    pen.textAlign = "left";
+    for (const [value, name] of [[1e3, "1 000 ₸"], [1e4, "10 000 ₸"], [1e5, "100 000 ₸"], [1e6, "1 млн ₸"]]) {
+      const line = y(value);
+      if (line < 14 || line > tall - 40) continue;
+      pen.globalAlpha = 0.25; pen.strokeStyle = colors.edge; pen.lineWidth = 1; pen.beginPath(); pen.moveTo(0, line); pen.lineTo(w, line); pen.stroke();
+      pen.globalAlpha = 0.9; pen.fillText(name, 8, line - 5);
+    }
     rows.forEach((row, i) => {
       const come = times[i] <= at;
       pen.globalAlpha = come ? 0.75 : 0.14; pen.fillStyle = colors.mute;

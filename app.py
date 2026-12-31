@@ -30,6 +30,7 @@ from trace_lite.quality import check, check_honest
 from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
+from trace_lite.search import MAX_QUESTION, answer
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
@@ -308,6 +309,19 @@ def explain_account():
         if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
             work.drafts[account] = draft
     return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note)
+
+
+@app.post("/api/ask")
+def ask_file():
+    """Вопрос своими словами: ИИ в крайнем случае помогает понять вопрос, а ищет и считает программа."""
+    asked = question()
+    text = asked.get("question")
+    if not isinstance(text, str) or not text.strip():
+        abort(400, "Напишите вопрос.")
+    if len(text) > MAX_QUESTION:
+        abort(400, f"Вопрос длиннее {MAX_QUESTION} знаков. Напишите короче.")
+    work = current(asked.get("file"))
+    return jsonify(answer(text, work.tx, work.cases, allowed=ai_allowed))
 
 
 def whole(asked: dict, name: str, low: int, high: int) -> int:

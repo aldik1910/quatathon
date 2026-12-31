@@ -412,6 +412,39 @@ function explainRiskiest(accounts) {
   const known = accounts.map(a => state.accountById.get(a)).filter(Boolean).sort((a, b) => b.risk_score - a.risk_score);
   return known.length ? explainBox(known[0].account, `ИИ: объяснить счёт ${known[0].account}`) : null;
 }
+let asked = { file: "", text: "", data: null };   // последний вопрос: остаётся на месте, если уйти в другой раздел и вернуться
+const ASK_EXAMPLES = ["Ночные переводы больше 50 тысяч", "Кому ACC0188 отправил больше всего денег?", "Подозрительные операции 24 ноября", "Сколько денег получил ACC0060?"];
+/* Вопрос своими словами: программа показывает, как поняла его, и сама ищет в файле */
+function askBox() {
+  const input = h("input", { class: "field", id: "ask", type: "text", maxlength: 300, autocomplete: "off", placeholder: "Например: переводы из Астаны больше 500 тысяч" }), out = h("div", { "aria-live": "polite" });
+  const button = h("button", { type: "submit", class: "btn" }, "Спросить");
+  if (asked.file !== state.file) asked = { file: state.file, text: "", data: null };
+  input.value = asked.text;
+  function drawAnswer(data) {
+    out.replaceChildren(h("div", { class: "stack ask-answer" },
+      data.understood.length ? h("div", { class: "row ask-chips" }, h("span", { class: "mute" }, "Поняли так:"), data.understood.map(text => h("span", { class: "state" }, text))) : null,
+      h("p", {}, h("b", {}, data.text)), data.note ? h("p", { class: "calm-note" }, data.note) : null,
+      data.people.length > 1 ? h("ol", { class: "live-feed ask-people" }, data.people.map(one => h("li", {}, accountLink(one.account), h("span", { class: "mute" }, plural(one.count, "перевод", "перевода", "переводов")), h("span", { class: "sum" }, money(one.amount))))) : null,
+      data.tx_ids.length ? h("div", {}, h("h3", { style: "margin-bottom:8px" }, data.people.length ? `Откуда эти цифры: операции ${data.people[0].account}` : "Откуда эти цифры"), rowsTable(data.tx_ids)) : null,
+      data.found ? h("p", { class: "small-text mute" }, `${data.by_ai ? "Вопрос понял ИИ" : "Вопрос поняла программа, без ИИ"}. Искала и считала программа, поэтому числа взяты прямо из файла.`) : null));
+  }
+  async function send(text) {
+    input.value = text; button.disabled = true; out.replaceChildren(h("p", { class: "mute" }, "Ищу в файле…"));
+    const file = state.file;
+    try {
+      const data = await (await ask("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file, question: text }) })).json();
+      if (file !== state.file) return;
+      asked = { file, text, data };
+      if (data.explain) { if (location.hash === "#ai/" + data.explain) show(); else go("ai", data.explain); return; }
+      drawAnswer(data);
+    } catch (error) { out.replaceChildren(h("p", {}, error.message)); }
+    button.disabled = false;
+  }
+  if (asked.data) drawAnswer(asked.data);
+  return h("form", { class: "card stack ask-box", onsubmit: event => { event.preventDefault(); if (input.value.trim()) send(input.value.trim()); } },
+    h("label", { class: "label", for: "ask" }, "Спросите о файле своими словами"), h("div", { class: "ask-line" }, input, button),
+    h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(text) }, text))), out);
+}
 function assistantPage(id) {
   const account = state.accountById.has(id) ? id : state.accounts[0].account, row = state.accountById.get(account);
   const select = picker("ai-account", state.accounts.map(a => ({ value: a.account, title: a.account, risk: a.risk_score, note: a.reasons[0] })), account, value => go("ai", value));
@@ -419,8 +452,8 @@ function assistantPage(id) {
   const marked = own.filter(t => t.risk_score >= 40), shown = (marked.length ? marked : own).sort((a, b) => b.risk_score - a.risk_score).slice(0, 6);
   if (box.firstChild.tagName === "BUTTON") box.firstChild.classList.remove("violet");  // здесь это главная кнопка
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("ИИ-помощник", h("p", { class: "lead" }, "Выберите счёт, и ИИ коротко объяснит, что произошло, почему такой риск и что проверить. Баллы считают правила, решение принимает аналитик."), null),
-    h("div", {}, h("label", { class: "label", for: "ai-account" }, "Счёт, сначала самые рискованные"), select),
+    pageHead("ИИ-помощник", h("p", { class: "lead" }, "Спросите о переводах своими словами или выберите счёт, и ИИ объяснит, что на нём было. Числа считает программа, решение принимает аналитик."), null),
+    askBox(), h("div", {}, h("h2", { style: "margin-bottom:12px" }, "Объяснить счёт"), h("label", { class: "label", for: "ai-account" }, "Счёт, сначала самые рискованные"), select),
     h("div", { class: "with-side" }, h("div", { class: "card detail" }, box,
       h("div", {}, h("h3", {}, "Что было на этом счёте"), h("p", { class: "small-text mute", style: "margin:6px 0 8px" }, `${marked.length ? "Операции с высоким и средним риском" : "Рискованных операций нет, вот обычные"}: ${shown.length} из ${number(own.length)}, по порядку времени.`), rowsTable(shown.map(row => row.transaction_id)))),
       h("aside", { class: "card side" }, h("h3", {}, `Счёт ${account}`), scoreView(row.risk_score), reasonsView(row.reasons),
