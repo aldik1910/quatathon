@@ -44,24 +44,31 @@ def test_split_through_empty_accounts_may_wait():
 
 
 def test_slow_ring_with_big_fee():
-    score, reasons = risk(("R1", "01 10:00", "A", "F1", 300000), ("R2", "03 10:00", "F1", "F2", 225000), ("R3", "05 10:00", "F2", "A", 170000))
-    assert min(score[["R1", "R2", "R3"]]) >= 70 and "кругу" in " ".join(reasons["R3"])
+    score, reasons = risk(("R1", "01 10:00", "A", "F1", 300000), ("R2", "03 10:00", "F1", "F2", 225000),
+                          ("R3", "05 10:00", "F2", "F3", 170000), ("R4", "06 10:00", "F3", "A", 130000))
+    assert min(score[["R1", "R2", "R3", "R4"]]) >= 70 and "кругу" in " ".join(reasons["R3"])
+
+
+def test_three_friends_lending_for_days_are_only_medium():
+    score, reasons = risk(("R1", "01 10:00", "A", "F1", 90000), ("R2", "03 10:00", "F1", "F2", 80000), ("R3", "05 10:00", "F2", "A", 75000))
+    assert all(40 <= score[i] < 70 for i in ("R1", "R2", "R3")) and "занимали" in " ".join(reasons["R3"])
 
 
 def test_three_at_night_and_two_near_limit_are_only_medium():
     """Так поступают и честные люди, поэтому жёлтый, а не красный."""
     night, _ = risk(*[(f"N{i}", f"01 02:0{i}", "A", f"F{i}", 48000) for i in range(3)])
     assert all(40 <= night[f"N{i}"] < 70 for i in range(3))
-    two, _ = risk(("T1", "01 12:00", "A", "MASTER", 49500), ("T2", "01 15:00", "A", "MASTER", 49500))
+    usual = [(f"U{d}", f"0{d} 09:00", "A", "SHOP", 20000) for d in range(1, 9)]  # обычные платежи крупнее: 99 000 ₸ не в 10 раз больше
+    two, _ = risk(*usual, ("T1", "01 12:00", "A", "MASTER", 49500), ("T2", "01 15:00", "A", "MASTER", 49500))
     assert all(40 <= two[i] < 70 for i in ("T1", "T2"))
 
 
 def test_big_amount_is_not_new_for_the_account():
     """Счёт уже платил почти столько же: перевод обычному человеку не красный."""
     before = ("OLD", "01 12:00", "A", "SHOP", 80000)
-    score, _ = risk(before, ("NEW", "05 12:00", "A", "F1", 100000))
+    score, _ = risk(before, ("NEW", "05 12:00", "A", "F1", 150000))
     assert score["NEW"] < 70
-    score, _ = risk(("NEW", "05 12:00", "A", "F1", 100000))
+    score, _ = risk(("NEW", "05 12:00", "A", "F1", 150000))
     assert score["NEW"] >= 70
 
 
@@ -72,3 +79,40 @@ def test_gathering_case_is_named_after_the_collector():
     lines.append("OUT,2026-02-01 20:00:00,HUB,END,240000,mobile,Актобе,400")
     cases = build_cases(analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0]))
     assert [case.accounts[0] for case in cases if case.kind == "Сбор и вывод"] == ["HUB"]
+
+
+def test_unusual_sum_needs_a_second_fact_or_a_bigger_growth():
+    """В 7 раз выше обычной: днём жёлтый. Красный, если ночью на пустой счёт или получатель сразу всё переслал."""
+    day, _ = risk(("X", "05 12:00", "A", "NOBODY", 63000))
+    night, _ = risk(("X", "05 02:00", "A", "NOBODY", 63000))
+    moved, reasons = risk(("X", "05 12:00", "A", "DROP", 63000), ("Y", "05 17:00", "DROP", "END", 60000))
+    assert 40 <= day["X"] < 70 <= min(night["X"], moved["X"]) and "отправил дальше 95%" in reasons["X"][0]
+    usual_person, _ = risk(("X", "05 12:00", "A", "F1", 110000))
+    empty, _ = risk(("X", "05 12:00", "A", "NOBODY", 110000))
+    assert usual_person["X"] < 70 <= empty["X"]
+
+
+def test_money_sent_for_this_payment_is_not_a_theft():
+    """Родители прислали на учёбу, человек оплатил: недавний приход объясняет крупную сумму."""
+    score, reasons = risk(("IN", "04 12:00", "P1", "A", 200000), ("PAY", "05 12:00", "A", "F1", 190000))
+    assert 40 <= score["PAY"] < 70 and "недавно пришли" in reasons["PAY"][0]
+    score, _ = risk(("IN", "04 12:00", "P1", "A", 200000), ("PAY", "05 12:00", "A", "NOBODY", 190000))
+    assert score["PAY"] >= 70
+
+
+def test_relatives_pass_everything_but_mules_keep_a_fee():
+    def path(second, third):
+        return risk(("C1", "01 10:00", "A", "F1", 300000), ("C2", "01 11:30", "F1", "F2", second), ("C3", "01 13:00", "F2", "F3", third))[0][["C1", "C2", "C3"]]
+    assert max(path(300000, 300000)) < 70 <= min(path(285000, 270000))
+
+
+@pytest.mark.parametrize("rows, ids", [
+    ([(f"N{i}", f"05 02:0{i}", "A", f"E{i}", 48000) for i in range(3)], ["N0", "N1", "N2"]),
+    ([("T1", "05 12:00", "A", "MASTER", 49500), ("T2", "05 15:00", "A", "MASTER", 49500)], ["T1", "T2"]),
+    ([(f"S{i}", f"0{i + 5} 12:00", "A", f"E{i}", 28000) for i in range(3)], ["S0", "S1", "S2"]),
+    ([*gather(4), ("OUT", "02 20:00", "HUB", "END", 190000)], ["I0", "I3", "OUT"]),
+])
+def test_empty_account_is_the_second_fact(rows, ids):
+    """Три ночью, два под порогом, раздача мелкими частями и четыре отправителя: хватает, если счета пустые."""
+    score, _ = risk(*rows, age=400)
+    assert min(score[ids]) >= 70
