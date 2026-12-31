@@ -93,8 +93,15 @@ def last_link(pause, share=0.95):
 def test_one_more_minute_does_not_hide_chain():
     """Раньше при паузе 181 минута оценка падала с 80 до 0."""
     assert last_link(170) >= 70 and last_link(181) >= 70
-    points = [last_link(pause) for pause in (170, 240, 360, 540, 700)]
+    life = [f"L{a}{d},2026-01-1{d} 12:00:00,{a},SHOP,5000,mobile,Актобе,500" for a in "BCDE" for d in range(1)]
+    points = [scored(life + chain(pause, 0.95)).transactions.set_index("transaction_id").loc["C2", "risk_score"]
+              for pause in (170, 240, 360, 540, 700)]
     assert points == sorted(points, reverse=True) and points[-1] < 70
+
+
+def test_empty_accounts_do_not_hide_by_waiting():
+    """Посредники без других операций: пауза в двое суток схему не прячет, а в четверо это уже не цепочка."""
+    assert last_link(60 * 48) >= 70 and last_link(60 * 96) < 70
 
 
 def test_spread_to_many_people():

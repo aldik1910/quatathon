@@ -140,7 +140,7 @@ class World:
             receiver = self.drop()
             self.add(when, sender, receiver, amount, label)
             sender, amount = receiver, amount * r.uniform(0.8, 0.99)
-            when += timedelta(minutes=r.randint(150, 480))
+            when += timedelta(minutes=r.randint(150, 2880))  # до двух суток
 
     def usual_payments(self, sender, count):
         """Спокойное прошлое счёта, с которым правила сравнивают новые суммы."""

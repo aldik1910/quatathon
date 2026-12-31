@@ -52,6 +52,11 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
                 f"{money(collected)} снова собрались на {accounts[-1]}."), first.amount
     if kind == "Сбор и вывод":
         people = rows["sender_account"].nunique() - 1
+        out = rows[rows["sender_account"] == last.sender_account]
+        if len(out) > 1:
+            return (f"{plural(people, 'человек прислал', 'человека прислали', 'человек прислали')} деньги на "
+                    f"{last.sender_account}. Потом {money(out['amount'].sum())} ушли частями: "
+                    f"{plural(len(out), 'перевод', 'перевода', 'переводов')}."), out["amount"].sum()
         return (f"{plural(people, 'человек прислал', 'человека прислали', 'человек прислали')} деньги на "
                 f"{last.sender_account}. Потом {money(last.amount)} ушли одним переводом "
                 f"на {last.receiver_account}."), last.amount

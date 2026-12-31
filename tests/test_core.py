@@ -61,7 +61,7 @@ def test_long_ring(size):
 
 
 def test_too_slow_ring_is_not_a_ring():
-    assert "Кольцо" not in kinds(ring_of(7, hours=13))
+    assert "Кольцо" not in kinds(ring_of(7, hours=30))
 
 
 def test_unusual_amount_with_short_history():
