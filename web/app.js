@@ -21,6 +21,8 @@ const KINDS = {
 };
 // Эти схемы команда добавила сама, в условии кейса их нет
 const OWN = ["Кольцо", "Разделили и собрали", "Раздача", "Карта в двух городах"];
+// Почему такие баллы: ссылка ведёт к карточке признака в разделе «Проверка»
+const whyLink = kind => (KINDS[kind] ? h("p", {}, h("a", { class: "linkish", href: "#check/" + encodeURIComponent(kind) }, "Почему такие баллы и порог")) : null);
 const ownMark = kind => (OWN.includes(kind) ? h("span", { class: "own" }, "наше правило") : null);
 let state = null;       // открытый файл
 let work = {};          // статусы, заметки и отметки аналитика по этому файлу
@@ -270,7 +272,7 @@ function homePage() {
       h("h2", { class: "own-title" }, "Что мы придумали сами"),
       h("div", { class: "how own-list" },
         h("div", { class: "card" }, h("h3", {}, "Дуэль"), h("p", {}, "Вы собираете свою схему и пробуете обмануть систему. Карта показывает, какие варианты она поймает, а какие пропустит."), h("a", { class: "btn", href: "#duel" }, "Обмануть систему")),
-        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача, карта в двух городах и медленная цепочка. Часть из них закрывает дыры, которые мы нашли в «Дуэли»."), h("a", { class: "btn quiet", href: "#check" }, "Как мы их проверили")))));
+        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача и карта в двух городах. Для каждого показано, что система пропустит без него."), h("a", { class: "btn quiet", href: "#check" }, "Зачем нужен каждый признак")))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
 }
@@ -328,7 +330,7 @@ function casesPage(key) {
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег и под ним выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, list, h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind, ownMark(item.kind)), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
+      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind, ownMark(item.kind)), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       item.tx_ids.length > 1 ? graph : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`))),
       h("div", { class: "work" }, outcomeBox, statusBox,
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
@@ -352,7 +354,7 @@ function groupsPage(chosen) {
   const first = Object.keys(main.roles).map(key => byKey.get(key));
   const caseLink = item => h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `${item.kind}, ${day(item.start)}`);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Группы", h("p", { class: "lead" }, `Один счёт может участвовать сразу в нескольких делах. Такие дела собраны вместе: ${plural(cases.length - alone, "дело", "дела", "дел")}, ${plural(groups.length, "группа", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."}`), moleculesScene(index)),
+    pageHead("Группы", h("p", { class: "lead" }, `Один счёт может участвовать сразу в нескольких делах. Такие дела собраны вместе: ${plural(cases.length - alone, "дело", "дела", "дел")}, ${plural(groups.length, "группа", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."} Так аналитик не разбирает одну историю по частям.`), moleculesScene(index)),
     h("div", { class: "split" },
       h("div", { class: "list" }, groups.map((g, i) => h("a", { class: "case", href: `#groups/${i + 1}`, "aria-current": i === index ? "true" : null },
         h("span", { class: "badge count" }, String(g.cases.length)), h("span", {}, h("strong", {}, groupName(i)),
@@ -445,7 +447,7 @@ function cryptoPage() {
   };
   const choose = h("button", { type: "button", class: "btn quiet", onclick: () => { cryptoInput.onchange = () => { const file = cryptoInput.files[0]; cryptoInput.value = ""; if (file) load(choose, file); }; cryptoInput.click(); } }, "Загрузить CSV с криптой");
   const sample = h("button", { type: "button", class: cryptoState ? "btn quiet" : "btn", onclick: () => load(sample, null) }, "Открыть учебный пример");
-  const top = [pageHead("Крипта", h("p", { class: "lead" }, "Как деньги уходят из банка в крипту. Загрузите второй файл с криптопереводами, и Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма."), bridgeScene()),
+  const top = [pageHead("Крипта", h("p", { class: "lead" }, "Как деньги уходят из банка в крипту. Загрузите второй файл с криптопереводами, и Outflow найдёт, на каком кошельке вскоре после банковского перевода появилась похожая сумма. Аналитик узнает, на какую биржу отправить запрос, даже если в банке след закончился."), bridgeScene()),
     h("div", { class: "row" }, sample, choose)];
   const wrap = (...parts) => h("section", { class: "page" }, h("div", { class: "wrap" }, top, parts));
   if (!cryptoState) return wrap(cryptoHelp());
@@ -586,8 +588,37 @@ function accountView(body, id) {
 }
 
 /* Проверка */
-function checkPage() {
-  const result = h("div", {});
+/* Карточка признака: зачем нужен, что пропадёт без него и что будет, если сдвинуть порог */
+function signCard(sign, opened) {
+  const { demo } = sign;
+  const effect = demo.lost ? `В примере на нём держится ${plural(demo.lost, "операция", "операции", "операций")}: без него они опустятся ниже 70.`
+    : demo.cases ? "В примере эти операции остались бы красными и без него, но аналитик не увидел бы, какая это схема."
+      : "В примере такой схемы нет, поэтому пользу видно только на придуманных файлах.";
+  return h("details", { class: "card sign", id: "sign-" + sign.name, open: opened },
+    h("summary", {}, h("span", { class: "sign-name" }, sign.name, sign.own ? h("span", { class: "own" }, "наше правило") : null), h("b", { class: "sign-points" }, `${sign.points} баллов`)),
+    h("p", {}, sign.rule),
+    h("dl", { class: "sign-why" }, [["Чем помогает аналитику", sign.help], ["Почему такой порог", sign.limit],
+      ["Что будет без него", `${effect} На придуманных файлах схем найдено ${sign.found} из ${sign.planted}, а без него ${sign.without}.`]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))),
+    h("div", { class: "scroll" }, h("table", { class: "sweep" }, h("thead", {}, h("tr", {}, h("th", {}, "Если сдвинуть порог"), h("th", { class: "num" }, "Нашли схем"), h("th", { class: "num" }, "Ложных тревог"))),
+      h("tbody", {}, sign.sweep.map(step => h("tr", { class: step.now ? "now" : null }, h("td", {}, step.text, step.now ? h("b", {}, ", сейчас") : null),
+        h("td", { class: "num" }, `${step.found} из ${sign.planted}`), h("td", { class: "num" }, number(step.false))))))));
+}
+function signsView(data, chosen) {
+  return h("div", { class: "stack signs" },
+    h("div", {}, h("h2", {}, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
+    h("dl", { class: "card points" }, data.points.map(step => h("div", {}, h("dt", {}, step.points), h("dd", {}, h("b", {}, step.name), h("p", { class: "mute" }, step.why))))),
+    h("div", {}, h("h2", {}, "Зачем нужен каждый признак"), h("p", { class: "lead" }, "Мы выключали признаки по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
+    data.signs.map(sign => signCard(sign, sign.name === chosen)),
+    h("div", { class: "card stack" }, h("h3", {}, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
+      h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
+}
+function checkPage(chosen) {
+  const result = h("div", {}), signs = h("div", {});
+  api("signs").then(data => {
+    signs.replaceChildren(signsView(data, chosen));
+    const card = chosen && document.getElementById("sign-" + chosen);
+    if (card) card.scrollIntoView({ block: "center" });
+  }).catch(error => signs.replaceChildren(h("p", {}, error.message)));
   // Проверка запускается сама: результат нужен сразу, а считается она несколько секунд
   async function run() {
     result.replaceChildren(h("p", { class: "loading", role: "status" }, "Прячем схемы в 20 файлов и ищем их. Это займёт несколько секунд."));
@@ -604,12 +635,14 @@ function checkPage() {
         .map(([value, text]) => h("div", { class: "stat" }, h("b", {}, value), h("span", { class: "mute" }, text)))),
     h("div", { class: "card" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
       h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary())),
+    h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Сколько таких случаев система отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
+      data.honest.map(one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`)))),
     h("p", { class: "mute small-text", style: "margin-top:22px;max-width:52em" }, "Схема найдена, если высокий риск получила хотя бы половина её операций. Данные придумали мы сами, поэтому это не точность на реальных переводах и не оценка жюри."));
     rollNumbers(result);
   }
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
-    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила."), sieveScene()), result));
+    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()), result, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
 

@@ -24,7 +24,8 @@ from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_aren
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
-from trace_lite.quality import check
+from trace_lite.proof import FILE as PROOF
+from trace_lite.quality import check, check_honest
 from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT
 from trace_lite.scoring import analyze, level, results_csv
@@ -399,12 +400,19 @@ def quality() -> dict:
     totals, table = check()
     return {**{name: float(value) for name, value in totals.items()},
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
-                        for kind, found, planted in table.itertuples(index=False)]}
+                        for kind, found, planted in table.itertuples(index=False)],
+            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()]}
 
 
 @app.get("/api/check")
 def get_check():
     return jsonify(quality())
+
+
+@app.get("/api/signs")
+def get_signs():
+    """Зачем нужен каждый признак и почему такой порог. Посчитано заранее: python -m trace_lite.proof"""
+    return Response(PROOF.read_bytes(), mimetype="application/json")
 
 
 @app.errorhandler(400)

@@ -101,7 +101,7 @@ def test_spread_to_many_people():
     rows = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},99000,mobile,Актобе,500" for i in range(5)]
     result = scored(rows)
     assert (result.transactions.tail(5)["risk_score"] >= 70).all()
-    assert [scheme.kind for scheme in result.schemes] == ["Дробление"]
+    assert [scheme.kind for scheme in result.schemes] == ["Раздача"]
 
 
 def test_equal_salary_is_not_high_risk():

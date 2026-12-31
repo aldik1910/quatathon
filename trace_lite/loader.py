@@ -123,6 +123,39 @@ def _same_spelling(df: pd.DataFrame) -> int:
     return fixed
 
 
+def _names(ids, limit: int = 5) -> str:
+    ids = list(dict.fromkeys(ids))
+    return ", ".join(ids[:limit]) + (f" и ещё {len(ids) - limit}" if len(ids) > limit else "")
+
+
+def repeated_numbers(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Повторный номер операции бывает по двум причинам, и поступаем мы по-разному.
+
+    Вся строка одинаковая: это копия, считаем её один раз, иначе сумма удвоится. Номер тот же, а перевод другой:
+    ошибка в номере, а деньги настоящие. Такой перевод оставляем под номером «T1 (2)», чтобы он не потерялся молча.
+    """
+    warnings = []
+    copy = df.duplicated()
+    if copy.any():
+        warnings.append(f"Одинаковые строки посчитали один раз. Лишних копий: {copy.sum()}, номера: {_names(df.loc[copy, 'transaction_id'])}.")
+        df = df[~copy].copy()
+    again = df["transaction_id"].duplicated()
+    if again.any():
+        numbers = df.loc[again, "transaction_id"]
+        warnings.append(f"Один номер стоит у разных переводов: {_names(numbers)}. Мы проверили их все, а к повторным номерам "
+                        "добавили (2), (3) и так далее. Уточните правильные номера.")
+        taken, renamed, count = set(df["transaction_id"]), [], {}
+        for number in numbers:
+            place = count.get(number, 2)
+            while f"{number} ({place})" in taken:
+                place += 1
+            count[number] = place + 1
+            renamed.append(f"{number} ({place})")
+            taken.add(renamed[-1])
+        df.loc[again, "transaction_id"] = renamed
+    return df, warnings
+
+
 def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
     raw, broken = read_text_table(content)
@@ -154,9 +187,8 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     details = [f"{name}: {mask.sum()}" for name, mask in problems.items() if mask.any()]
     if broken:
         details.append(f"лишние поля в строке: {broken}")
-    duplicate = df["transaction_id"].duplicated() & ~bad
 
-    df = df[~bad & ~duplicate].copy()
+    df = df[~bad].copy()
     if df.empty:
         reason = f" Причины: {'; '.join(details)}." if details else ""
         raise DataError("В файле нет ни одной корректной транзакции." + reason)
@@ -167,8 +199,8 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
         warnings.append(f"Один и тот же счёт записан большими и маленькими буквами. Считаем его одним счётом, исправлено мест: {fixed}.")
     if details:
         warnings.append(f"Пропущено строк с ошибками: {bad.sum() + broken}. Причины: {'; '.join(details)}.")
-    if duplicate.any():
-        warnings.append(f"Пропущено повторов transaction_id: {duplicate.sum()}.")
+    df, repeated = repeated_numbers(df)
+    warnings += repeated
     if has_zone:
         warnings.append("В датах указан часовой пояс. Мы его не учитываем и берём время как написано.")
     if df["sender_account_age_days"].isna().any():

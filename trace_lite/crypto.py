@@ -12,7 +12,7 @@ import pandas as pd
 
 from .cases import build_cases
 from .graph import build_graph, describe, layout_flow, money_steps
-from .loader import MAX_AMOUNT, MAX_NAME, DataError, parse_amounts, parse_dates, read_text_table
+from .loader import MAX_AMOUNT, MAX_NAME, DataError, parse_amounts, parse_dates, read_text_table, repeated_numbers
 from .rules import minutes, money
 from .scoring import analyze
 from .trace import Tracer
@@ -86,15 +86,14 @@ def load_crypto(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     details = [f"{name}: {mask.sum()}" for name, mask in problems.items() if mask.any()]
     if broken:
         details.append(f"лишние поля в строке: {broken}")
-    repeated = df["transaction_id"].duplicated() & ~bad
-    df = df[~bad & ~repeated]
+    df = df[~bad].copy()
     if df.empty:
         raise DataError("В файле нет ни одного корректного криптоперевода." + (f" Причины: {'; '.join(details)}." if details else ""))
     warnings = []
     if details:
         warnings.append(f"Пропущено строк с ошибками: {bad.sum() + broken}. Причины: {'; '.join(details)}.")
-    if repeated.any():
-        warnings.append(f"Пропущено повторов номера перевода: {repeated.sum()}.")
+    df, repeated = repeated_numbers(df)
+    warnings += repeated
     if has_zone:
         warnings.append("В датах указан часовой пояс. Мы его не учитываем и берём время как написано.")
     return df.sort_values("timestamp", kind="stable").reset_index(drop=True), warnings

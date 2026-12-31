@@ -76,6 +76,8 @@ def build_cases(analysis: Analysis) -> list[Case]:
     for index, scheme in enumerate(analysis.schemes):
         rows = by_id.loc[scheme.tx_ids].sort_values("timestamp", kind="stable")
         story, amount = _story(scheme.kind, rows, scheme.accounts)
+        if scheme.note:
+            story += f" {scheme.note}"
         used.update(scheme.tx_ids)
         cases.append(Case(
             f"{scheme.kind}-{rows.index[0]}", scheme.kind, int(rows["risk_score"].max()), amount,
