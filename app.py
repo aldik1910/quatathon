@@ -17,7 +17,7 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
-from trace_lite.advice import advice_lines, advise, first_signal
+from trace_lite.advice import advice_lines, advise, first_signal, live
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.crypto import study
@@ -84,6 +84,10 @@ class Workspace:
         if "signal" not in advice:
             advice["signal"] = first_signal(self.tx, self.context, case)
         return advice
+
+    @cached_property
+    def live(self) -> dict:
+        return live(self.tx, self.context, self.cases)
 
     @cached_property
     def arena(self):
@@ -218,6 +222,11 @@ def get_case():
     work, key = current(request.args.get("file")), request.args.get("key")
     case = next((c for c in work.cases if c.key == key), None) or abort(404, "Такого дела нет в этом файле.")
     return jsonify(**work.flow(case.tx_ids), advice=work.case_advice(case))
+
+
+@app.route("/api/live", methods=["GET", "POST"])
+def get_live():
+    return jsonify(current(request.args.get("file")).live)
 
 
 @app.route("/api/paths", methods=["GET", "POST"])

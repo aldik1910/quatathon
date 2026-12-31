@@ -99,3 +99,25 @@ def test_case_api_and_pdf_have_advice():
     assert client.get("/api/case", query_string={"key": single["key"]}).get_json()["advice"]["signal"]["text"]
     pdf = client.post("/api/report", json={"case": case["key"]})
     assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
+
+
+def test_live_shows_every_alarm_of_that_day(demo):
+    """Быстрый расчёт «Эфира» совпадает с полным проигрыванием: те же лишние тревоги, ни одну не спрятали."""
+    from trace_lite.advice import live
+    from trace_lite.rules import run_rules
+    from trace_lite.scoring import combine
+    df, ctx, cases = demo
+    result = live(df, ctx, cases)
+    assert result["complete"] and len(result["signals"]) + result["late"] == len(cases)
+    assert [one["time"] for one in result["signals"]] == sorted(one["time"] for one in result["signals"])
+    final, ever = set(df.loc[df["risk_score"] >= 70, "transaction_id"]), set()
+    for end in range(1, len(df) + 1):
+        found = run_rules(df.iloc[:end]).transactions
+        ever |= {i for i, signals in found.items() if i not in ever and combine(signals)[0] >= 70}
+    assert {one["tx"] for one in result["extra"]} == ever - final
+
+
+def test_live_stops_on_time(demo, monkeypatch):
+    from trace_lite import advice
+    monkeypatch.setattr(advice, "LIVE_SECONDS", -1)
+    assert advice.live(*demo) == {"signals": [], "extra": [], "late": 0, "complete": False}

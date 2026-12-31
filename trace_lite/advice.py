@@ -4,12 +4,14 @@
 """
 from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 from collections import Counter
+from time import monotonic
 
 from .cases import Case
-from .rules import NIGHT_END_HOUR, YOUNG_ACCOUNT_DAYS, Context, duration, money, run_rules
+from .rules import NIGHT_END_HOUR, SCHEME_MIN_AMOUNT, YOUNG_ACCOUNT_DAYS, Context, duration, money, run_rules
 from .scoring import combine
 
 HIGH = 70
+LIVE_SECONDS = 8   # дольше «Эфир» не считаем: у Vercel есть лимит, а в большом файле хватит самых рискованных дел
 LIVED_DAYS = 180   # счёт открыт полгода и больше
 LIVED_OPS = 3      # и в файле у него есть своя жизнь: столько операций вне этого дела
 LIVED_PEOPLE = 2   # со столькими разными счетами
@@ -108,16 +110,48 @@ def look_back(df, ctx: Context, cases: list[Case]) -> dict:
     return {"schemes": len(many), "early": sum(s["early"] for s in signals), "first": sum(s["step"] == 1 for s in signals)}
 
 
+def _near(df, accounts: set):
+    """Операции счетов и всех, с кем они связаны. Остальные операции файла на оценку этих счетов не влияют."""
+    touch = df["sender_account"].isin(accounts) | df["receiver_account"].isin(accounts)
+    near = set(df.loc[touch, "sender_account"]) | set(df.loc[touch, "receiver_account"])
+    return df[df["sender_account"].isin(near) | df["receiver_account"].isin(near)].reset_index(drop=True)
+
+
+def live(df, ctx: Context, cases: list[Case]) -> dict:
+    """Весь файл по порядку времени: когда пришёл бы каждый сигнал и какие тревоги потом оказались бы лишними."""
+    until, signals, late, complete = monotonic() + LIVE_SECONDS, [], 0, True
+    for case in cases:   # сверху самый высокий риск
+        if monotonic() > until:
+            complete = False
+            break
+        signal = first_signal(df, ctx, case)
+        if signal["time"]:
+            signals.append({"key": case.key, "kind": case.kind, "risk": case.risk, "amount": float(case.amount), "account": case.accounts[0], **signal})
+        else:
+            late += 1
+    # Крупный перевод, который в тот день выглядел опасным, а по всему файлу нет: например, магазин был ещё незнаком
+    doubtful = [row for row in df.itertuples(index=False) if row.risk_score < HIGH and row.amount >= SCHEME_MIN_AMOUNT]
+    extra = []
+    for row in doubtful:
+        if monotonic() > until:
+            complete = False
+            break
+        part = _near(df[df["timestamp"] <= row.timestamp], {row.sender_account, row.receiver_account})
+        score, reasons = combine(run_rules(part, ctx.very_big).transactions.get(row.transaction_id, []))
+        if score >= HIGH:
+            extra.append({"tx": row.transaction_id, "time": row.timestamp.isoformat(), "amount": float(row.amount), "account": row.sender_account,
+                          "text": f"{reasons[0]}. Позже по файлу стало видно, что тревога лишняя."})
+    return {"signals": sorted(signals, key=lambda one: one["time"]), "extra": extra,
+            "late": late, "complete": complete}
+
+
 def first_signal(df, ctx: Context, case: Case) -> dict:
     """Проигрываем файл заново: после какого перевода система впервые дала бы 70 баллов, если бы работала в тот день.
 
     Правила видят только операции до этого момента, будущего они не знают. Берём счета дела и всех, с кем они
     связаны: остальные операции на это дело не влияют, а большой файл так считается быстро.
     """
-    accounts = {row.sender_account for row in ctx.rows if row.transaction_id in set(case.tx_ids)} | set(case.accounts)
-    touch = df["sender_account"].isin(accounts) | df["receiver_account"].isin(accounts)
-    near = set(df.loc[touch, "sender_account"]) | set(df.loc[touch, "receiver_account"])
-    part = df[df["sender_account"].isin(near) | df["receiver_account"].isin(near)].reset_index(drop=True)
+    part = _near(df, set(case.accounts))
     places = part.index[part["transaction_id"].isin(case.tx_ids)]
     rows = [row for row in part.itertuples(index=False) if row.transaction_id in set(case.tx_ids)]
     for number, place in enumerate(places, 1):

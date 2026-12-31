@@ -138,10 +138,11 @@ function segmented(name, options, chosen, onpick) {
     } }, text)));
 }
 const leftOf = item => item.left.reduce((sum, one) => sum + one.amount, 0);
+const signalLine = signal => signal.steps > 1 && signal.steps <= 24 ? h("ol", { class: "signal-line", "aria-hidden": "true" }, Array.from({ length: signal.steps }, (_, i) => h("li", { class: !signal.step || i + 1 < signal.step ? "" : i + 1 === signal.step ? "now" : "after" }, i + 1 === signal.step ? h("span", {}, `сигнал в ${signal.time.slice(11, 16)}`) : null))) : null;
 /* Что говорит за и против клиента и успели бы остановить деньги */
 function adviceView(advice) {
   const { signal, left, bad, good, ask, calm } = advice, side = (title, list, empty) => h("div", {}, h("h4", {}, title), list.length ? h("ul", { class: "reasons" }, list.map(text => h("li", {}, text))) : h("p", { class: "mute" }, empty));
-  const dots = signal.steps > 1 && signal.steps <= 24 ? h("ol", { class: "signal-line", "aria-hidden": "true" }, Array.from({ length: signal.steps }, (_, i) => h("li", { class: !signal.step || i + 1 < signal.step ? "" : i + 1 === signal.step ? "now" : "after" }, i + 1 === signal.step ? h("span", {}, `сигнал в ${signal.time.slice(11, 16)}`) : null))) : null;
+  const dots = signalLine(signal);
   const total = left.reduce((sum, one) => sum + one.amount, 0);
   return h("section", { class: "advice", "aria-label": "Помощь аналитику" },
     h("div", {}, h("h3", {}, "Успели бы остановить?"), dots, h("p", {}, signal.text)),
@@ -672,7 +673,7 @@ document.addEventListener("click", event => { if (!event.target.closest(".nav"))
 document.addEventListener("keydown", event => { if (event.key === "Escape" && tabs.classList.contains("open")) { openMenu(false); menuButton.focus(); } });
 
 /* Переходы и файл */
-const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, duel: duelPage, check: checkPage };
+const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, live: livePage, duel: duelPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;
