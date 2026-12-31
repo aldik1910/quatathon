@@ -1,0 +1,101 @@
+"""Подсказка к делу: сигнал по времени, остаток денег, факты за и против."""
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from trace_lite.advice import advise, first_signal, look_back
+from trace_lite.cases import build_cases
+from trace_lite.loader import load_csv
+from trace_lite.rules import Context
+from trace_lite.scoring import analyze
+
+ROOT = Path(__file__).parent.parent
+COLUMNS = ["timestamp", "sender_account", "receiver_account", "amount", "sender_account_age_days"]
+
+
+def table(rows):
+    data = pd.DataFrame(rows, columns=COLUMNS)
+    data["timestamp"] = pd.to_datetime(data["timestamp"])
+    data["channel"], data["city"] = "mobile", "Актобе"
+    data = data.sort_values("timestamp", kind="stable").reset_index(drop=True)
+    data.insert(0, "transaction_id", [f"T{i}" for i in range(len(data))])
+    return data
+
+
+def life(account, day=1, count=5):
+    return [(f"2026-11-{day + i:02} 12:00", account, f"SHOP{i % 3}", 5000 + i, 900) for i in range(count)]
+
+
+@pytest.fixture(scope="module")
+def demo():
+    data, _ = load_csv((ROOT / "data" / "transactions.csv").read_bytes())
+    analysis = analyze(data)
+    return analysis.transactions, Context(analysis.transactions), build_cases(analysis)
+
+
+def test_signal_matches_honest_replay(demo):
+    """Быстрый расчёт по части файла даёт тот же шаг, что полный анализ всех операций до этого момента."""
+    df, ctx, cases = demo
+    for case in cases:
+        places = df.index[df["transaction_id"].isin(case.tx_ids)]
+        expected = 0
+        for step, place in enumerate(places, 1):
+            scored = analyze(df.iloc[:place + 1]).transactions
+            if (scored.loc[scored["transaction_id"].isin(case.tx_ids), "risk_score"] >= 70).any():
+                expected = step
+                break
+        assert first_signal(df, ctx, case)["step"] == expected, case.key
+
+
+def test_proof_numbers_are_fresh(demo):
+    saved = json.loads((ROOT / "data" / "proof.json").read_text(encoding="utf-8"))["advice"]
+    assert look_back(*demo) == saved["demo"]
+
+
+def test_later_spending_is_subtracted():
+    data = table(life("A") + life("B") + [("2026-11-10 12:00", "A", "B", 300_000, 900), ("2026-11-12 12:00", "B", "SHOP1", 100_000, 900)])
+    analysis = analyze(data)
+    case = next(c for c in build_cases(analysis) if c.accounts == ["A", "B"])
+    advice = advise(Context(analysis.transactions), case)
+    assert advice["left"] == [{"account": "B", "amount": 200_000.0}]
+    assert advice["calm"] and advice["good"]
+
+
+def test_empty_receiver_is_not_calm():
+    analysis = analyze(table(life("A") + [("2026-11-10 12:00", "A", "N", 300_000, 900)]))
+    advice = advise(Context(analysis.transactions), build_cases(analysis)[0])
+    assert not advice["calm"] and "нет других операций" in advice["bad"][0]
+
+
+def test_returned_debt_is_not_urgent():
+    rows = life("A") + life("B")
+    alone = analyze(table(rows + [("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
+    returned = analyze(table(rows + [("2026-11-08 12:00", "B", "A", 290_000, 900), ("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
+    tiny = analyze(table(rows + [("2026-11-08 12:00", "B", "A", 500, 900), ("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
+    assert alone["risk_score"].max() >= 70 and tiny.iloc[-1]["risk_score"] >= 70
+    assert returned.iloc[-1]["risk_score"] < 70
+
+
+def test_three_empty_accounts_are_enough_for_scatter():
+    parts = [(f"2026-11-10 1{i}:00", "A", f"N{i}", 40_000, 900) for i in range(3)]
+    # Те же суммы людям, у которых есть своя жизнь, срочными не становятся
+    friends = [row for i in range(3) for row in life(f"N{i}")]
+    usual = [(when, a, b, 12_000, age) for when, a, b, _, age in life("A")]
+    count = lambda rows: sum(case.kind == "Раздача" for case in build_cases(analyze(table(rows))))
+    assert count(usual + parts) == 1 and count(usual + parts + friends) == 0
+
+
+def test_case_api_and_pdf_have_advice():
+    from app import app
+    client = app.test_client()
+    cases = client.get("/api/file").get_json()["cases"]
+    case = next(c for c in cases if c["kind"] == "Цепочка посредников")
+    assert case["left"] and case["calm"] is False
+    advice = client.get("/api/case", query_string={"key": case["key"]}).get_json()["advice"]
+    assert advice["signal"]["early"] and advice["ask"]
+    single = next(c for c in cases if len(c["tx_ids"]) == 1)
+    assert client.get("/api/case", query_string={"key": single["key"]}).get_json()["advice"]["signal"]["text"]
+    pdf = client.post("/api/report", json={"case": case["key"]})
+    assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")

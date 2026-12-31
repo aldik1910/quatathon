@@ -39,6 +39,8 @@ MIN_HISTORY = 2               # столько других операций н�
 FAN_IN_WINDOW = timedelta(hours=36)
 SPREAD_RATIO = 5              # и каждая сумма во столько раз выше обычной для отправителя
 SPREAD_RECEIVERS = 4          # раздача: столько новых людей получили деньги
+EMPTY_RATIO = 3                  # если все получатели пустые счета, хватает меньшего: суммы в 3 раза выше обычной
+EMPTY_RECEIVERS = 3              # и трёх человек
 SCATTER_WINDOW = timedelta(hours=72)       # за такое время
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
@@ -557,8 +559,10 @@ def find_scatter(ctx: Context, out: Findings):
     Зарплату не трогаем, если счёт уже платил похожие суммы: сравниваем с его прошлым до раздачи.
     """
     known = {i for scheme in out.schemes for i in scheme.tx_ids}
+    # Пустой счёт: в файле у него только этот один перевод. У друзей и работников обычно есть и другие операции
+    empty = {account for account, got in ctx.received.items() if len(got) == 1 and not ctx.sent.get(account)}
     for sender, rows in ctx.sent.items():
-        if len(rows) < SPREAD_RECEIVERS + 4:
+        if len(rows) < EMPTY_RECEIVERS + 4:
             continue
         seen, parts = set(), []
         for i, row in enumerate(rows):
@@ -573,8 +577,13 @@ def find_scatter(ctx: Context, out: Findings):
             index, first = parts[start]
             before = [r.amount for r in rows[:index] if r.transaction_id not in given]
             usual = median(before)
-            group = [r for _, r in parts[start:] if r.timestamp - first.timestamp <= SCATTER_WINDOW and r.amount >= SPREAD_RATIO * usual]
-            if len(group) >= SPREAD_RECEIVERS and sum(r.amount for r in group) >= BIG_AMOUNT and first in group:
+            near = [r for _, r in parts[start:] if r.timestamp - first.timestamp <= SCATTER_WINDOW]
+            group = [r for r in near if r.amount >= SPREAD_RATIO * usual]
+            enough = len(group) >= SPREAD_RECEIVERS
+            to_empty = [r for r in near if r.amount >= EMPTY_RATIO * usual and r.receiver_account in empty]
+            if len(to_empty) >= max(EMPTY_RECEIVERS, len(group)):
+                group, enough = to_empty, True
+            if enough and sum(r.amount for r in group) >= BIG_AMOUNT and first in group:
                 # Продолжение в тот же или на следующий день это та же раздача, позже уже новая
                 if groups and first.timestamp - groups[-1][-1].timestamp <= timedelta(hours=24):
                     groups[-1].extend(group)
@@ -589,7 +598,8 @@ def find_scatter(ctx: Context, out: Findings):
         for group in groups:
             signal = Signal("scatter", 75, f"Счёт за {duration(group[0].timestamp, group[-1].timestamp)} раздал {money(sum(r.amount for r in group))} "
                             f"{plural(len(group), 'новому получателю', 'новым получателям', 'новым получателям')} "
-                            "частями намного выше обычной суммы. Проверьте, не зарплата ли это", True)
+                            "частями намного выше обычной суммы. "
+                            + ("Других операций у этих счетов в файле нет" if all(r.receiver_account in empty for r in group) else "Проверьте, не зарплата ли это"), True)
             for row in group:
                 out.transactions[row.transaction_id].append(signal)
             signals.append(signal)
@@ -631,7 +641,10 @@ def find_single_signs(ctx: Context, out: Findings):
     for row in ctx.rows:
         signals = []
         pair = (row.sender_account, row.receiver_account)
-        is_new = pair not in known
+        # Вернуть деньги тому, кто сам недавно прислал не меньше половины этой суммы, это не перевод незнакомцу
+        lent = [r for r in ctx.sent.get(row.receiver_account, []) if r.receiver_account == row.sender_account
+                and r.timestamp < row.timestamp and r.amount >= row.amount / 2] if row.amount >= SCHEME_MIN_AMOUNT else []
+        is_new = pair not in known and not lent
         known.add(pair)
         ratio = ctx.ratio.get(row.transaction_id, 0)
         is_shop = row.receiver_account in ctx.shops

@@ -124,12 +124,13 @@ def test_scatter_to_new_people():
 
 
 def test_scatter_ignores_usual_payments():
-    """Тем же людям уже платили, частей мало или суммы для счёта обычные: это не раздача."""
+    """Тем же людям уже платили, частей мало или суммы выросли несильно, а у получателей есть и другие операции: это не раздача."""
     known = [f"K{i},2026-01-2{i} 10:00:00,A,R{i},5000,mobile,Актобе,500" for i in range(5)]
     again = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(5)]
     few = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(3)]
     usual = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},21000,mobile,Актобе,500" for i in range(5)]
-    for rows in (known + again, few, usual):
+    lived = [f"L{i},2026-02-02 1{i}:00:00,R{i},SHOP,3000,card,Актобе,500" for i in range(5)]
+    for rows in (known + again, few + lived, usual + lived):
         assert not scored(rows).schemes
 
 

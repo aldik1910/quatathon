@@ -195,6 +195,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 32px; justify-content: s
 .badge.count { background: var(--btn); color: var(--btn-text); }
 .case.done .badge { opacity: .5; }
 .state { display: inline-block; margin-top: 5px; padding: 1px 8px; border-radius: 6px; font-size: 14px; font-weight: 600; background: var(--blue-soft); color: var(--ink); }
+.queue { position: sticky; top: 94px; display: grid; gap: 10px; min-width: 0; } .queue .list { position: static; max-height: calc(100vh - 180px); } .queue .seg { display: grid; grid-template-columns: auto 1fr; } .queue .seg button { padding: 0 10px; }
+.state.calm { background: var(--mid-soft); color: var(--mid); }
+/* Помощь аналитику внутри дела */
+.advice { display: grid; gap: 22px; margin-top: 24px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r); } .advice p { margin-top: 6px; max-width: 62em; } .advice h4 { font-size: 15px; font-weight: 600; }
+.advice .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .calm-note { padding: 12px 14px; border-radius: var(--r-s); background: var(--mid-soft); }
+.signal-line { display: flex; margin: 40px 6px 14px; padding: 0; list-style: none; } .signal-line li { position: relative; flex: 1; height: 14px; } .signal-line li:last-child { flex: 0 0 14px; }
+.signal-line li::before { content: ""; position: absolute; top: 6px; left: 0; right: 0; height: 2px; background: var(--edge); } .signal-line li:last-child::before { display: none; } .signal-line li::after { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--edge); }
+.signal-line .now::after { background: var(--red); box-shadow: 0 0 0 4px var(--high-soft); } .signal-line .after::after { background: var(--sheet); border: 2px solid var(--edge); } .signal-line .now::before, .signal-line .after::before { background: none; border-top: 2px dashed var(--edge); }
+.signal-line span { position: absolute; bottom: 22px; left: -4px; font-size: 14px; font-weight: 600; color: var(--high); white-space: nowrap; } .signal-line li:last-child span { left: auto; right: -4px; }
 .detail > * + * { margin-top: 24px; }
 .head { display: grid; grid-template-columns: 1fr 256px; gap: 12px 40px; align-items: start; } .head p { margin-top: 10px; max-width: 42em; }
 .work { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; align-items: start; padding: 16px 18px 18px; border-radius: var(--r); background: var(--card); } .work textarea { min-height: 48px; height: 48px; } .decision { grid-column: 1 / -1; } .decision .seg button { min-height: 44px; }
@@ -308,7 +317,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
   :root[data-page=work] .tab-split { align-self: stretch; width: auto; height: auto; margin: 20px 12px 6px; background: none; font-size: 14px; color: var(--mute); } :root[data-page=work] .tabs a.extra:not([aria-current]) { color: var(--ink); }
   :root[data-page=work] .tab-mark { display: none; } :root[data-page=work] .right .btn { flex: 1; padding-inline: 8px; font-size: var(--small); }
   :root[data-page=work] .page-head::after { border-radius: 22px 0 0 0; }
-  :root[data-page=work] :is(.side, .list, .duel-setup) { top: 24px; max-height: calc(100vh - 48px); }
+  :root[data-page=work] :is(.side, .queue, .duel-setup) { top: 24px; max-height: calc(100vh - 48px); }
 }
 @media (min-width: 1400px) { :root[data-page=work] { --side-w: 232px; --pad: max(40px, calc((100vw - var(--side-w) - 1420px) / 2)); } :root[data-page=work] .top { padding-inline: 16px; } }
 
@@ -321,10 +330,10 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 /* Девять разделов не помещаются рядом с логотипом: на средних экранах меню уходит во вторую строку */
 @media (min-width: 861px) and (max-width: 1240px) {
   .top { flex-wrap: wrap; gap: 0 16px; padding-block: 8px 4px; } .tabs { order: 3; width: 100%; } .tabs a { padding: 0 11px; } .tabs a:first-child { margin-left: -11px; }
-  html { scroll-padding-top: 122px; } .city, .flow { margin-top: -98px; } .city-hero { top: 128px; } .side, .list, .duel-setup { top: 122px; }
+  html { scroll-padding-top: 122px; } .city, .flow { margin-top: -98px; } .city-hero { top: 128px; } .side, .queue, .duel-setup { top: 122px; }
 }
 @media (max-width: 1080px) {
-  .split, .with-side, .scoreboard { grid-template-columns: 1fr; gap: 28px; } .list { position: static; max-height: 330px; } .side { position: static; max-height: none; }
+  .split, .with-side, .scoreboard { grid-template-columns: 1fr; gap: 28px; } .queue { position: static; } .queue .list { max-height: 330px; } .advice .sides { grid-template-columns: 1fr; } .side { position: static; max-height: none; }
   .days-grid { grid-template-columns: 1fr; gap: 8px; align-content: center; } .frames { max-height: 40vh; } .marks { grid-template-columns: 1fr 1fr; gap: 5px 20px; } .lanes { grid-template-columns: 1fr; padding-left: 32px; gap: 30px; } .flow-caption { grid-template-columns: 1fr; gap: 12px; } .flow-caption > div { max-width: 460px; }
   .duel-setup { position: static; }
 }
@@ -381,3 +390,4 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 .sign-name { flex: 1; } .sign-points { white-space: nowrap; font-size: 16px; } .sign > p { margin-top: 8px; max-width: 46em; }
 .sign-why { margin: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px 28px; } .sign-why dt { font-weight: 600; } .sign-why dd { margin: 4px 0 0; }
 .sweep { max-width: 640px; } .sweep .now { background: var(--low-soft); } .progress.wrong i { background: var(--high); }
+.done-line { flex-wrap: wrap; }

@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 
 from . import rules
+from .advice import advise, look_back
 from .cases import build_cases
 from .loader import load_csv
 from .quality import FRESH, HONEST, SCHEMES, cases_with_high_risk, make_world
+from .rules import Context
 from .scoring import analyze
 
 ROOT = Path(__file__).parent.parent
@@ -52,9 +54,9 @@ ABOUT = {
         help="Складывает части обратно: аналитик видит настоящую сумму, а не несколько мелких переводов.",
         limit="Одна сумма 99 000 ₸ ничего не значит, поэтому за неё баллов нет. Три за сутки одному человеку уже похожи на обход проверки.",
         sweep=("SAME_RECEIVER_PARTS", "от {} переводов", [2, 3, 5])),
-    "Раздача": dict(points="75", own=True, rule="За 72 часа 4 и более новых человека получили по 20 000–100 000 ₸ или чуть ниже круглого порога, каждая сумма в 5 раз выше обычной.",
+    "Раздача": dict(points="75", own=True, rule="За 72 часа 4 и более новых человека получили по 20 000–100 000 ₸ или чуть ниже круглого порога, каждая сумма в 5 раз выше обычной. Если у всех получателей нет других операций, хватает 3 человек и суммы в 3 раза выше обычной.",
         help="Каждая часть небольшая и сама не попадёт в красный список. Правило собирает их в одно дело с общей суммой.",
-        limit="Рост в 5 раз отделяет раздачу от обычных переводов друзьям и родственникам.",
+        limit="Рост в 5 раз отделяет раздачу от обычных переводов друзьям. Пустые счета сами по себе второй факт, поэтому для них порог ниже.",
         sweep=("SPREAD_RATIO", "выше обычной в {} раз", [3, 5, 8])),
     "Карта в двух городах": dict(points="75", own=True, rule="Между оплатами нужно лететь быстрее 900 км/ч, и сумма в 2 раза больше обычной или прошлой.",
         help="Находит небольшие суммы, на которые другие правила не смотрят, и сразу даёт проверяемый факт: два города и время.",
@@ -104,6 +106,24 @@ def measure(worlds: list, honest: list, without: tuple = ()) -> tuple[dict, int]
     return found, wrong
 
 
+def measure_advice(worlds: list, honest: list) -> dict:
+    """Как часто отметка «Возможно, обычный перевод» стоит на честных делах и как часто ошибочно на схемах."""
+    data, _ = load_csv((ROOT / "data" / "transactions.csv").read_bytes())
+    analysis = analyze(data)
+    result = {"demo": look_back(data, Context(data), build_cases(analysis))}
+    for name, files in (("honest", honest), ("schemes", worlds)):
+        marked = total = 0
+        for data in files:
+            kinds = dict(zip(data["transaction_id"], data["label"]))
+            analysis = analyze(data.drop(columns="label"))
+            ctx = Context(analysis.transactions)
+            for case in build_cases(analysis):
+                if any(kinds[i] for i in case.tx_ids):
+                    marked, total = marked + advise(ctx, case)["calm"], total + 1
+        result[name] = [marked, total]
+    return result
+
+
 def _with_threshold(name: str, value, action):
     """Временно меняем порог. Только для этого скрипта: сайт пороги не трогает."""
     before = getattr(rules, name)
@@ -130,7 +150,7 @@ def build() -> dict:
             sweep.append({"text": text.format(str(value).replace(".", ",")), "found": hits[name], "false": false, "now": value == now})
         signs.append({"name": name, **{key: about[key] for key in ("points", "own", "rule", "help", "limit")}, "demo": demo[name],
                       "planted": (4 if name == "Цепочка посредников" else 2) * len(SEEDS), "found": found[name], "without": less[name], "false_added": wrong - less_wrong, "sweep": sweep})
-    return {"points": POINTS, "signs": signs, "removed": REMOVED, "false": wrong}
+    return {"points": POINTS, "signs": signs, "removed": REMOVED, "false": wrong, "advice": measure_advice(worlds, honest)}
 
 
 if __name__ == "__main__":

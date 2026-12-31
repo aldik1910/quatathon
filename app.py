@@ -17,6 +17,7 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
+from trace_lite.advice import advice_lines, advise, first_signal
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.crypto import study
@@ -27,7 +28,7 @@ from trace_lite.loader import DataError, load_csv
 from trace_lite.proof import FILE as PROOF
 from trace_lite.quality import check, check_honest
 from trace_lite.report import make_file_report, make_report
-from trace_lite.rules import BIG_AMOUNT
+from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.trace import Tracer
 
@@ -62,6 +63,8 @@ class Workspace:
         self.scores = dict(zip(self.accounts["account"], self.accounts["risk_score"]))
         self.groups = build_groups(self.tx, self.cases, self.scores)
         self.drafts = {}
+        self.context = Context(self.tx)
+        self.advice = {case.key: advise(self.context, case) for case in self.cases}
 
     def rows(self, tx_ids):
         return self.tx[self.tx["transaction_id"].isin(tx_ids)]
@@ -74,6 +77,13 @@ class Workspace:
         rows = self.rows(tx_ids)
         graph = build_graph(rows)
         return {**describe(graph, layout_flow(graph), self.accounts), "steps": money_steps(rows)}
+
+    def case_advice(self, case) -> dict:
+        """Факты к делу. Когда пришёл бы сигнал, считаем только для открытого дела и один раз."""
+        advice = self.advice[case.key]
+        if "signal" not in advice:
+            advice["signal"] = first_signal(self.tx, self.context, case)
+        return advice
 
     @cached_property
     def arena(self):
@@ -177,7 +187,8 @@ def as_json(work: Workspace) -> Response:
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
         big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS,
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
-                "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat()}
+                "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
+                "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"]}
                for c in work.cases],
         groups=[{"cases": [c.key for c in g.cases], "accounts": g.accounts,
                  "links": [{"account": link.account, "roles": link.roles} for link in g.links]}
@@ -206,7 +217,7 @@ def upload():
 def get_case():
     work, key = current(request.args.get("file")), request.args.get("key")
     case = next((c for c in work.cases if c.key == key), None) or abort(404, "Такого дела нет в этом файле.")
-    return jsonify(work.flow(case.tx_ids))
+    return jsonify(**work.flow(case.tx_ids), advice=work.case_advice(case))
 
 
 @app.route("/api/paths", methods=["GET", "POST"])
@@ -351,7 +362,7 @@ def report():
     outcome = asked.get("outcome") if asked.get("outcome") in OUTCOMES else ""
     if "case" in asked:
         case = next((c for c in work.cases if c.key == asked["case"]), None) or abort(404, "Такого дела нет.")
-        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story], work.rows(case.tx_ids)
+        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story, *advice_lines(work.case_advice(case))], work.rows(case.tx_ids)
         graph = build_graph(rows)
         places = layout_flow(graph)
     else:
