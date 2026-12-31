@@ -389,7 +389,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 .sign summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 20px; } .sign summary::after { content: "+"; font-size: 24px; line-height: 1; } .sign[open] summary::after { content: "–"; }
 .sign-name { flex: 1; } .sign-points { white-space: nowrap; font-size: 16px; } .sign > p { margin-top: 8px; max-width: 46em; }
 .sign-why { margin: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px 28px; } .sign-why dt { font-weight: 600; } .sign-why dd { margin: 4px 0 0; }
-.sweep { max-width: 640px; } .sweep .now { background: var(--low-soft); } .progress.wrong i { background: var(--high); }
+.sweep { max-width: 640px; } .sweep th { white-space: normal; } .sweep .now { background: var(--low-soft); } .progress.wrong i { background: var(--high); }
 .done-line { flex-wrap: wrap; }
 /* Эфир */
 .live-box { display: grid; gap: 20px; } .live-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 40px; } .live-clock { font: 800 64px/1 var(--head); font-variant-numeric: tabular-nums; }
