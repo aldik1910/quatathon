@@ -98,6 +98,8 @@ def test_money_sent_for_this_payment_is_not_a_theft():
     assert 40 <= score["PAY"] < 70 and "недавно пришли" in reasons["PAY"][0]
     score, _ = risk(("IN", "04 12:00", "P1", "A", 200000), ("PAY", "05 12:00", "A", "NOBODY", 190000))
     assert score["PAY"] >= 70
+    score, _ = risk(("IN", "05 09:00", "P1", "A", 200000), ("PAY", "05 12:00", "A", "F1", 190000))
+    assert score["PAY"] >= 70   # через 3 часа так передают и посредники
 
 
 def test_relatives_pass_everything_but_mules_keep_a_fee():

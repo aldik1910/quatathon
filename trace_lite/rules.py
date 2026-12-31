@@ -70,6 +70,7 @@ ABOVE_BIGGEST = 3             # обычному получателю: ещё и
 EMPTY_UNUSUAL_RATIO = 5       # хватает меньшего, если счёт пустой и была ночь или деньги сразу ушли дальше
 PASSED_WINDOW = timedelta(hours=24)    # за столько получатель переслал деньги дальше
 FUNDED_WINDOW = timedelta(hours=72)    # за столько до перевода на счёт пришли деньги на эту сумму
+RESTED = timedelta(hours=4)   # и пролежали не меньше
 FUNDED_SHARE = 0.8            # не меньше такой её части
 WHOLE_SHARE = 0.995           # родственник передаёт деньги целиком, посредник оставляет себе комиссию
 SHOP_SENDERS = 10             # столько разных плательщиков обычно у магазина
@@ -251,9 +252,9 @@ class Context:
     def funded(self, row) -> bool:
         """Деньги на этот перевод недавно пришли на счёт: человек платит не из накоплений, а передаёт присланное.
 
-        Приход за последний час не считаем: так быстро деньги передают и посредники."""
+        Деньги должны пролежать на счёте хотя бы 4 часа: быстрее их передают и посредники."""
         came = sum(r.amount for r in self.received.get(row.sender_account, ())
-                   if TRANSIT_WINDOW < row.timestamp - r.timestamp <= FUNDED_WINDOW and r.sender_account != row.receiver_account)
+                   if RESTED < row.timestamp - r.timestamp <= FUNDED_WINDOW and r.sender_account != row.receiver_account)
         return came >= FUNDED_SHARE * row.amount
 
     def sent_after(self, account, moment, window, limit=None):
