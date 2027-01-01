@@ -41,6 +41,7 @@ NEW_SENDER = re.compile(r"отправител\w*(?:\s+(?:является|бы�
 CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+CLOCK = re.compile(r"\b0?(\d{1,2}:\d{2})\b")
 TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
 # Чья это обычная сумма. «Обычный счёт [С1]» и «обычно [С1] платит из Астаны» это о другом
 USUAL = re.compile(r"(?:обычн(?!о\b|\w*\s+сч[её]т)\w*(?:\s+(?!на\b)\w+){0,3}|обычно\s+(?:у|для)(?:\s+\w+)?)\s+(\[С\d+\])", re.IGNORECASE)
@@ -278,12 +279,14 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
     used = set(CODE.findall(answer))
     if not answer.strip():
         return "ответ пустой"
-    if used - set(codes.real):
+    if used - set(codes.real) or "[" in CODE.sub("", answer):   # «[О2–О6]» в настоящие номера не превратить
         return "ответ ссылается на операцию или счёт, которых нет в данных"
     if not any(code.startswith("[О") for code in used) and any(code.startswith("[О") for code in codes.real):
         return "в ответе нет ссылок на операции"
     if {n for n in _numbers(answer) if len(n) >= 3} - _numbers(facts):
         return "в ответе есть число, которого нет в данных"
+    if set(CLOCK.findall(answer)) - set(CLOCK.findall(facts)):
+        return "в ответе есть время, которого нет в данных"
     accusing = ACCUSING.search(answer)
     if accusing:
         return f"ответ похож на обвинение: «{accusing.group().lower()}»"

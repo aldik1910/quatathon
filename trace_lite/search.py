@@ -271,6 +271,9 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
         q.account, q.side = sure.account, sure.side
     elif sure.account == q.account and not q.partner:
         q.side = q.side or sure.side
+    for name in ("risk", "kind", "city", "channel"):   # и слова из наших списков тоже
+        if getattr(q, name) is None:
+            setattr(q, name, getattr(sure, name))
     return q
 
 

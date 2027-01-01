@@ -53,6 +53,8 @@ def test_sides_are_compared(demo, text, good):
     ("ACC0066", "В пользу клиента говорит то, что ACC0144 обычный счёт с историей переводов (T000381).", True),
     ("ACC0066", "В пользу клиента: обычный счёт ACC0144, через него прошла операция T000380.", True),
     ("ACC0066", "В T000381 сумма в 50 раз выше, чем обычно у ACC0071.", False),
+    ("ACC0064", "В 14:01 ACC0064 отправил деньги дальше (T000810).", True), ("ACC0064", "В 14:02 ACC0064 отправил деньги дальше (T000810).", False),
+    ("ACC0188", "Ночью прошла серия [О2–О6] и T000755.", False),
     ("ACC0108", "Уточните у первого отправителя, самостоятельно ли он совершил перевод T000435.", False),
     ("ACC0127", "Уточните у первого отправителя ACC0214, сам ли он совершил перевод T000433.", True),
     ("ACC0216", "Учтите T000438: перевод был совершен из Астаны, хотя обычно счёт активен в Караганде.", False),
@@ -72,6 +74,8 @@ def test_question_keeps_direction(demo, monkeypatch):
     got = search.answer("кто закинул денег на ACC0223", demo[0], demo[1], ask=ask({"partner": "[С1]", "show": "senders"}))
     assert got["by_ai"] and got["found"] == 1 and got["people"][0]["account"] == "ACC0217"
     search.answer("кто закинул с ACC0217 на ACC0223, а потом опять на acc223", demo[0], demo[1], ask=ask({"account": "[С1]", "partner": "[С2]"}))
+    lost = search.answer("24 қарашадағы күдікті операциялар", demo[0], demo[1], ask=ask({"date_from": "2026-11-24", "date_to": "2026-11-24"}))
+    assert lost["by_ai"] and "высокий риск" in lost["understood"]   # слово «күдікті» программа прочитала сама
     assert "денег на [С1]" in seen[0] and "с [С1] на [С2], а потом опять на [С2]" in seen[1] and "223" not in "".join(seen)
 
 

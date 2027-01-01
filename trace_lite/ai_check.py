@@ -192,8 +192,9 @@ def build(saved: dict | None = None) -> dict:
     old = saved.get("ai") if saved and saved.get("version") == version() else None
     # Первый замер не выбрасываем: по нему видно, что мы исправили. Новой сверкой проверяем и его справки
     first = saved and (saved.get("first") or (None if old else saved.get("ai")))
-    if first:
-        first["missed"] = [name for name, wrong in recheck(every, first["drafts"]).items() if wrong]
+    for part in (first, old):
+        if part and "drafts" in part:
+            part["missed"] = [name for name, wrong in recheck(every, part["drafts"]).items() if wrong]
     return {"version": version(), "first": first or None, "guard": guard(every), "accounts": [facts["account"] for facts in every],
             "questions": [{"text": one["text"], "language": one["language"], "alone": right} for one, right in zip(QUESTIONS, alone)], "ai": old}
 
