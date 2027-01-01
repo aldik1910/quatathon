@@ -11,6 +11,7 @@ from .scoring import Analysis
 STATUSES = ["Новое", "В работе", "Закрыто"]
 NEED_PAPERS = "Нужны документы"                              # с таким выводом дело ещё в работе
 OUTCOMES = ["Подозрительно", "Всё в порядке", NEED_PAPERS]  # вывод аналитика по делу
+MAX_WHO = 60                                                # длина имени сотрудника
 MAX_HISTORY = 50                                            # столько последних изменений вывода попадает в отчёт
 
 
@@ -28,8 +29,8 @@ class Case:
     scheme_index: int | None  # номер схемы на графе, у одиночной операции его нет
 
 
-def known_history(sent) -> list[tuple[datetime, str, str]]:
-    """Когда ставили и меняли вывод. Страница присылает это сама, поэтому чужие слова и непонятное время отбрасываем."""
+def known_history(sent) -> list[tuple[datetime, str, str, str]]:
+    """Когда и кто ставил и менял вывод. Страница присылает это сама, поэтому чужие слова и непонятное время отбрасываем."""
     result = []
     for one in sent[-MAX_HISTORY:] if isinstance(sent, list) else []:
         before, after = (one.get("before") or "", one.get("after") or "") if isinstance(one, dict) else ("", "")
@@ -38,7 +39,8 @@ def known_history(sent) -> list[tuple[datetime, str, str]]:
         except (KeyError, TypeError, ValueError):
             continue
         if before != after and all(name == "" or name in OUTCOMES for name in (before, after)):
-            result.append((when, before, after))
+            who = one.get("who")
+            result.append((when, before, after, " ".join(who.split())[:MAX_WHO] if isinstance(who, str) else ""))
     return result
 
 

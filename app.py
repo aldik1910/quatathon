@@ -33,7 +33,6 @@ from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
 from trace_lite.quality import check, check_honest
 from trace_lite.lang import kazakh
-from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.search import MAX_QUESTION, answer
@@ -41,6 +40,19 @@ from trace_lite.second import second_look
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
+
+
+def make_report(*args, **more) -> bytes:
+    """Библиотеки для PDF загружаем, только когда нужен отчёт: без них сайт просыпается почти вдвое быстрее."""
+    from trace_lite.report import make_report as make
+    return make(*args, **more)
+
+
+def make_file_report(*args, **more) -> bytes:
+    from trace_lite.report import make_file_report as make
+    return make(*args, **more)
+
+
 CHECK = ROOT / "data" / "check.json"
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей

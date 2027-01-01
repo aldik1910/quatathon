@@ -64,12 +64,12 @@ function readShift(text) {
 function ownHistory(sent) {
   const known = name => name === "" || state.outcomes.includes(name);
   const good = one => one && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(one.at) && !Number.isNaN(Date.parse(one.at)) && known(one.before) && known(one.after) && one.before !== one.after;
-  return Object.fromEntries(state.cases.map(c => [c.key, Object.hasOwn(Object(sent), c.key) && Array.isArray(sent[c.key]) ? sent[c.key].filter(good).slice(-50).map(({ at, before, after }) => ({ at, before, after })) : []]));
+  return Object.fromEntries(state.cases.map(c => [c.key, Object.hasOwn(Object(sent), c.key) && Array.isArray(sent[c.key]) ? sent[c.key].filter(good).slice(-50).map(({ at, before, after, who }) => ({ at, before, after, who: typeof who === "string" ? who.slice(0, 60) : "" })) : []]));
 }
 function takeShift(theirs, keys) {
   for (const key of keys) {   // своё решение заменили чужим: это тоже изменение вывода, и оно видно в истории
     const before = work.outcomes[key] || "", after = theirs.outcomes[key] || "", mine = work.history[key] || [];
-    work.history[key] = mine.length ? (before === after ? mine : [...mine, { at: clockNow(), before, after }]) : theirs.history[key];
+    work.history[key] = mine.length ? (before === after ? mine : [...mine, { at: clockNow(), before, after, who: analyst() }]) : theirs.history[key];
   }
   for (const key of keys) for (const part of ["statuses", "outcomes", "notes"]) {
     if (theirs[part][key]) work[part][key] = theirs[part][key]; else if (part !== "notes") delete work[part][key];

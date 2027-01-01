@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -63,7 +64,7 @@ def test_broken_table_does_not_break_site(monkeypatch):
 def test_history_keeps_only_real_changes():
     good = {"at": "2027-01-05T14:30", "before": "", "after": "Подозрительно"}
     bad = [None, "текст", {}, {**good, "at": "вчера"}, {**good, "at": 5}, {**good, "after": "Виновен"}, {**good, "after": ["Подозрительно"]}, {**good, "after": ""}]
-    assert [(f"{when:%d.%m %H:%M}", before, after) for when, before, after in known_history([*bad, good])] == [("05.01 14:30", "", "Подозрительно")]
+    assert [(f"{when:%d.%m %H:%M}", before, after) for when, before, after, _ in known_history([*bad, good])] == [("05.01 14:30", "", "Подозрительно")]
     assert known_history("текст") == known_history(None) == []
     assert len(known_history([good] * 200)) == MAX_HISTORY
 
@@ -80,7 +81,7 @@ def test_history_gets_into_report(monkeypatch):
     monkeypatch.setattr(app_module, "make_report", lambda *args, **more: seen.append(more["history"]) or b"%PDF")
     client.post("/api/report", json={"case": key, "history": steps})
     client.post("/api/report", json={"account": "ACC0109"})
-    assert [history_line(*one[1:]) for one in seen[0]] == ["Поставлен вывод «Нужны документы»", "Вывод изменён: был «Нужны документы», стал «Всё в порядке»", "Вывод «Всё в порядке» отменён"]
+    assert [history_line(*one[1:3]) for one in seen[0]] == ["Поставлен вывод «Нужны документы»", "Вывод изменён: был «Нужны документы», стал «Всё в порядке»", "Вывод «Всё в порядке» отменён"]
     assert seen[1] == []
 
 
@@ -100,3 +101,16 @@ def test_duel_says_what_the_fraud_costs():
     assert said[0] == ["До конца доходит 6 250 ₸ из 50 000 ₸, за 6 дней.", "У посредников остаётся 43 750 ₸.", "Обмануть можно, но невыгодно: больше половины денег не доходит."]
     assert said[1] == ["До конца доходит вся сумма: 200 000 ₸, за 80 ч."]
     assert len(said[2]) == 2
+
+
+def test_history_says_who_decided():
+    step = {"at": "2027-01-05T14:30", "before": "", "after": "Подозрительно"}
+    names = [one[3] for one in known_history([{**step, "who": "  Айгуль\n С. "}, {**step, "who": 5}, step, {**step, "who": "я" * 500}])]
+    assert names == ["Айгуль С.", "", "", "я" * 60]
+
+
+def test_pdf_libraries_wait_for_the_first_report():
+    """Без них сервер просыпается быстрее, поэтому при запуске их быть не должно."""
+    code = "import sys, app; app.demo(); print([name for name in ('matplotlib', 'fpdf') if name in sys.modules])"
+    root = Path(app_module.__file__).parent
+    assert subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True).stdout.strip() == "[]"

@@ -45,7 +45,7 @@ function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.c
       : { page: key, target: ".detail .strip", title: "Прочитайте, что случилось", text: "В этом деле один перевод. Здесь написано, почему он выглядит подозрительно." },
     item ? { page: key, target: ".detail .decision", above: true, title: "Сделайте вывод", text: "Решаете вы, а не система. Выберите вывод, и он попадёт в отчёт PDF." } : null,
     { page: "ai", target: ".ask-box", title: "Спросите ИИ", text: "Напишите вопрос обычными словами или нажмите на готовый пример. Ответ программа найдёт в открытом файле." },
-    { page: "check", target: ".quality", wait: 30000, title: "Проверьте саму систему", text: "Здесь видно, сколько подозрительных операций система находит и как часто ошибается. Подсчёт идёт несколько секунд." },
+    { page: "check", target: ".quality", wait: 30000, title: "Проверьте саму систему", text: "Здесь видно, сколько подозрительных операций система находит и как часто ошибается." },
   ].filter(Boolean);
 }
 function startGuide(now = 0) {

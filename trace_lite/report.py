@@ -72,8 +72,8 @@ def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.D
         write(f"{say('Заметка аналитика')}: {note}")
     if history:
         write("История дела", bold=True, gap=1)
-        for when, before, after in history:
-            write(f"{when:%d.%m.%Y, %H:%M}. {say(history_line(before, after))}", 9, gap=0.5)
+        for when, before, after, who in history:
+            write(f"{when:%d.%m.%Y, %H:%M}. {who + ": " if who else ""}{say(history_line(before, after))}", 9, gap=0.5)
         write("Время по часам компьютера аналитика.", 8, color="#596780")
     pdf.image(graph_picture(graph, places, levels), w=pdf.epw)
     pdf.ln(3)
