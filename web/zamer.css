@@ -23,4 +23,3 @@
 .zamer .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .zamer .pair b { display: block; margin: 6px 0; font: 900 64px/1 var(--head); }
 .zamer .phrase { margin-top: 20px; font-size: 18px; max-width: 40em; }
 @media (max-width: 640px) { .zamer .pair { grid-template-columns: 1fr; } .zamer .box { padding: 20px 18px; } .zamer main { padding-top: 28px; } }
-.zamer main .chain-hint { margin: 28px 0 36px; } .zamer details.more { margin: 18px 0; } .zamer main > .wrap > details:last-child { margin-top: 48px; } .zamer details.more > summary { font-weight: 600; cursor: pointer; } .zamer details.more > :not(summary) { margin-top: 12px; } .zamer .lang { margin-left: auto; }

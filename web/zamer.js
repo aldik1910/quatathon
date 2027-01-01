@@ -69,17 +69,6 @@ function nextOrder(trial) {
   return used.indexOf(Math.min(...used));
 }
 
-// История цепочки: её видит и ведущий, и участник до секундомера. Во время задания она лежит под «Подробнее»
-const STORY = [
-  ["Аня", "Поверила мошеннику и отправила деньги Борису.", "14:00", "300 000 ₸"],
-  ["Борис", "Оставил себе немного, остальное отправил Вике.", "14:20", "290 000 ₸"],
-  ["Вика", "Сделала то же самое: отправила деньги Гене.", "14:35", "280 000 ₸"],
-  ["Гена", "Деньги у него. Банк видит, что Аня отправила их Борису, а Гену с ней ничего не связывает."]];
-const chainStory = () => [h("ol", { class: "chain-story" }, STORY.map(([name, text, time, sum]) => h("li", null, h("b", null, name), h("p", null, text), sum ? h("span", { class: "sent" }, h("small", null, time), sum.replace(/ /g, "\u00a0")) : null))),
-  h("p", null, "Так мошенник быстро гоняет деньги через чужие счета, чтобы запутать следы. Весь путь от Ани до Гены и есть цепочка."),
-  h("p", { class: "mute small-text" }, "Имена и суммы выдуманные.")];
-const whatIsChain = () => h("section", { class: "chain-hint" }, h("h2", null, "Что такое цепочка"), chainStory());
-
 function finish(person, end) {
   const [tool, chain] = ORDERS[person.order][person.done.length], ms = Date.now() - person.started;
   if (ms >= LIMIT) end = "timeout";   // что успели записать, тоже считаем
@@ -144,13 +133,13 @@ function start() {
   } }, h("label", null, "Имя или номер участника", name),
     h("div", { class: "kinds" }, choice("real", "Человек не из команды", true), choice("trial", "Проба, в итог не входит", false)),
     h("div", { class: "row" }, h("button", { class: "btn" }, "Начать с этим участником")));
-  return [h("h1", null, "Вручную против Outflow"), whatIsChain(),
+  return [h("h1", null, "Вручную против Outflow"),
     h("p", { class: "lead" }, "Каждый участник проверяет переводы за две смены: одну в Excel, другую на сайте. За 10 минут нужно найти как можно больше подозрительных цепочек. Страница сама решает, что будет первым, засекает время и считает найденное."),
     h("section", null, h("h2", null, "Новый участник"), form), results(), guide()];
 }
 
 function guide() {
-  return h("details", { class: "more" }, h("summary", null, "Подробнее: как провести замер"), h("ol", null, [
+  return h("section", null, h("h2", null, "Как провести"), h("ol", null, [
     "Позовите 3–5 человек не из команды, лучше 4: тогда порядок и смены распределятся поровну. Они не должны видеть чужие попытки и знать ответы.",
     "Сначала пройдите замер сами с отметкой «Проба», чтобы всё проверить.",
     "Проводите весь замер на одном ноутбуке и в одном браузере: записи хранятся только здесь. На сайте должен быть открыт пример, а не свой файл. Кнопки «Ваш вывод» в «Делах» не нажимайте: следующий участник увидит отметку.",
@@ -166,11 +155,11 @@ function task(person) {
   const last = number ? h("p", { class: "mute" }, "Первое задание записано. Результат появится в таблице после второго.") : null;
   const open = tool === "excel" ? h("a", { class: "btn quiet", href: "zamer.xlsx", download: true }, "Скачать файл для Excel") : h("a", { class: "btn quiet", href: "./", target: "_blank" }, "Открыть сайт");
   const title = h("h1", null, `Задание ${number + 1} из 2: ${where}`);
-  if (!person.started) return [h("p", { class: "mute" }, person.name + (person.trial ? " (проба)" : "")), title, last, whatIsChain(),
+  if (!person.started) return [h("p", { class: "mute" }, person.name + (person.trial ? " (проба)" : "")), title, last,
     h("section", { class: "box" }, h("p", null, tool === "excel" ? "Откройте файл с переводами и за 2 минуты освойтесь: попробуйте фильтр и сортировку. Сайтом в этом задании пользоваться нельзя."
       : "Откройте сайт и за 2 минуты освойтесь: нажмите «Гид по сайту». Файлом Excel в этом задании пользоваться нельзя."),
       h("p", { class: "mute" }, "Задание откроется вместе с секундомером. На него есть 10 минут."),
-      h("div", { class: "row" }, open, h("button", { type: "button", class: "btn", onclick: () => { person.started = Date.now(); person.draft = ""; save(); render(); scrollTo(0, 0); } }, "Открыть задание"))),
+      h("div", { class: "row" }, open, h("button", { type: "button", class: "btn", onclick: () => { person.started = Date.now(); person.draft = ""; save(); render(); } }, "Открыть задание"))),
     h("div", { class: "row" }, h("button", { type: "button", class: "linkish", onclick: () => { person.left = true; save(); render(); } }, "Участник ушёл, закончить без этого задания"))];
 
   let sure = false;
@@ -181,9 +170,8 @@ function task(person) {
   ticking = setInterval(tick, 250);
   time.textContent = clock(Math.min(LIMIT, Date.now() - person.started));
   return [h("div", { class: "clock-row" }, h("div", null, h("p", { class: "mute" }, person.name + (person.trial ? " (проба)" : "")), title), time),
-    h("p", { class: "task" }, `Вы аналитик банка и проверяете переводы ${SHIFTS[chain].days}. Найдите как можно больше цепочек, похожих на историю про Аню и Гену.`),
-    h("p", null, "Все переводы цепочки прошли за один день, их не меньше трёх. Каждый счёт получал деньги и почти всё отправлял дальше."),
-    h("details", { class: "more" }, h("summary", null, "Подробнее"), h("p", null, "Каждую цепочку записывайте с новой строки: все счета по порядку, от первого отправителя до последнего получателя. Последний счёт может совпасть с первым: деньги прошли по кругу."), chainStory()),
+    h("p", { class: "task" }, `Вы аналитик банка и проверяете переводы ${SHIFTS[chain].days}. Найдите как можно больше цепочек: деньги в один день прошли подряд через несколько счетов, хотя бы три перевода. Каждый счёт получал деньги и почти всё отправлял дальше. Последний счёт может совпасть с первым.`),
+    h("p", { class: "mute" }, "Каждую цепочку записывайте с новой строки: все счета по порядку, от первого отправителя до последнего получателя."),
     h("form", { class: "box", onsubmit: event => {
       event.preventDefault();
       if (!sure && Date.now() - person.started < LIMIT) { sure = true; wrong.textContent = "Время ещё есть, можно искать дальше. Если больше ничего не нашли, нажмите «Закончить» ещё раз."; field.focus(); return; }
