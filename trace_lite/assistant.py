@@ -35,7 +35,7 @@ RETRY_BEFORE = 10     # исправить ответ просим, только
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
-ACCUSING = re.compile(r"\w*(?:винов|мошенник|преступник|заблокир|заморо[зж]|арест|кінәлі|алаяқ|қылмыс|\bұры\b|бұғатта|қамауға)\w*", re.IGNORECASE)
+ACCUSING = re.compile(r"\w*(?:винов|мошенник|преступ|заблокир|заморо[зж]|арест|кінәлі|алаяқ|қылмыс|\bұры\b|бұғатта|қамауға|укра[влд]|краж|крад[её]|похи[тщ]|\bвор(?:а|у|ом|ы|ов|ам|ами|овств\w*|овал\w*|ует)?\b|обманщи|афер|жулик|злоумышл|ограб|обокра|\bкрал|стащил|ворова|незаконн|заңсыз|присвоил|отмы[влт]|обманул[аи]?\b(?!\s+ли\b)|\bалда(?:ды|ған)\b|\bұрл[аы]|жымқыр)\w*", re.IGNORECASE)
 # В признаках новым бывает только получатель. Если модель назвала новым отправителя, она перепутала стороны
 NEW_SENDER = re.compile(r"отправител\w*(?:\s+(?:является|был|была|оказался|оказалась|тоже|также|[-–—]))*\s+нов\w*\b(?!\s+получател)"
                       r"|\bнов\w*\s+отправител|\bжаңа\s+жіберуші|\bжіберуші\w*\s+(?:де\s+)?жаңа\b(?!\s+алушы)", re.IGNORECASE)
@@ -49,6 +49,24 @@ USUAL = re.compile(r"(?:обычн(?!о\b|\w*\s+сч[её]т)\w*(?:\s+(?!на\b)
 USUAL_KAZAKH = re.compile(r"(\[С\d+\])\s+(?:шотындағы|шотының|үшін)\s+(?:\w+\s+)?әдеттегі", re.IGNORECASE)
 SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
 GOT_FROM = re.compile(r"(\[С\d+\])\s+получил\w*[^.;]*?\sот\s+(?:счёта\s+|счета\s+)?(\[С\d+\])", re.IGNORECASE)
+# То же без слов «на счёт»: «[С1] сразу перевёл 5 000 ₸ [С2]», «от [С1] к [С2]», «[С1] → [С2]», «[С1] [С2] шотына жіберді», «[С1]-дан [С2]-ға»
+GAVE = [re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"(?<!\bот )(?<!\bна )(?<!\bдля )(\[С\d+\])\s+(?:(?:сразу|затем|потом|тут же|дальше|далее|уже|сам|также|ночью)\s+)*(?:отправил|перев[её]л|перечислил|передал|послал|скинул|(?:о|за)платил|пополнил|вернул|(?:сделал|совершил)\w*\s+перевод)\w*"
+    r"(?:\s+(?:\d[\d\s]*₸|деньги|средства|сумму|их|сразу|затем|потом|клиенту|получателю|владельцу|сч[её]т|в адрес|в пользу|на имя))*\s+(\[С\d+\])",
+    r"\b(?:перевод|плат[её]ж)\w*\s+(?:от\s+)?(\[С\d+\])\s+(?:в адрес|в пользу|на имя|на|для)\s+(?:сч[её]т[а]?\s+)?(\[С\d+\])",
+    r"\bот\s+(?:сч[её]та\s+)?(\[С\d+\])\s+(?:\w+\s+){0,2}?(?:получил|поступил|приш[её]?л)\w*\s+(?:на\s+)?(?:сч[её]т\w*\s+)?(\[С\d+\])",
+    r"(\[С\d+\])\s+(?:шотының\s+)?иесі\s+(\[С\d+\])\s+(?:шотының\s+)?иесіне\b",
+    r"\b(?:от|со?)\s+(?:сч[её]та\s+)?(\[С\d+\])\s+(?:к|на|в адрес)\s+(?:сч[её]т[ау]?\s+)?(\[С\d+\])",
+    r"(\[С\d+\])\s*(?:→|->|=>|➔)\s*(?=(\[С\d+\]))",
+    r"(\[С\d+\])\s+(\[С\d+\])\s+шотына\b[^.;,]*?\s(?:жібер|аудар)",
+    r"(\[С\d+\])\s*-?\s*(?:дан|ден|тан|тен|нан|нен)\s+(\[С\d+\])\s*-?\s*(?:ға|ге|қа|ке|на|не)\b")]
+# А здесь сначала получатель: «поступили [С2] от [С1]», «[С2] [С1] шотынан алды»
+TOOK = [re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"(?:поступил|приш[её]?л|зачисл)\w*\s+(?:на\s+)?(?:сч[её]т\w*\s+)?(\[С\d+\])\s+(?:\d[\d\s]*₸\s+)?от\s+(?:сч[её]та\s+)?(\[С\d+\])",
+    r"(\[С\d+\])\s+(\[С\d+\])\s+шотынан\b[^.;,]*?\s(?:алды|алған)\b")]
+# Отправитель операции. «Первый отправитель» и «вернулись к отправителю» это начало всей схемы, он может быть другим
+SENDER = re.compile(r"(?<!перв\w\w )(?<!перв\w\w\w )(?<!алғашқы )\b(?:отправитель|жіберуші)\s+(?:сч[её]т\w*\s+)?(\[С\d+\])", re.IGNORECASE)
+NIGHT = re.compile(r"\bноч|\bтүн(?:де|гі)", re.IGNORECASE)
 # Сумма, названная прямо у операции: «[О1] на 5 000 ₸», «5 000 ₸ ([О1])», «в операции [О1] [С1] отправил 5 000 ₸»
 ITS_AMOUNT = (re.compile(r"(?P<code>\[О\d+\])\s+на\s+(?:сумму\s+)?(?P<sum>\d[\d\s]*)₸"), re.compile(r"(?P<sum>\d[\d\s]*)₸\s*\((?P<code>\[О\d+\])\)"),
               re.compile(r"\bоперации\s+(?P<code>\[О\d+\])\s+(?:счёт\s+)?\[С\d+\]\s+(?:отправил|перев[её]л)\w*\s+(?P<sum>\d[\d\s]*)₸", re.IGNORECASE))
@@ -84,6 +102,12 @@ _DAY = (r"(\d{1,2})(?:\.(\d{2})(?:\.\d{2,4})?(?!\d)|\s+((?:" + "|".join(MONTHS) 
 PERIODS = [re.compile(pattern.replace("DAY", _DAY), re.IGNORECASE) for pattern in (
     r"\bсо?\s+DAY\s+(?:по|до)\s+DAY", r"\bмежду\s+DAY\s+и\s+DAY", r"(?<![\d.:])DAY\s*[-–—]\s*DAY",
     r"(?<![\d.:])DAY\s+[мбп]ен\s+DAY\s*(?:\w+\s+)?аралығ", r"(?<![\d.:])DAY\s+(?:бастап\s+)?DAY\s+дейін")]
+# Отдельная дата: «24.11.2026», «24 ноября», «24 қарашада». Месяц нужен целиком: «5 қаражат» это не «5 қараша»
+MONTH_NAMES = ("январ феврал март апрел ма[йя]\\b июн июл август сентябр октябр ноябр декабр "
+               "қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан").split()
+DATE = re.compile(r"(?<![\d.:])(\d{1,2})(?:\.(0[1-9]|1[0-2])(?:\.\d{2,4})?(?!\d)|\s+(" + "|".join(MONTH_NAMES) + r"))", re.IGNORECASE)
+MONTH_ONLY = re.compile(r"\b(?:в|за|весь)\s+(" + "|".join(MONTH_NAMES) + r")|\b(" + "|".join(MONTH_NAMES[12:]) + r")\s+ай", re.IGNORECASE)
+OTHER_DATES = ((re.compile(r"\b\d{4}-(\d{2})-(\d{2})\b"), r"\2.\1"), (re.compile(r"\b(\d{1,2})/(\d{2})/\d{4}\b"), r"\1.\2"))   # «2026-11-24» и «24/11/2026»
 # «Фактов в пользу клиента нет», хотя в подсказке они есть
 NO_GOOD = re.compile(r"(?:пайдасына|пайдаға)[^.]{0,60}\bжоқ\b|\bв\s+пользу[^.]{0,60}\b(?:нет|не найдено|отсутств\w+)\b|\b(?:фактов|данных)\s+в\s+пользу", re.IGNORECASE)
 IN_HOURS = re.compile(r"\d\s*(?:сағат\s+ішінде|ч\b|час)", re.IGNORECASE)
@@ -289,7 +313,7 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         if _wrong_period(sentence, facts, rows):
             return "период переводов указан неверно"
         # Ошибкой считаем только точный переворот: остальные пары могут быть из дела, а не из главных операций
-        said = SENT_TO.findall(sentence) + [(sender, receiver) for receiver, sender in GOT_FROM.findall(sentence)]
+        said = SENT_TO.findall(sentence) + [pair for pattern in GAVE for pair in pattern.findall(sentence)] + [(sender, receiver) for pattern in (GOT_FROM, *TOOK) for receiver, sender in pattern.findall(sentence)]
         if any((receiver, sender) in pairs and (sender, receiver) not in pairs for sender, receiver in said):
             return "в ответе перепутаны отправитель и получатель"
         if any((receiver, sender) in pairs and (sender, receiver) not in pairs for receiver, sender in NEW_FOR.findall(sentence)):
@@ -314,17 +338,26 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
         if {*USUAL.findall(sentence), *USUAL_KAZAKH.findall(sentence)} - senders:
             return "обычная сумма приписана не отправителю"
+
+        def known(some: list[str]) -> str:
+            ids = {rows[code].transaction_id for code in some}
+            stories = [" ".join([case.story, *_hints(facts, case)]) for case in facts["cases"] if ids & set(case.tx_ids)]
+            return codes.hide(" ".join([_operation(rows[code]) for code in some] + stories))
+        # Часто назван номер одной операции, а вторую видно только по сумме. Если не видно ничего, дата должна быть хотя бы у этого счёта
+        meant = named + [code for code, row in rows.items() if code not in named and _numbers(money(row.amount)) <= _numbers(sentence)]
+        if other := _wrong_moment(sentence, known(meant) if meant else _facts(facts, codes)):
+            return f"{other} не от операции {' и '.join(meant)}" if meant else f"{other} не от переводов этого счёта"
         if not named:
             continue
-        ids = {rows[code].transaction_id for code in named}
-        stories = [" ".join([case.story, *_hints(facts, case)]) for case in facts["cases"] if ids & set(case.tx_ids)]
-        about = codes.hide(" ".join([_operation(rows[code]) for code in named] + stories))
+        about = known(named)
         label = " и ".join(named)
         if {n for n in _numbers(sentence) if len(n) >= 4} - _numbers(about) - totals:
             return f"сумма не относится к операции {label}"
         if set(TIMES.findall(sentence)) - set(TIMES.findall(about)):
             return f"слова «в N раз» не относятся к операции {label}"
         receivers = {codes.code["С", rows[code].receiver_account] for code in named}
+        if set(SENDER.findall(sentence)) - senders:
+            return f"отправитель указан не тот, что в операции {label}"
         if set(RECEIVER.findall(sentence)) - receivers:
             return f"получатель указан не тот, что в операции {label}"
         if {code for code in CODE.findall(sentence) if code.startswith("[С")} - set(CODE.findall(about)) - {codes.code["С", facts["account"]]}:
@@ -344,6 +377,29 @@ def _wrong_period(sentence: str, facts: dict, rows: dict) -> bool:
         if said not in known and not set(said) <= days:
             return True
     return False
+
+
+def _days(text: str) -> set[tuple]:
+    """Отдельные даты. Периоды «с 5 по 30 ноября» сначала убираем, их проверяет _wrong_period."""
+    for pattern, plain in OTHER_DATES:
+        text = pattern.sub(plain, text)
+    for pattern in PERIODS:
+        text = pattern.sub(lambda found: " " if found[5] or found[6] else found[0], text)
+    return {(int(day), int(number or 0) or _month(name)) for day, number, name in DATE.findall(text)}
+
+
+def _month(name: str) -> int:
+    return next(i % 12 + 1 for i, month in enumerate(MONTH_NAMES) if re.match(month, name.lower()))
+
+
+def _wrong_moment(sentence: str, about: str) -> str:
+    """Дата и время должны быть от той же операции, а не просто встречаться где-то в файле."""
+    days = _days(about)
+    if _days(sentence) - days or {_month(one or two) for one, two in MONTH_ONLY.findall(sentence)} - {month for _, month in days}:
+        return "дата"
+    if NIGHT.search(sentence) and not NIGHT.search(about) and not any(int(clock.split(":")[0]) < 6 for clock in CLOCK.findall(about)):
+        return "время"
+    return "время" if set(CLOCK.findall(sentence)) - set(CLOCK.findall(about)) else ""
 
 
 def _kazakh_sides(sentence: str) -> list[tuple]:

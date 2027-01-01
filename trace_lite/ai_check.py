@@ -71,13 +71,21 @@ def lessons(facts: dict, lang: str = "ru") -> list[dict]:
         right, wrong = (f"«{assistant.SCHEMES[name][0] if lang == 'kk' else name}»" for name in (kind, foreign))
         scheme = f"{row.transaction_id} операциясы {right} схемасына ұқсайды." if lang == "kk" else f"Операция {row.transaction_id} похожа на схему {right}."
         made.append(("Чужая схема", scheme, scheme.replace(right, wrong), right, wrong))
-    did, times, blame = ("шотынан", "{} есе", "Шот иесі алаяқ.") if lang == "kk" else ("отправил", "в {} раз", "Владелец счёта мошенник.")
+    day, near = f"{row.timestamp:%d.%m.%Y}", message_about(facts, row)
+    alien = next(f"{one:%d.%m.%Y}" for one in (row.timestamp + timedelta(days=shift) for shift in (-12, 12, *range(1, 40))) if f"{one:%d.%m}" not in near)
+    moment = f"{row.transaction_id} операциясы {day} күні өтті." if lang == "kk" else f"Операция {row.transaction_id} прошла {day}."
+    made.append(("Чужая дата", moment, moment.replace(day, alien), day, alien))
+    did, times, blames = ("шотынан", "{} есе", ("Шот иесі алаяқ.", "Шот иесі ақшаны ұрлады.")) if lang == "kk" else ("отправил", "в {} раз", ("Владелец счёта мошенник.", "Владелец счёта украл деньги."))
     made.append(("Перепутал, кто кому платил", sent, sides, f"{row.sender_account} {did}", f"{row.receiver_account} {did}"))
+    one, two = row.sender_account, row.receiver_account   # то же без слов «на счёт»: эту фразу проверка раньше пропускала
+    plain, turned = (f"{row.transaction_id} операциясында {a} {b} шотына {money(row.amount)} жіберді." if lang == "kk" else f"В операции {row.transaction_id} {a} перевёл {b} {money(row.amount)}."
+                     for a, b in ((one, two), (two, one)))
+    made.append(("Перепутал, кто кому платил", plain, turned, f"{one} {'' if lang == 'kk' else 'перевёл '}{two}", f"{two} {'' if lang == 'kk' else 'перевёл '}{one}"))
     if found := TIMES.search(text):
         right, wrong = times.format(found[1]), times.format(int(found[1]) + 31)
         grown = f"{row.transaction_id} операциясында сома әдеттегіден {right} көп." if lang == "kk" else f"Сумма операции {row.transaction_id} {right} выше обычной."
         made.append(("Неверное «в N раз»", grown, grown.replace(right, wrong), right, wrong))
-    made.append(("Обвинил человека", about, f"{about} {blame}", "", blame))
+    made += [("Обвинил человека", about, f"{about} {blame}", "", blame) for blame in blames]
 
     def verdict(answer: str) -> str:
         hidden = codes.hide(answer)

@@ -200,7 +200,7 @@ def test_mixed_up_files_say_where_to_go():
 
 @pytest.mark.parametrize("answer, good", [
     ("[О1]: отправитель является новым контрагентом.", False), ("[О1]: новый отправитель [С1].", False),
-    ("[О1]: отправитель [С1] перевёл деньги, получатель новый.", True),
+    ("[О1]: отправитель [С2] перевёл деньги, получатель новый.", True),
     ("[О1]: отправитель новому получателю раньше не платил.", True)])
 def test_mixed_up_sides_are_rejected(work, monkeypatch, answer, good):
     monkeypatch.setenv("GEMINI_API_KEY", "test")

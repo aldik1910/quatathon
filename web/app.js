@@ -765,6 +765,7 @@ function firstRun(first) {
 }
 function aiCheckView(data) {
   const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, guard_kk: guardKk, questions, questions_kk: questionsKk, past, past_ru: pastRu, past_kk: pastKk, ai, first } = data, day = date => date.split("-").reverse().join(".");
+  const caughtOf = set => sum(set.kinds, "caught") === sum(set.kinds, "total") ? "Программа поймала все ошибки из нашего набора." : `Из ошибок нашего набора поймано ${sum(set.kinds, "caught")}.`;
   const bar = (name, part, whole) => h("div", { class: "bar" }, h("span", {}, name), h("div", { class: "progress" }, h("i", { style: `width:${whole ? part / whole * 100 : 0}%` })), h("span", {}, `${part} из ${whole}`));
   const list = name => Object.values(ai && ai[name] || {}), heard = name => list(name).filter(one => one.status !== "silent");
   const answers = heard("questions"), answersKk = heard("questions_kk"), drafts = list("drafts"), draftsKk = heard("drafts_kk");
@@ -774,8 +775,8 @@ function aiCheckView(data) {
   const wrong = ["questions", "questions_kk"].flatMap(name => Object.entries(ai && ai[name] || {}).filter(([, one]) => one.status !== "silent" && !one.right).map(([text]) => text));
   return h("div", { class: "stack ai-check" },
     h("div", {}, h("h2", { id: "why-ai" }, "Можно ли верить ИИ"), h("p", { class: "lead" }, "ИИ не ставит баллы. Он пишет справку о счёте и помогает понять вопрос. Каждый его ответ программа сверяет с файлом, и эту сверку мы тоже проверили.")),
-    h("div", { class: "card" }, h("h3", {}, "Ловит ли программа ошибки ИИ"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `Взяли ${data.accounts.length} счетов из файла кейса и сами вписали ${sum(guard.kinds, "total")} ошибок в верные предложения. Поймано ${sum(guard.kinds, "caught")}. Верные предложения программа пропустила: ${guard.honest[0]} из ${guard.honest[1]}. Первые прогоны нашли три слабых места, например общую сумму счёта вместо суммы операции. Мы их закрыли, поэтому на новых фразах ИИ результат может быть ниже.`),
-      h("p", { class: "mute", style: "margin:0 0 14px" }, `То же проверили на казахском: поймано ${sum(guardKk.kinds, "caught")} ошибок из ${sum(guardKk.kinds, "total")}.`),
+    h("div", { class: "card" }, h("h3", {}, "Ловит ли программа ошибки ИИ"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `Взяли ${data.accounts.length} счетов из файла кейса и сами вписали ${sum(guard.kinds, "total")} ошибок в верные предложения. ${caughtOf(guard)} Верные предложения программа пропустила: ${guard.honest[0]} из ${guard.honest[1]}. Слабые места находили и мы, и те, кто проверял сайт: например, чужую дату программа сначала пропускала. Найденное мы исправили и добавили в набор, поэтому на новых фразах ИИ результат может быть ниже.`),
+      h("p", { class: "mute", style: "margin:0 0 14px" }, `То же проверили на казахском: вписали ${sum(guardKk.kinds, "total")} ошибок. ${caughtOf(guardKk)}`),
       guard.kinds.map(kind => bar(kind.name, kind.caught, kind.total)), h("a", { class: "btn quiet", href: "#ai", style: "margin-top:14px" }, "Посмотреть пример в разделе «ИИ»")),
     h("div", { class: "card" }, h("h3", {}, "Понимает ли вопросы своими словами"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `${questions.length} вопросов на русском и казахском, ответы на которые мы знаем заранее. Ответ верный, если на экране те же операции и та же сумма, что в таблице.`),
       bar("Без ИИ, только программа", questions.filter(one => one.alone).length, questions.length),
