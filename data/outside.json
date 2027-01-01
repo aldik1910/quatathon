@@ -3,7 +3,7 @@
   {"name": "Сеть дропов, отложенная часть", "source": "sarimahsan101/pakistan-financial-mule-network", "license": "MIT", "operations": 1000000, "what": "счетов", "tuned": false, "before": {"flagged": 569, "hits": 473, "bad": 1055}, "now": {"flagged": 645, "hits": 628, "bad": 1055}},
   {"name": "Сеть дропов, часть для настройки", "source": "sarimahsan101/pakistan-financial-mule-network", "license": "MIT", "operations": 1000000, "what": "счетов", "tuned": true, "before": {"flagged": 536, "hits": 454, "bad": 1020}, "now": {"flagged": 606, "hits": 599, "bad": 1020}},
   {"name": "Финтех-банк", "source": "aletheon/aml-synthetic-transactions", "license": "CC BY 4.0", "operations": 397624, "what": "операций", "tuned": false, "before": {"flagged": 625, "hits": 14, "bad": 1311}, "now": {"flagged": 806, "hits": 590, "bad": 1311}},
-  {"name": "Кредитный союз", "source": "aletheon/aml-synthetic-transactions", "license": "CC BY 4.0", "operations": 290820, "what": "операций", "tuned": true, "before": {"flagged": 546, "hits": 10, "bad": 565}, "now": {"flagged": 598, "hits": 293, "bad": 565}}
+  {"name": "Кредитный союз", "source": "aletheon/aml-synthetic-transactions", "license": "CC BY 4.0", "operations": 290820, "what": "операций", "tuned": true, "before": {"flagged": 546, "hits": 10, "bad": 565}, "now": {"flagged": 597, "hits": 293, "bad": 565}}
  ],
  "cannot": [
   {"name": "Деньги ушли за границу и вернулись", "why": "В одном файле банка виден только один край пути. Возврат приходит от незнакомой фирмы и выглядит обычной оплатой."},
