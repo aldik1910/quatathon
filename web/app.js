@@ -769,6 +769,7 @@ function aiCheckView(data) {
   const list = name => Object.values(ai && ai[name] || {}), heard = name => list(name).filter(one => one.status !== "silent");
   const answers = heard("questions"), answersKk = heard("questions_kk"), drafts = list("drafts"), draftsKk = heard("drafts_kk");
   const count = status => drafts.filter(one => one.status === status).length, got = drafts.length - count("silent"), passed = count("good") + count("fixed");
+  const missed = [...(ai && ai.missed || []), ...(ai && ai.missed_kk || [])];
   const silent = ["questions", "questions_kk", "drafts", "drafts_kk"].reduce((all, name) => all + list(name).length - heard(name).length, 0);
   const wrong = ["questions", "questions_kk"].flatMap(name => Object.entries(ai && ai[name] || {}).filter(([, one]) => one.status !== "silent" && !one.right).map(([text]) => text));
   return h("div", { class: "stack ai-check" },
@@ -788,7 +789,7 @@ function aiCheckView(data) {
     h("div", { class: "card" }, h("h3", {}, "Верны ли справки Gemini"), got
       ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${day(ai.date)}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
         bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed),
-        (ai.missed || []).length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${ai.missed.length}: ${ai.missed.join(", ")}.`) : null,
+        missed.length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${missed.length}: ${missed.join(", ")}.`) : null,
         draftsKk.length ? [h("p", { class: "mute", style: "margin:14px 0" }, "Справки на казахском:"), bar("Прошли проверку", draftsKk.filter(one => one.text).length, draftsKk.length)] : null]
       : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),
       [...pastRu.map(one => ["русском", one]), ...pastKk.map(one => ["казахском", one])].map(([language, one]) => h("p", { class: "small-text mute", style: "max-width:52em" },
