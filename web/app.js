@@ -287,9 +287,10 @@ function homePage() {
   const page = h("div", {}, state.cases.length ? null : h("section", { class: "wrap page" }, h("h1", {}, "Операций с высоким риском нет"), h("p", { class: "lead" }, "Операции со средним риском смотрите в разделе «Операции».")),
     tale, h("section", { class: "wrap page" }, h("h2", {}, "Как получается оценка"),
       h("p", { class: "lead" }, "Каждый перевод получает от 0 до 100 баллов. Чем их больше, тем раньше стоит его проверить: от 70 риск высокий, от 40 средний."),
-      h("div", { class: "how", style: "margin-top:24px" },
-        h("div", { class: "card strong" }, h("h3", {}, "Похоже на схему: 70 баллов и больше"), h("p", {}, "Найдена целая схема, например цепочка посредников или кольцо. Или совпало несколько фактов: сумма в 10 раз больше обычной и новый получатель, карта в двух городах и необычная сумма.")),
-        h("div", { class: "card weak" }, h("h3", {}, "Просто необычно: не больше 65 баллов"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
+      h("div", { class: "scale", "aria-hidden": "true" }, [["0", ""], ["40", "mid"], ["70", "high"], ["100", ""]].map(([mark, kind]) => h("span", { class: kind }, mark))),
+      h("div", { class: "how" },
+        h("div", { class: "card strong" }, h("b", { class: "how-number", "aria-hidden": "true" }, "70+"), h("h3", {}, "Похоже на схему: 70 баллов и больше"), h("p", {}, "Найдена целая схема, например цепочка посредников или кольцо. Или совпало несколько фактов: сумма в 10 раз больше обычной и новый получатель, карта в двух городах и необычная сумма.")),
+        h("div", { class: "card weak" }, h("b", { class: "how-number", "aria-hidden": "true" }, "0–65"), h("h3", {}, "Просто необычно: не больше 65 баллов"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
       glossary(),
       h("h2", { class: "own-title" }, "Что мы придумали сами"),
       h("div", { class: "how own-list" },
@@ -359,7 +360,8 @@ function casesPage(key) {
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind, ownMark(item.kind)), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
+      h("div", { class: "head" }, h("div", {}, h("p", { class: "mute small-text head-time" }, time), h("h2", {}, item.kind, ownMark(item.kind)), h("p", { class: "story" }, item.story), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
+        h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null)), h("div", { class: "card head-score" }, scoreView(item.risk))),
       links, graph,
       outcomeBox,
       h("div", { class: "work" },
@@ -573,7 +575,7 @@ function risksPage() {
     if (query.sort !== "odd") found.sort((a, b) => sign * (typeof a[field] === "number" ? a[field] - b[field] : String(a[field]).localeCompare(String(b[field]))));
     const counts = {};
     source.forEach(row => { counts[row.risk_level] = (counts[row.risk_level] || 0) + 1; });
-    chips.replaceChildren(...Object.keys(LEVELS).map(level => h("button", { type: "button", class: "chip", "aria-pressed": String(query.levels.includes(level)), onclick: () => {
+    chips.replaceChildren(...Object.keys(LEVELS).map(level => h("button", { type: "button", class: `chip dot-${LEVELS[level]}`, "aria-pressed": String(query.levels.includes(level)), onclick: () => {
       query.levels = query.levels.includes(level) ? query.levels.filter(l => l !== level) : [...query.levels, level];
       query.shown = PAGE_SIZE; draw();
     }, title: `${LIMITS[level]} баллов. Нажмите, чтобы показать или скрыть` }, `${level[0].toUpperCase()}${level.slice(1)} риск (${number(counts[level] || 0)})`)));
@@ -862,7 +864,9 @@ function show() {
   const page = PAGES[name](...parts.slice(1).filter(Boolean));
   main.replaceChildren(page);
   scrollTo(0, 0);
-  page.classList.add("arrive");
+  // Внутри одного раздела меняется только рабочая часть, шапка стоит на месте
+  page.classList.add(main.dataset.section === name ? "swap" : "arrive");
+  main.dataset.section = name;
   page.dispatchEvent(new Event("shown"));
   rollNumbers(page);
   document.querySelectorAll(".tabs a").forEach(link => {
