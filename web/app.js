@@ -397,7 +397,8 @@ function explainBox(account, title = "Объяснить этот счёт") {
     h("p", { class: "draft-mark" }, `Черновик для аналитика, счёт ${account}`),
     data.waiting ? h("p", { class: "small-text draft-wait" }, "ИИ пишет свою справку, обычно это 5–15 секунд. Она появится здесь сама.") : null,
     data.text.split(/\n+/).map(part => h("p", {}, part)),
-    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`)));
+    h("p", { class: "small-text mute" }, `${data.by_ai ? "Написал ИИ Gemini по посчитанным признакам. Номера счетов ему не передавали." : data.note} Проверьте факты перед решением.`),
+    data.checked ? h("p", { class: "draft-check" }, h("b", {}, "Сверено с файлом: "), data.checked + ".", data.fixed ? ` Первый ответ ИИ программа отклонила: ${data.fixed}. Это исправленный.` : "") : null));
   const request = async quick => (await ask("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account, quick }) })).json();
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
     button.disabled = true; button.textContent = "Готовлю справку…";
@@ -453,6 +454,24 @@ function askBox() {
     h("label", { class: "label", for: "ask" }, "Спросите о файле своими словами"), h("div", { class: "ask-line" }, input, button),
     h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(text) }, text))), out);
 }
+/* Учебный пример: вписываем ошибку в верное предложение, и его проверяет та же программа, что и ответы ИИ */
+function trapBox(account) {
+  const box = h("div", { class: "card stack trap" }), marked = (text, part, kind) => { const at = part ? text.indexOf(part) : -1; return at < 0 ? text : [text.slice(0, at), h("mark", { class: kind }, part), text.slice(at + part.length)]; };
+  const headline = [h("h2", {}, "Что будет, если ИИ ошибётся"), h("p", { class: "lead", style: "margin:0" }, `Учебный пример на счёте ${account}. Ошибку вписали мы сами, это не ответ Gemini. Проверяет её та же программа, которая сверяет с файлом каждый ответ ИИ.`)];
+  let chosen = 0;
+  function draw(traps) {
+    const one = traps[chosen], caught = Boolean(one.bad_verdict);
+    box.replaceChildren(...headline,
+      h("div", { class: "row", role: "group", "aria-label": "Какую ошибку показать" }, traps.map((trap, i) => h("button", { type: "button", class: "chip", "aria-pressed": String(i === chosen), onclick: () => { chosen = i; draw(traps); box.querySelectorAll(".chip")[i].focus(); } }, trap.name))),
+      h("div", { class: "trap-sides", "aria-live": "polite" },
+        h("div", { class: "trap-side" }, h("h3", {}, "Как в файле"), h("p", {}, marked(one.good, one.right, "true")), h("p", { class: "trap-verdict" }, one.good_verdict ? `Отклонено по ошибке: ${one.good_verdict}.` : "Проверка пройдена, аналитик это увидит.")),
+        h("div", { class: `trap-side ${caught ? "caught" : ""}` }, h("h3", {}, "Ответ с ошибкой"), h("p", {}, marked(one.bad, one.wrong, "false")), h("p", { class: "trap-verdict" }, caught ? `Остановлено: ${one.bad_verdict}. Вместо такого ответа аналитик увидит справку по правилам.` : "Эту ошибку программа не заметила."))));
+  }
+  box.replaceChildren(...headline, h("p", { class: "mute" }, "Готовим пример…"));
+  ask("/api/trap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) }).then(answer => answer.json())
+    .then(data => data.traps.length ? draw(data.traps) : box.remove()).catch(error => box.replaceChildren(...headline, h("p", {}, error.message)));
+  return box;
+}
 function assistantPage(id) {
   const account = state.accountById.has(id) ? id : state.accounts[0].account, row = state.accountById.get(account);
   const select = picker("ai-account", state.accounts.map(a => ({ value: a.account, title: a.account, risk: a.risk_score, note: a.reasons[0] })), account, value => go("ai", value));
@@ -465,7 +484,7 @@ function assistantPage(id) {
     h("div", { class: "with-side" }, h("div", { class: "card detail" }, box,
       h("div", {}, h("h3", {}, "Что было на этом счёте"), h("p", { class: "small-text mute", style: "margin:6px 0 8px" }, `${marked.length ? "Операции с высоким и средним риском" : "Рискованных операций нет, вот обычные"}: ${shown.length} из ${number(own.length)}, по порядку времени.`), rowsTable(shown.map(row => row.transaction_id)))),
       h("aside", { class: "card side" }, h("h3", {}, `Счёт ${account}`), scoreView(row.risk_score), reasonsView(row.reasons),
-        h("div", { class: "stack" }, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(account) }, "Показать связи счёта"))))));
+        h("div", { class: "stack" }, h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(account) }, "Показать связи счёта")))), trapBox(account)));
 }
 
 /* Крипта: второй CSV и связи счетов с кошельками */
@@ -667,8 +686,32 @@ function signsView(data, chosen) {
     h("div", { class: "card stack" }, h("h3", { id: "why-removed" }, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
       h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
 }
+/* Можно ли верить ИИ: вписанные ошибки, вопросы с известными ответами и настоящие справки Gemini */
+function aiCheckView(data) {
+  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, questions, ai } = data;
+  const bar = (name, part, whole) => h("div", { class: "bar" }, h("span", {}, name), h("div", { class: "progress" }, h("i", { style: `width:${whole ? part / whole * 100 : 0}%` })), h("span", {}, `${part} из ${whole}`));
+  const answers = ai ? Object.values(ai.questions).filter(one => one.status !== "silent") : [], drafts = ai ? Object.values(ai.drafts) : [];
+  const count = status => drafts.filter(one => one.status === status).length, got = drafts.length - count("silent"), passed = count("good") + count("fixed");
+  const silent = count("silent") + (ai ? Object.values(ai.questions).length - answers.length : 0);
+  const wrong = ai ? questions.filter(one => ai.questions[one.text] && ai.questions[one.text].status !== "silent" && !ai.questions[one.text].right) : [];
+  return h("div", { class: "stack ai-check" },
+    h("div", {}, h("h2", { id: "why-ai" }, "Можно ли верить ИИ"), h("p", { class: "lead" }, "ИИ не ставит баллы. Он пишет справку о счёте и помогает понять вопрос. Каждый его ответ программа сверяет с файлом, и эту сверку мы тоже проверили.")),
+    h("div", { class: "card" }, h("h3", {}, "Ловит ли программа ошибки ИИ"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `Взяли ${data.accounts.length} счетов из файла кейса и сами вписали ${sum(guard.kinds, "total")} ошибок в верные предложения. Поймано ${sum(guard.kinds, "caught")}. Верные предложения программа пропустила: ${guard.honest[0]} из ${guard.honest[1]}. Первые прогоны нашли три слабых места, например общую сумму счёта вместо суммы операции. Мы их закрыли, поэтому на новых фразах ИИ результат может быть ниже.`),
+      guard.kinds.map(kind => bar(kind.name, kind.caught, kind.total)), h("a", { class: "btn quiet", href: "#ai", style: "margin-top:14px" }, "Посмотреть пример в разделе «ИИ»")),
+    h("div", { class: "card" }, h("h3", {}, "Понимает ли вопросы своими словами"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `${questions.length} вопросов на русском и казахском, ответы на которые мы знаем заранее. Ответ верный, если на экране те же операции и та же сумма, что в таблице.`),
+      bar("Без ИИ, только программа", questions.filter(one => one.alone).length, questions.length),
+      answers.length ? bar("Вместе с Gemini", answers.filter(one => one.right).length, answers.length) : null,
+      wrong.length ? h("p", { class: "small-text mute" }, "С Gemini неверно: " + wrong.map(one => `«${one.text}»`).join(", ") + ".") : null),
+    h("div", { class: "card" }, h("h3", {}, "Верны ли справки Gemini"), got
+      ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${ai.date.split("-").reverse().join(".")}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
+        bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed)]
+      : h("p", { class: "mute", style: "margin-top:6px" }, "Этот замер ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check")),
+    silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
+    h("p", { class: "small-text mute", style: "max-width:52em" }, "Ошибки и вопросы придумали мы сами. Программа сверяет операции, счета и числа, но не смысл каждой фразы, поэтому справка остаётся черновиком."));
+}
 function checkPage(chosen) {
-  const result = h("div", {}), signs = h("div", {});
+  const result = h("div", {}), signs = h("div", {}), trust = h("div", {});
+  api("ai-check").then(data => trust.replaceChildren(aiCheckView(data))).catch(error => trust.replaceChildren(h("p", {}, error.message)));
   api("signs").then(data => {
     signs.replaceChildren(signsView(data, chosen));
     const card = chosen && document.getElementById("sign-" + chosen);
@@ -698,8 +741,8 @@ function checkPage(chosen) {
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
     h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()),
-    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
-      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, signs));
+    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Можно ли верить ИИ", () => document.getElementById("why-ai")], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
+      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, trust, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
 

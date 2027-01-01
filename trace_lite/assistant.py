@@ -5,6 +5,7 @@
 в признаках, обвинения и чужих фактов, например суммы одной операции рядом с номером другой. Если ошибка есть,
 один раз просим исправить, потом показываем справку по правилам. Без ключа или интернета справка тоже по правилам.
 """
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 import json
 import logging
 import os
@@ -42,6 +43,13 @@ AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
 USUAL = re.compile(r"обычн\w*(?:\s+(?!на\b)\w+){0,3}\s+(\[С\d+\])", re.IGNORECASE)  # чья это обычная сумма
+SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
+GOT_FROM = re.compile(r"(\[С\d+\])\s+получил\w*[^.;]*?\sот\s+(?:счёта\s+|счета\s+)?(\[С\d+\])", re.IGNORECASE)
+# Сумма, названная прямо у операции: «[О1] на 5 000 ₸», «5 000 ₸ ([О1])», «в операции [О1] [С1] отправил 5 000 ₸»
+ITS_AMOUNT = (re.compile(r"(?P<code>\[О\d+\])\s+на\s+(?:сумму\s+)?(?P<sum>\d[\d\s]*)₸"), re.compile(r"(?P<sum>\d[\d\s]*)₸\s*\((?P<code>\[О\d+\])\)"),
+              re.compile(r"\bоперации\s+(?P<code>\[О\d+\])\s+(?:счёт\s+)?\[С\d+\]\s+(?:отправил|перев[её]л)\w*\s+(?P<sum>\d[\d\s]*)₸", re.IGNORECASE))
+# И её стороны: «в операции [О1] [С1] отправил … на счёт [С2]»
+ITS_SIDES = re.compile(r"\bоперации\s+(\[О\d+\])\s+(?:счёт\s+)?" + SENT_TO.pattern, re.IGNORECASE)
 RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
@@ -49,7 +57,7 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 Ответь тремя короткими абзацами без заголовков и разметки:
 1. Что произошло: суммы, время и порядок событий.
 2. Почему риск такой: объясни признаки простыми словами.
-3. Что проверить человеку и какое честное объяснение возможно.
+3. Что проверить человеку: какие вопросы задать и какое честное объяснение возможно. Если в сообщении есть подсказка к делу, возьми из неё вопрос и назови факты в пользу клиента.
 
 Правила:
 - Используй только факты из сообщения. Ничего не додумывай и не считай новых сумм.
@@ -67,6 +75,8 @@ class Draft:
     text: str
     by_ai: bool
     note: str   # почему справка не от ИИ, пусто если от ИИ
+    checked: str = ""  # что в ответе ИИ сверено с файлом
+    fixed: str = ""    # за что программа отклонила первый ответ, если ИИ его исправил
 
 
 class Codes:
@@ -94,11 +104,19 @@ class Codes:
         return CODE.sub(lambda match: self.real[match.group()], text)
 
 
-def collect(account: str, info, rows: pd.DataFrame, cases: list[Case]) -> dict:
-    """Факты о счёте, которые уже посчитаны: оценка, причины, главные операции и дела."""
+def collect(account: str, info, rows: pd.DataFrame, cases: list[Case], advice: dict | None = None) -> dict:
+    """Факты о счёте, которые уже посчитаны: оценка, причины, главные операции, дела и подсказки к ним (advice.py)."""
     top = rows.sort_values(["risk_score", "amount"], ascending=False).head(MAX_OPERATIONS).sort_values("timestamp")
     return {"account": account, "info": info, "rows": list(top.itertuples(index=False)),
-            "cases": [case for case in cases if account in case.accounts][:MAX_CASES]}
+            "cases": [case for case in cases if account in case.accounts][:MAX_CASES], "advice": advice or {}}
+
+
+def _hints(facts: dict, case: Case) -> list[str]:
+    """Подсказка к делу: факты за и против клиента и что у него спросить. Те же строки аналитик видит под схемой."""
+    advice = facts["advice"].get(case.key)
+    if not advice:
+        return []
+    return [f"Настораживает: {text}" for text in advice["bad"]] + [f"В пользу клиента: {text}" for text in advice["good"]] + [f"Что спросить: {advice['ask']}"]
 
 
 def _describe(row) -> str:
@@ -130,7 +148,9 @@ def _facts(facts: dict, codes: Codes) -> str:
              "Причины оценки:", *[f"- {reason}" for reason in info.reasons],
              "Главные операции:", *[f"- {_operation(row)}" for row in facts["rows"]]]
     if facts["cases"]:
-        lines += ["Дела с этим счётом:", *[f"- {case.kind}: {case.story}" for case in facts["cases"]]]
+        lines.append("Дела с этим счётом:")
+        for case in facts["cases"]:
+            lines += [f"- {case.kind}: {case.story}", *[f"  {hint}" for hint in _hints(facts, case)]]
     return codes.hide("\n".join(lines))
 
 
@@ -149,7 +169,11 @@ def by_rules(facts: dict) -> str:
         why = f"Риск {info.risk_score} из 100, {level(info.risk_score)}. Явных признаков риска у счёта не найдено."
     else:
         why = f"Риск {info.risk_score} из 100, {level(info.risk_score)}. Причины: " + "; ".join(info.reasons) + "."
-    if risky or info.risk_score >= 40:
+    advice = [facts["advice"][case.key] for case in cases[:2] if case.key in facts["advice"]]
+    if advice:
+        good = list(dict.fromkeys(text for one in advice for text in one["good"]))
+        check = " ".join([*dict.fromkeys(one["ask"] for one in advice), *(["В пользу клиента: " + " ".join(good)] if good else []), "Решение принимает аналитик."])
+    elif risky or info.risk_score >= 40:
         check = ("Проверьте назначение переводов и спросите владельца, он ли их делал. Возможно честное объяснение: "
                  "крупная покупка, помощь родным или общий сбор денег. Решение принимает аналитик.")
     else:
@@ -169,7 +193,19 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     info = facts["info"]
     totals = _numbers(f"{money(info.sent_sum)}; {money(info.received_sum)}")
     rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
+    pairs = {(codes.code["С", row.sender_account], codes.code["С", row.receiver_account]) for row in facts["rows"]}
     for sentence in SENTENCE.split(answer):
+        # Ошибкой считаем только точный переворот: остальные пары могут быть из дела, а не из главных операций
+        said = SENT_TO.findall(sentence) + [(sender, receiver) for receiver, sender in GOT_FROM.findall(sentence)]
+        if any((receiver, sender) in pairs and (sender, receiver) not in pairs for sender, receiver in said):
+            return "в ответе перепутаны отправитель и получатель"
+        for found in (match for pattern in ITS_AMOUNT for match in pattern.finditer(sentence)):
+            # Общая сумма счёта тоже есть в данных, поэтому сверяем именно с этой операцией
+            if found["code"] in rows and _numbers(found["sum"]) != _numbers(money(rows[found["code"]].amount)):
+                return f"сумма не относится к операции {found['code']}"
+        for code, sender, receiver in ITS_SIDES.findall(sentence):
+            if code in rows and (sender, receiver) != (codes.code["С", rows[code].sender_account], codes.code["С", rows[code].receiver_account]):
+                return f"счёт не тот, что в операции {code}"
         named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
         senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
         if set(USUAL.findall(sentence)) - senders:
@@ -177,7 +213,7 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         if not named:
             continue
         ids = {rows[code].transaction_id for code in named}
-        stories = [case.story for case in facts["cases"] if ids & set(case.tx_ids)]
+        stories = [" ".join([case.story, *_hints(facts, case)]) for case in facts["cases"] if ids & set(case.tx_ids)]
         about = codes.hide(" ".join([_operation(rows[code]) for code in named] + stories))
         label = " и ".join(named)
         if {n for n in _numbers(sentence) if len(n) >= 4} - _numbers(about) - totals:
@@ -208,6 +244,14 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
     if NEW_SENDER.search(answer):
         return "в ответе перепутаны отправитель и получатель"
     return ""
+
+
+def compared(answer: str) -> str:
+    """Что в принятом ответе совпало с файлом: операции, счета и числа от трёх цифр."""
+    found = set(CODE.findall(answer))
+    parts = [(sum(code.startswith("[О") for code in found), "операция", "операции", "операций"), (sum(code.startswith("[С") for code in found), "счёт", "счёта", "счетов"),
+             (sum(len(n) >= 3 for n in _numbers(answer)), "число", "числа", "чисел")]
+    return ", ".join(plural(*part) for part in parts if part[0])
 
 
 def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
@@ -265,11 +309,12 @@ def explain(facts: dict, ask=ask_model) -> Draft:
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
     codes = Codes()
     text = _facts(facts, codes)
-    started = time.monotonic()
+    started, first = time.monotonic(), ""
     try:
         answer = ask(text)
         wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
+            first = wrong
             answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
             wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
     except Exception as error:  # аналитик всё равно получает справку
@@ -278,4 +323,4 @@ def explain(facts: dict, ask=ask_model) -> Draft:
         return Draft(draft, False, f"{reason}, поэтому справку собрали правила сайта.")
     if wrong:
         return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({codes.show(wrong)}), поэтому справку собрали правила сайта.")
-    return Draft(codes.show(answer), True, "")
+    return Draft(codes.show(answer), True, "", compared(answer), codes.show(first))

@@ -18,6 +18,7 @@ from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
 from trace_lite.advice import advice_lines, advise, first_signal, live
+from trace_lite.ai_check import FILE as AI_CHECK, lessons
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.crypto import study
@@ -69,6 +70,11 @@ class Workspace:
 
     def rows(self, tx_ids):
         return self.tx[self.tx["transaction_id"].isin(tx_ids)]
+
+    def facts(self, account) -> dict:
+        """Посчитанные факты о счёте для справки ИИ."""
+        info = next(self.accounts[self.accounts["account"] == account].itertuples(index=False))
+        return collect(account, info, self.account_rows(account), self.cases, self.advice)
 
     def account_rows(self, account):
         return self.tx[(self.tx["sender_account"] == account) | (self.tx["receiver_account"] == account)]
@@ -301,14 +307,24 @@ def explain_account():
         abort(404, "Такого счёта нет в этом файле.")
     draft = work.drafts.get(account)
     if not draft:
-        info = next(work.accounts[work.accounts["account"] == account].itertuples(index=False))
-        facts = collect(account, info, work.account_rows(account), work.cases)
+        facts = work.facts(account)
         if asked.get("quick") and has_key():  # черновик по правилам готов сразу, лимит запросов к ИИ он не тратит
             return jsonify(text=by_rules(facts), by_ai=False, waiting=True, note="Пока это черновик по правилам сайта.")
         draft = explain(facts) if ai_allowed() else Draft(by_rules(facts), False, "Слишком много запросов к ИИ подряд, поэтому справку собрали правила сайта.")
         if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
             work.drafts[account] = draft
-    return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note)
+    return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note, checked=draft.checked, fixed=draft.fixed)
+
+
+@app.post("/api/trap")
+def trap():
+    """Учебный пример: в верное предложение вписываем ошибку и показываем, что ответила та же проверка, через которую идёт ИИ."""
+    asked = question()
+    work, account = current(asked.get("file")), asked.get("account")
+    if account not in work.scores:
+        abort(404, "Такого счёта нет в этом файле.")
+    found = lessons(work.facts(account))
+    return jsonify(traps=list({one["name"]: one for one in reversed(found)}.values())[::-1])  # на экране по одному примеру каждого вида
 
 
 @app.post("/api/ask")
@@ -450,6 +466,12 @@ def get_check():
 def get_signs():
     """Зачем нужен каждый признак и почему такой порог. Посчитано заранее: python -m trace_lite.proof"""
     return Response(PROOF.read_bytes(), mimetype="application/json")
+
+
+@app.get("/api/ai-check")
+def get_ai_check():
+    """Насколько можно верить ИИ. Посчитано заранее: python -m trace_lite.ai_check"""
+    return Response(AI_CHECK.read_bytes(), mimetype="application/json")
 
 
 @app.errorhandler(400)

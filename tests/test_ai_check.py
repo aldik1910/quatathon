@@ -1,0 +1,96 @@
+"""Проверка самого ИИ: программа ловит его ошибки, вопросы сверены с таблицей, подсказка доходит до модели."""
+import json
+
+import pytest
+
+import app as app_module
+from trace_lite import ai_check, assistant, search
+
+
+@pytest.fixture(scope="module")
+def demo():
+    return ai_check.load_demo()
+
+
+@pytest.fixture(autouse=True)
+def no_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+def test_file_matches_code(demo):
+    """Поменяли проверку и забыли пересчитать файл: тест напомнит (python -m trace_lite.ai_check)."""
+    saved = json.loads(ai_check.FILE.read_text(encoding="utf-8"))
+    tx, cases, every, marked = demo
+    assert saved["version"] == ai_check.version() and saved["guard"] == ai_check.guard(every) and len(every) == 30
+    assert [one["alone"] for one in saved["questions"]] == ai_check.without_ai(tx, cases, marked) and len(saved["questions"]) == 30
+    assert app_module.app.test_client().get("/api/ai-check").get_json() == saved
+
+
+def test_planted_errors_are_caught(demo):
+    for facts in demo[2]:
+        for one in ai_check.lessons(facts):
+            assert not one["good_verdict"] and one["bad_verdict"] and one["good"] != one["bad"], one
+            assert "[" not in one["bad_verdict"] and one["wrong"] in one["bad"]
+
+
+@pytest.mark.parametrize("text, good", [
+    ("ACC0188 получил 207 700 ₸ от ACC0005 в операции T000768.", True), ("ACC0005 получил 207 700 ₸ от ACC0188 в операции T000768.", False),
+    ("После T000768 деньги были у ACC0188.", True), ("ACC0188 перевёл 207 700 ₸ на счёт ACC0005 (T000768).", False)])
+def test_sides_are_compared(demo, text, good):
+    facts = next(one for one in demo[2] if one["account"] == "ACC0188")
+    codes = assistant.Codes()
+    message = assistant._facts(facts, codes)
+    answer = codes.hide(text)
+    assert (not (assistant.problem(answer, message, codes) or assistant.mixed_up(answer, facts, codes))) is good
+
+
+def test_model_gets_advice_without_names(demo, monkeypatch):
+    """Факты за и против клиента и вопрос для звонка уходят в ИИ, настоящие номера нет."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = []
+    for facts in demo[2]:
+        assistant.explain(facts, ask=lambda text: seen.append(text) or "Смотрите [О1] и [С1].")
+    assert all("ACC0" not in text and "T000" not in text for text in seen)
+    assert all(any(word in " ".join(seen) for word in [hint]) for hint in ("Настораживает: ", "В пользу клиента: ", "Что спросить: "))
+
+
+def test_page_says_what_was_compared(demo, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    facts, replies = demo[2][0], iter(["[О1]: владелец виновен.", "Смотрите [О1] и [С1]."])
+    draft = assistant.explain(facts, ask=lambda text: next(replies))
+    assert draft.by_ai and draft.checked == "1 операция, 1 счёт" and draft.fixed == "ответ похож на обвинение"
+
+
+def test_measure_with_model(demo, monkeypatch, tmp_path):
+    """Замер отличает верный ответ, отклонённый и молчание, а следующий запуск спрашивает только тех, кто промолчал."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(ai_check, "FILE", tmp_path / "ai.json")
+    asked = []
+
+    def model(text, rules="", as_json=False):
+        asked.append(text)
+        if as_json:
+            return '{"min_amount": 500000}' if "полмиллиона" in text else '{"impossible": true}'
+        if len(asked) == 1:
+            raise ConnectionError
+        return "[О1]: владелец виновен." if len(asked) == 2 or "Прошлый ответ" in text else "Смотрите [О1] и [С1]."
+    data = ai_check.build()
+    ai_check.ask_gemini(data, pause=0, ask=model)
+    states = [one["status"] for one in data["ai"]["drafts"].values()]
+    assert states[:2] == ["silent", "rejected"] and set(states[2:]) == {"good"}
+    questions = data["ai"]["questions"]
+    assert questions["операции дороже полмиллиона"]["right"] and not questions["сколько бабок слил ACC0188"]["right"]
+    assert questions["Покупки картой в Актобе"] == {**questions["Покупки картой в Актобе"], "status": "program", "right": True}
+    before = len(asked)
+    again = ai_check.build(json.loads(ai_check.FILE.read_text(encoding="utf-8")))
+    ai_check.ask_gemini(again, pause=0, ask=model)
+    assert len(asked) == before + 1
+
+
+def test_trap_api():
+    client = app_module.app.test_client()
+    traps = client.post("/api/trap", json={"account": "ACC0188"}).get_json()["traps"]
+    assert len(traps) == len({one["name"] for one in traps}) >= 5 and all(one["bad_verdict"] for one in traps)
+    assert client.post("/api/trap", json={"account": "нет"}).status_code == 404
+    for account in app_module.demo().scores:   # пример должен открываться у любого счёта
+        assert client.post("/api/trap", json={"account": account}).status_code == 200

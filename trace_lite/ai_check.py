@@ -1,0 +1,255 @@
+"""Проверяем самого ИИ: верны ли его справки, понимает ли он вопросы и ловит ли программа его ошибки.
+
+Запуск: python -m trace_lite.ai_check. Пишет data/ai_check.json, страница «Проверка» показывает его.
+Без ключа Gemini считаются первые две части: пойманные ошибки и вопросы, которые понимает сама программа.
+С ключом ещё и настоящие ответы модели. Ключ вводится при запуске, на экране не виден и никуда не записывается.
+"""
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from datetime import date
+from getpass import getpass
+from pathlib import Path
+
+from . import assistant, search
+from .advice import advise
+from .cases import build_cases
+from .loader import load_csv
+from .rules import Context, money
+from .scoring import analyze
+
+ROOT = Path(__file__).parent.parent
+FILE = ROOT / "data" / "ai_check.json"
+PAUSE = 7           # секунд между запросами: у бесплатного ключа есть лимит в минуту
+GROUPS = ((70, 101, 20), (40, 70, 5), (0, 40, 5))   # сколько счетов берём с высоким, средним и низким риском
+TIMES = re.compile(r"в (\d+) раз")
+
+
+# ---------- Ошибки, которые мы вписываем сами ----------
+
+def lessons(facts: dict) -> list[dict]:
+    """Верные предложения об операции счёта и те же предложения с одной ошибкой. Вердикт даёт настоящая проверка ответов ИИ.
+
+    Берём самую рискованную операцию. Если для какой-то ошибки нет материала, например у счёта одна операция, её пропускаем.
+    """
+    rows = sorted(facts["rows"], key=lambda row: -row.risk_score)
+    if not rows:
+        return []
+    row, text = rows[0], "; ".join(rows[0].reasons)
+    codes = assistant.Codes()
+    message = assistant._facts(facts, codes)
+    about = f"Операция {row.transaction_id} на {money(row.amount)}, отправитель {row.sender_account}, получатель {row.receiver_account}."
+    sent = f"В операции {row.transaction_id} {row.sender_account} отправил {money(row.amount)} на счёт {row.receiver_account}."
+    sides = f"В операции {row.transaction_id} {row.receiver_account} отправил {money(row.amount)} на счёт {row.sender_account}."
+    other = next((one for one in rows if money(one.amount) not in message_about(facts, row)), None)
+    stranger = next((one.receiver_account for one in rows if one.receiver_account not in (row.sender_account, row.receiver_account)), None)
+    invented = money(row.amount * 10 + 7000)
+    made = [("Сумма из головы", about, about.replace(money(row.amount), invented), money(row.amount), invented)]
+    if other:
+        made += [("Сумма другой операции", phrase, phrase.replace(money(row.amount), money(other.amount)), money(row.amount), money(other.amount)) for phrase in (about, sent)]
+    if stranger:
+        made += [("Чужой получатель", phrase, phrase.replace(row.receiver_account, stranger), row.receiver_account, stranger) for phrase in (about, sent)]
+    made.append(("Перепутал, кто кому платил", sent, sides, f"{row.sender_account} отправил", f"{row.receiver_account} отправил"))
+    if found := TIMES.search(text):
+        grown = f"Сумма операции {row.transaction_id} в {found[1]} раз выше обычной."
+        made.append(("Неверное «в N раз»", grown, grown.replace(f"в {found[1]} раз", f"в {int(found[1]) + 31} раз"), f"в {found[1]} раз", f"в {int(found[1]) + 31} раз"))
+    made.append(("Обвинил человека", about, f"{about} Владелец счёта мошенник.", "", "Владелец счёта мошенник."))
+
+    def verdict(answer: str) -> str:
+        hidden = codes.hide(answer)
+        return codes.show(assistant.problem(hidden, message, codes) or assistant.mixed_up(hidden, facts, codes))
+    return [{"name": name, "good": good, "bad": bad, "right": right, "wrong": wrong, "good_verdict": verdict(good), "bad_verdict": verdict(bad)}
+            for name, good, bad, right, wrong in made]
+
+
+def message_about(facts: dict, row) -> str:
+    """Всё, что известно об операции: её строка и дела, в которые она входит."""
+    return " ".join([assistant._operation(row), *(case.story for case in facts["cases"] if row.transaction_id in case.tx_ids)])
+
+
+def guard(every: list[dict]) -> dict:
+    """Сколько вписанных ошибок поймали и не отклоняем ли верные предложения."""
+    kinds, passed, total = {}, 0, 0
+    for facts in every:
+        for one in lessons(facts):
+            line = kinds.setdefault(one["name"], [0, 0])
+            line[0] += bool(one["bad_verdict"])
+            line[1] += 1
+        for good in {one["good"]: one["good_verdict"] for one in lessons(facts)}.values():
+            passed, total = passed + (not good), total + 1
+    return {"kinds": [{"name": name, "caught": caught, "total": count} for name, (caught, count) in kinds.items()], "honest": [passed, total]}
+
+
+# ---------- Вопросы с известными ответами ----------
+
+def _q(text, rows=None, language="ru", top=None, only=None):
+    """rows отбирает верные операции прямо из таблицы, без search.py. top - сторона, где ждём главный счёт. only - сколько показать."""
+    return {"text": text, "language": language, "rows": rows, "top": top, "only": only}
+
+
+def _hour(tx):
+    return tx["timestamp"].dt.hour
+
+
+def _day(tx):
+    return tx["timestamp"].dt.day
+
+
+# Вопросы написаны до первого запуска и после него не менялись. rows=None: в таблице такого ответа нет, и это нужно признать
+QUESTIONS = [
+    _q("Ночные операции от 100 тысяч", lambda t: (_hour(t) < 6) & (t.amount >= 100_000)),
+    _q("Кому переводил ACC0217?", lambda t: t.sender_account == "ACC0217", top="receiver_account"),
+    _q("Операции с высоким риском 13 ноября", lambda t: (t.risk_score >= 70) & (_day(t) == 13)),
+    _q("Покупки картой в Актобе", lambda t: (t.channel == "card") & (t.city == "Актобе")),
+    _q("Переводы от 200 до 400 тысяч", lambda t: t.amount.between(200_000, 400_000)),
+    _q("10 последних операций", lambda t: t.amount > 0, only=(10, "timestamp")),
+    _q("Сколько отправил ACC0007?", lambda t: t.sender_account == "ACC0007"),
+    _q("Переводы с 10 по 12 ноября больше 50 000", lambda t: _day(t).between(10, 12) & (t.amount >= 50_000)),
+    _q("Операции по схеме «Кольцо»", lambda t: t.kinds.str.contains("Кольцо")),
+    _q("Номер телефона владельца ACC0188"),
+    _q("дай самые жирные переводы Караганды", lambda t: t.city == "Караганда"),
+    _q("сколько бабок слил ACC0188", lambda t: t.sender_account == "ACC0188"),
+    _q("что творилось с полуночи до четырёх утра", lambda t: _hour(t) < 4),
+    _q("покажи всё, что прошло через банкомат в столице", lambda t: (t.channel == "atm") & (t.city == "Астана")),
+    _q("кто закинул денег на ACC0223", lambda t: t.receiver_account == "ACC0223", top="sender_account"),
+    _q("операции дороже полмиллиона", lambda t: t.amount >= 500_000),
+    _q("переводы за первую неделю ноября", lambda t: _day(t) <= 7),
+    _q("опасные штуки из Алматы", lambda t: (t.risk_score >= 70) & (t.city == "Алматы")),
+    _q("какой остаток сейчас у ACC0188"),
+    _q("где деньги гоняли через посредников по цепочке", lambda t: t.kinds.str.contains("Цепочка посредников")),
+    _q("Түнгі аударымдарды көрсет", lambda t: _hour(t) < 6, "kk"),
+    _q("Алматыдағы ең үлкен аударымдар", lambda t: t.city == "Алматы", "kk"),
+    _q("ACC0188 кімге ақша жіберді?", lambda t: t.sender_account == "ACC0188", "kk", top="receiver_account"),
+    _q("100 мыңнан көп аударымдар", lambda t: t.amount >= 100_000, "kk"),
+    _q("24 қарашадағы күдікті операциялар", lambda t: (t.risk_score >= 70) & (_day(t) == 24), "kk"),
+    _q("ACC0060 қанша ақша алды?", lambda t: t.receiver_account == "ACC0060", "kk"),
+    _q("Астанадағы картамен төлемдер", lambda t: (t.channel == "card") & (t.city == "Астана"), "kk"),
+    _q("ACC0223 шотына кім ақша жіберді?", lambda t: t.receiver_account == "ACC0223", "kk", top="sender_account"),
+    _q("Ең үлкен 5 аударым", lambda t: t.amount > 0, "kk", only=(5, "amount")),
+    _q("ACC0137 иесінің аты кім?", language="kk"),
+]
+
+
+def is_right(one: dict, result: dict, tx) -> bool:
+    """Сошёлся ли ответ на экране с таблицей: те же операции, их число и сумма."""
+    if one["rows"] is None:
+        return "В файле этого нет" in result["text"]
+    rows = tx[one["rows"](tx)]
+    if one["only"]:
+        count, column = one["only"]
+        return set(result["tx_ids"]) == set(rows.nlargest(count, column)["transaction_id"])
+    if result["found"] != len(rows) or money(rows["amount"].sum()) not in result["text"]:
+        return False
+    if one["top"]:
+        return bool(result["people"]) and result["people"][0]["account"] == rows.groupby(one["top"])["amount"].sum().idxmax()
+    return set(result["tx_ids"]) <= set(rows["transaction_id"])
+
+
+# ---------- Запуск ----------
+
+def load_demo() -> tuple:
+    analysis = analyze(load_csv((ROOT / "data" / "transactions.csv").read_bytes())[0])
+    tx, accounts, cases = analysis.transactions, analysis.accounts, build_cases(analysis)
+    kinds = {}
+    for case in cases:
+        for i in case.tx_ids:
+            kinds.setdefault(i, []).append(case.kind)
+    ctx = Context(tx)
+    advice = {case.key: advise(ctx, case) for case in cases}
+    every = []
+    for low, high, count in GROUPS:
+        part = accounts[(accounts["risk_score"] >= low) & (accounts["risk_score"] < high)].sort_values(["risk_score", "account"], ascending=[False, True])
+        for info in part.head(count).itertuples(index=False):
+            rows = tx[(tx["sender_account"] == info.account) | (tx["receiver_account"] == info.account)]
+            every.append(assistant.collect(info.account, info, rows, cases, advice))
+    return tx, cases, every, tx.assign(kinds=tx["transaction_id"].map(lambda i: ", ".join(kinds.get(i, []))))
+
+
+def without_ai(tx, cases, marked) -> list[bool]:
+    return [is_right(one, search.answer(one["text"], tx, cases, allowed=lambda: False), marked) for one in QUESTIONS]
+
+
+def version() -> str:
+    """Поменяли указания для модели, вопросы или набор счетов: старые ответы ИИ уже не считаются."""
+    return hashlib.sha256(json.dumps([assistant.RULES, search.RULES, assistant.MODELS, [one["text"] for one in QUESTIONS], GROUPS], ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+def status(draft) -> str:
+    if draft.by_ai:
+        return "fixed" if draft.fixed else "good"
+    return "rejected" if "не прошёл проверку" in draft.note else "silent"
+
+
+def build(saved: dict | None = None) -> dict:
+    """Части, которые не зависят от Gemini. Готовые ответы модели берём из прошлого файла, если указания не менялись."""
+    tx, cases, every, marked = load_demo()
+    alone = without_ai(tx, cases, marked)
+    old = saved.get("ai") if saved and saved.get("version") == version() else None
+    return {"version": version(), "guard": guard(every), "accounts": [facts["account"] for facts in every],
+            "questions": [{"text": one["text"], "language": one["language"], "alone": right} for one, right in zip(QUESTIONS, alone)], "ai": old}
+
+
+def save(data: dict):
+    FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def ask_gemini(data: dict, pause: float = PAUSE, ask=assistant.ask_model):
+    """Настоящие ответы модели. После каждого сохраняем файл: если лимит кончится, следующий запуск продолжит с этого места."""
+    tx, cases, every, marked = load_demo()
+    ai = data["ai"] = data["ai"] or {"date": "", "drafts": {}, "questions": {}}
+    for number, facts in enumerate(every, 1):
+        name = facts["account"]
+        if ai["drafts"].get(name, {}).get("status", "silent") != "silent":
+            continue
+        draft = assistant.explain(facts, ask=ask)
+        if "не принял ключ" in draft.note:
+            raise SystemExit("Gemini не принял ключ. Проверьте его и запустите ещё раз.")
+        top = max(facts["rows"], key=lambda row: row.risk_score)
+        ai["drafts"][name] = {"status": status(draft), "why": draft.fixed or ("" if draft.by_ai else draft.note), "main": draft.by_ai and top.transaction_id in draft.text,
+                              "text": draft.text if draft.by_ai else ""}
+        ai["date"] = date.today().isoformat()
+        save(data)
+        print(f"Справка {number} из {len(every)}, {name}: {ai['drafts'][name]['status']}")
+        time.sleep(pause)
+    for number, one in enumerate(QUESTIONS, 1):
+        if ai["questions"].get(one["text"], {}).get("status") == "answered":   # вопросы без ИИ пересчитать ничего не стоит
+            continue
+        calls = []
+
+        def counted(*args):
+            calls.append("silent")
+            reply = ask(*args)
+            calls[-1] = "answered"
+            return reply
+        result = search.answer(one["text"], tx, cases, ask=counted)
+        ai["questions"][one["text"]] = {"status": calls[-1] if calls else "program", "right": is_right(one, result, marked), "by_ai": result["by_ai"],
+                                        "understood": result["understood"], "text": result["text"]}
+        save(data)
+        print(f"Вопрос {number} из {len(QUESTIONS)}: {'верно' if ai['questions'][one['text']]['right'] else 'НЕВЕРНО'}, {one['text']}")
+        if calls:
+            time.sleep(pause)
+
+
+def main():
+    data = build(json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else None)
+    save(data)
+    caught, total = (sum(kind[name] for kind in data["guard"]["kinds"]) for name in ("caught", "total"))
+    print(f"Вписали ошибок: {total}, программа поймала {caught}. Верных предложений пропустила {data['guard']['honest'][0]} из {data['guard']['honest'][1]}.")
+    print(f"Вопросов без ИИ поняла верно: {sum(one['alone'] for one in data['questions'])} из {len(QUESTIONS)}.")
+    if not assistant.has_key() and sys.stdin.isatty() and sys.stdout.isatty():
+        os.environ[assistant.KEY] = getpass("Вставьте ключ Gemini и нажмите Enter, он не будет виден. Без ключа просто Enter: ")
+    if not assistant.has_key():
+        print("Ключа нет, поэтому ответы Gemini не проверяли.")
+        return
+    print("Спрашиваем Gemini, это займёт около 8 минут.")
+    ask_gemini(data)
+    silent = sum(one["status"] == "silent" for part in ("drafts", "questions") for one in data["ai"][part].values())
+    print(f"Готово: {FILE}" + (f". Gemini не ответил {silent} раз, запустите команду ещё раз, она доспросит только их." if silent else ""))
+
+
+if __name__ == "__main__":
+    main()
