@@ -892,6 +892,6 @@ async function start() {
   }
   open(await (await ask("/api/file")).json());
   show();
-  if (firstVisit() && /^#?(home)?$/.test(location.hash)) startGuide();   // по ссылке на дело человек пришёл за делом, его не отвлекаем
+  if (firstVisit()) { if (/^#?(home)?$/.test(location.hash)) startGuide(); else showTip("Вы здесь впервые? Гид покажет сайт за минуту.", () => startGuide()); }   // по ссылке на дело человек пришёл за делом: только подсказываем
 }
 langReady.then(start).catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
