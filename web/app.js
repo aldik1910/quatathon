@@ -754,11 +754,14 @@ function checkPage(chosen) {
   }
   function show() {
     const data = state.check, percent = value => `${Math.round(value * 100)}%`;
-    result.replaceChildren(h("div", { class: "scoreboard" }, h("div", { class: "card stack" },
-      [[percent(data.recall), "спрятанных подозрительных операций нашли"], [percent(data.precision), "отмеченных операций и правда были из схем"], [number(data.false), `ложных тревог: отметили обычный перевод. Всего отмечено ${number(data.flagged)}`]]
-        .map(([value, text]) => h("div", { class: "stat" }, h("b", {}, value), h("span", { class: "mute" }, text)))),
-    h("div", { class: "card" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
-      h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary())),
+    result.replaceChildren(h("section", { class: "card quality", "aria-labelledby": "quality" }, h("h2", { id: "quality" }, "Качество проверки"),
+      h("p", { class: "mute" }, `Придумали 20 файлов, в них ${plural(data.operations, "операция", "операции", "операций")}. Мы знаем, какие из них подозрительные, поэтому можем посчитать ошибки.`),
+      h("div", { class: "quality-row" }, [["Найдено", `${number(data.hits)} из ${number(data.planted)}`, "подозрительных операций"], ["Ложные тревоги", number(data.false), "обычных операций отметили зря"],
+        ["Точность", percent(data.precision), "отмеченных операций и правда были из схем"], ["Полнота", percent(data.recall), "спрятанных подозрительных операций нашли"]]
+        .map(([name, value, text]) => h("div", { class: "stat" }, h("h3", {}, name), h("b", {}, value), h("span", { class: "mute" }, text)))),
+      h("p", { class: "quality-hard" }, h("b", {}, "Проверка труднее. "), `Если добавить честные переводы, похожие на схемы, ложных тревог станет ${number(data.hard.false)}, а точность ${percent(data.hard.precision)}.`)),
+    h("div", { class: "card bare", style: "margin-top:32px" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
+      h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary()),
     h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Сколько таких случаев система отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
       data.honest.map(one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`)))),
     h("p", { class: "mute small-text", style: "margin-top:22px;max-width:52em" }, "Схема найдена, если высокий риск получила хотя бы половина её операций. Данные придумали мы сами, поэтому это не точность на реальных переводах и не оценка жюри."));
@@ -835,7 +838,7 @@ const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help
     h("button", { type: "button", class: "linkish", onclick: () => fileHelp.close() }, "Закрыть")));
 fileHelp.addEventListener("click", event => { if (event.target === fileHelp) fileHelp.close(); });   // нажатие мимо окна
 document.body.append(fileHelp);
-const chooseFile = () => { endTour(); if (!fileHelp.open) fileHelp.showModal(); };
+const chooseFile = () => { if (tour && !tour.light) endTour(); if (!fileHelp.open) fileHelp.showModal(); };
 async function upload(file) {
   if (!file) return;
   fileHelp.close();
@@ -845,10 +848,12 @@ async function upload(file) {
     const data = await (await ask("/api/file", { method: "POST", body: await packed(csv) })).json();
     ownFile = { id: data.file, name: file.name, csv };
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
+    const guided = tour && tour.light;
     open(data, file.name);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
     const next = data.cases.length ? "cases" : "risks";   // сразу показываем результат: оценку, причины и граф
     if (location.hash === `#${next}`) show(); else go(next);
+    if (guided) startGuide(1);   // файл выбран, гид ведёт дальше
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
 }
@@ -887,5 +892,6 @@ async function start() {
   }
   open(await (await ask("/api/file")).json());
   show();
+  if (firstVisit() && /^#?(home)?$/.test(location.hash)) startGuide();   // по ссылке на дело человек пришёл за делом, его не отвлекаем
 }
 langReady.then(start).catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });

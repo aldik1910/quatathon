@@ -1,7 +1,8 @@
 // Показ за минуту: проводит по одному делу из открытого файла, от находки до решения. Сам ничего не меняет и не отправляет.
+// Гид: показывает новому человеку сам сайт, куда нажимать и в каком порядке. Открывается при первом заходе и кнопкой «Гид» в меню.
 "use strict";
 
-let tour = null;   // { steps, now, box, back }
+let tour = null;   // { steps, now, box, light }, light есть только у гида
 
 function tourSteps() {
   const item = state.cases.find(c => c.kind === "Разделили и собрали") || state.cases.find(c => c.tx_ids.length > 1) || state.cases[0];
@@ -19,39 +20,87 @@ function tourSteps() {
     { page: key, target: ".detail .decision", title: "Решает человек", text: "Система только подсказывает, что проверить первым. Вывод делаете вы: подозрительно, всё в порядке или нужны документы." },
   ].filter(Boolean);
 }
-function startTour() {
+function startTour() { openTour("Показ за минуту", tourSteps()); }
+function openTour(name, steps, now = 0, light = null) {
   endTour();
-  const box = h("section", { class: "tour", role: "dialog", "aria-label": "Показ за минуту" });
-  document.body.append(box);
-  tour = { steps: tourSteps(), now: 0, box };
-  tourStep(0);
+  const box = h("section", { class: "tour", role: "dialog", "aria-label": name });
+  document.body.append(...[light, box].filter(Boolean));
+  tour = { steps, now, box, light };
+  tourStep(now);
 }
+
+/* Гид */
+const firstVisit = () => { try { return !localStorage.getItem("outflow-guide"); } catch (error) { return false; } };
+// item это дело, которое человек открыл сам. Пока не открыл, показываем такое, где виден путь денег
+function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.cases[0]) {
+  const key = item && "cases/" + encodeURIComponent(item.key);
+  return [
+    { target: "[data-upload]", outside: true, title: "Сначала выберите файл",
+      text: ownFile ? "Ваш файл уже открыт. Другой можно загрузить этой кнопкой." : "Нажмите «Загрузить CSV» и выберите таблицу с переводами. Нет своего файла? Жмите «Дальше»: пример уже открыт." },
+    item ? { page: "cases", target: ".queue .list", title: "Посмотрите опасные дела", text: "Подозрительные переводы собраны в дела. Число слева это риск от 0 до 100, самые опасные сверху. Нажмите на любое дело." }
+      : { page: "risks", target: ".ops", title: "Посмотрите операции", text: "Опасных дел в этом файле нет. Здесь все операции, у каждой есть риск от 0 до 100 и причина." },
+    !item ? null : item.tx_ids.length > 1 ? { page: key, target: ".detail .graph", title: "Проследите путь денег", text: "Карточки это счета, стрелки это переводы. Идите по стрелкам и увидите, куда ушли деньги." }
+      : { page: key, target: ".detail .head", title: "Прочитайте, что случилось", text: "В этом деле один перевод. Здесь написано, почему он выглядит подозрительно." },
+    item ? { page: key, target: ".detail .decision", above: true, title: "Сделайте вывод", text: "Решаете вы, а не система. Выберите вывод, и он попадёт в отчёт PDF." } : null,
+    { page: "ai", target: ".ask-box", title: "Спросите ИИ", text: "Напишите вопрос обычными словами или нажмите на готовый пример. Ответ программа найдёт в открытом файле." },
+    { page: "check", target: ".quality", wait: 30000, title: "Проверьте саму систему", text: "Здесь видно, сколько подозрительных операций система находит и как часто ошибается. Подсчёт идёт несколько секунд." },
+  ].filter(Boolean);
+}
+function startGuide(now = 0) {
+  const light = h("div", { class: "tour-light", hidden: true });
+  openTour("Гид", guideSteps(), now, light);
+  // Светлое окошко едет за нужным местом, даже если страницу прокрутили
+  (function follow() {
+    if (!light.isConnected) return;
+    const node = tour.node, place = node && node.isConnected && node.getBoundingClientRect();
+    light.hidden = !(place && place.height);
+    if (!light.hidden) Object.assign(light.style, { left: place.left - 6 + "px", top: place.top - 6 + "px", width: place.width + 12 + "px", height: place.height + 12 + "px" });
+    // Вывод по делу держится у нижнего края, поэтому подсказку поднимаем над ним
+    tour.box.style.bottom = !light.hidden && tour.steps[tour.now].above && innerWidth > 860 ? innerHeight - place.top + 20 + "px" : "";
+    requestAnimationFrame(follow);
+  })();
+}
+// Человек нажал на дело, как просит гид: дальше рассказываем про это дело
+document.addEventListener("click", event => {
+  const link = tour && tour.light && tour.steps[tour.now].page === "cases" && event.target.closest(".queue .case");
+  if (!link) return;
+  event.preventDefault();
+  tour.steps = guideSteps(state.cases.find(c => link.hash === "#cases/" + encodeURIComponent(c.key)));
+  tourStep(tour.now + 1);
+});
+document.getElementById("guide").addEventListener("click", () => { if (state) { openMenu(false); startGuide(); } });
+
 function endTour() {
   document.querySelectorAll(".tour-target").forEach(node => node.classList.remove("tour-target"));
   if (tour) tour.box.remove();
+  if (tour && tour.light) {
+    tour.light.remove();
+    try { localStorage.setItem("outflow-guide", "seen"); } catch (error) { /* запоминать негде */ }
+  }
   tour = null;
 }
 async function tourStep(index) {
   const mine = tour, step = mine.steps[index], last = index === mine.steps.length - 1;
-  mine.now = index;
+  mine.now = index; mine.node = null;
   const next = h("button", { type: "button", class: "btn small", onclick: () => (last ? endTour() : tourStep(index + 1)) }, last ? "Закончить" : "Дальше");
   mine.box.replaceChildren(h("div", { "aria-live": "polite" }, h("p", { class: "small-text mute" }, `Шаг ${index + 1} из ${mine.steps.length}`), h("h2", {}, step.title), h("p", {}, step.text)),
     h("div", { class: "row" }, next, index ? h("button", { type: "button", class: "btn small quiet", onclick: () => tourStep(index - 1) }, "Назад") : null,
-      last ? null : h("button", { type: "button", class: "linkish", onclick: endTour }, "Закрыть показ")));
+      last ? null : h("button", { type: "button", class: "linkish", onclick: endTour }, mine.light ? "Пропустить" : "Закрыть показ")));
   next.focus({ preventScroll: true });
   if (step.before) step.before();
-  if (location.hash === "#" + step.page) { if (step.before) show(); } else location.hash = step.page;
+  if (!step.page) { /* остаёмся на этой странице */ } else if (location.hash === "#" + step.page) { if (step.before) show(); } else location.hash = step.page;
   document.querySelectorAll(".tour-target").forEach(node => node.classList.remove("tour-target"));
-  // Страница и граф появляются не сразу: ждём нужное место, но не дольше пяти секунд
-  const until = performance.now() + 5000;
+  // Страница и граф появляются не сразу: ждём нужное место, но не дольше пяти секунд (проверка считается дольше)
+  const until = performance.now() + (step.wait || 5000);
   let node = null;
   while (tour === mine && mine.now === index && performance.now() < until) {
     await new Promise(done => setTimeout(done, 60));
-    node = decodeURIComponent(location.hash) === decodeURIComponent("#" + step.page) ? main.querySelector(step.target) : null;
+    node = step.outside ? document.querySelector(step.target) : decodeURIComponent(location.hash) === decodeURIComponent("#" + step.page) ? main.querySelector(step.target) : null;
     if (node && node.offsetHeight && !main.querySelector(".detail .drawing")) break;   // граф выше уже нарисован, место не сдвинется
   }
   if (!node || tour !== mine || mine.now !== index) return;
-  node.classList.add("tour-target");
+  if (mine.light) mine.node = node; else node.classList.add("tour-target");
+  if (step.outside) return;   // кнопка в меню всегда на виду
   const free = innerHeight - (innerWidth <= 860 ? mine.box.offsetHeight + 30 : 0), place = node.getBoundingClientRect();
   const way = place.top - Math.max(84, (free - place.height) / 2);   // далеко не едем, а сразу переходим
   scrollBy({ top: way, behavior: calmMotion.matches || Math.abs(way) > innerHeight * 2 ? "auto" : "smooth" });
