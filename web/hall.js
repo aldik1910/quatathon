@@ -42,7 +42,8 @@ function hallWeak(data, setup) {
       : h("p", {}, "Одним порогом это не исправить: здесь правилам нужен новый признак."));
 }
 const hallVerdict = (data, words) => h("div", { class: `duel-result ${data.verdict}` }, h("div", { class: "duel-verdict" }, h("h2", {}, words.title),
-  h("p", {}, `${words.note} `, h("span", { class: "nowrap" }, `Высокий риск: ${data.caught} из ${data.total}.`))));
+  h("p", {}, `${words.note} `, h("span", { class: "nowrap" }, `Высокий риск: ${data.caught} из ${data.total}.`)),
+  h("p", { class: "duel-cost" }, duelCost(data).join(" "))));
 
 // Ползунки без карты и подсказок: слепые зоны видны только после хода
 function hallGame(setup, done) {

@@ -223,6 +223,8 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 }
 /* Пока путь денег не виден целиком, вывод стоит на своём месте под графом */
 .decision.wait { position: static; }
+.history { box-shadow: 0 0 0 1px var(--line), var(--lift); }
+.how.field-test .how-number { margin: 18px 0 22px; font-size: clamp(72px, 9vw, 132px); }
 /* Плоская главная: на телефоне под кнопками главные числа вместо пустого места */
 .flow-title .hero-stats { display: none; }
 @media (max-width: 860px) { .flow-title .hero-stats { display: flex; position: static; margin-top: 8px; } }

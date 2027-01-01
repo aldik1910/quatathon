@@ -1,6 +1,7 @@
 """Дела: операции одной схемы собираем вместе, чтобы аналитик разбирал их как одну историю."""
 from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 from dataclasses import dataclass
+from datetime import datetime
 
 import pandas as pd
 
@@ -10,6 +11,7 @@ from .scoring import Analysis
 STATUSES = ["Новое", "В работе", "Закрыто"]
 NEED_PAPERS = "Нужны документы"                              # с таким выводом дело ещё в работе
 OUTCOMES = ["Подозрительно", "Всё в порядке", NEED_PAPERS]  # вывод аналитика по делу
+MAX_HISTORY = 50                                            # столько последних изменений вывода попадает в отчёт
 
 
 @dataclass
@@ -24,6 +26,27 @@ class Case:
     end: pd.Timestamp
     story: str
     scheme_index: int | None  # номер схемы на графе, у одиночной операции его нет
+
+
+def known_history(sent) -> list[tuple[datetime, str, str]]:
+    """Когда ставили и меняли вывод. Страница присылает это сама, поэтому чужие слова и непонятное время отбрасываем."""
+    result = []
+    for one in sent[-MAX_HISTORY:] if isinstance(sent, list) else []:
+        before, after = (one.get("before") or "", one.get("after") or "") if isinstance(one, dict) else ("", "")
+        try:
+            when = datetime.strptime(one["at"], "%Y-%m-%dT%H:%M")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if before != after and all(name == "" or name in OUTCOMES for name in (before, after)):
+            result.append((when, before, after))
+    return result
+
+
+def history_line(before: str, after: str) -> str:
+    """Та же фраза, что и на странице дела, см. historyLine в web/app.js."""
+    if not before:
+        return f"Поставлен вывод «{after}»"
+    return f"Вывод изменён: был «{before}», стал «{after}»" if after else f"Вывод «{before}» отменён"
 
 
 def decision_text(status: str, outcome: str) -> str:
