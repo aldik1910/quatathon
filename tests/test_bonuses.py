@@ -162,6 +162,27 @@ def test_many_drafts_at_once(work, monkeypatch):
     assert [draft.by_ai for draft in drafts] == [True] * 5
 
 
+def test_correction_shares_the_time(work, monkeypatch):
+    """Первый ответ с ошибкой, а на просьбу исправить Gemini молчит: обе попытки вместе не дольше PATIENCE."""
+    monkeypatch.setattr(assistant, "PATIENCE", 0.6)
+    monkeypatch.setenv("GEMINI_API_KEY", "secret")
+    free, calls = threading.Event(), []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) > 1:
+            free.wait(10)
+        time.sleep(0.4)
+        return io.BytesIO(json.dumps(reply("Операция [О1]: владелец мошенник.")).encode())
+
+    monkeypatch.setattr(assistant, "urlopen", urlopen)
+    started = time.monotonic()
+    draft = assistant.explain(facts_of(work, "ACC0188"))
+    spent = time.monotonic() - started
+    free.set()
+    assert not draft.by_ai and len(calls) == 2 and spent < 0.9
+
+
 def test_gemini_silence_has_an_end(work, monkeypatch):
     """Молчат все: отдаём справку по правилам, а не ждём без конца."""
     for name, seconds in (("SECOND_AFTER", 0.02), ("PATIENCE", 0.2)):

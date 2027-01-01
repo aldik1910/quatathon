@@ -138,7 +138,7 @@ def test_ai_draft_in_kazakh(monkeypatch):
     asked = []
 
     def model(reply):
-        def call(text, rules):
+        def call(text, rules, until=None):
             asked.append(rules)
             return reply
         return call
