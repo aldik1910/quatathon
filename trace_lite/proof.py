@@ -13,6 +13,7 @@ from .cases import build_cases
 from .loader import load_csv
 from .quality import FRESH, HONEST, SCHEMES, cases_with_high_risk, make_world
 from .rules import Context
+from .second import SHOWN, second_look
 from .scoring import analyze
 
 ROOT = Path(__file__).parent.parent
@@ -58,6 +59,14 @@ ABOUT = {
         help="Каждая часть небольшая и сама не попадёт в красный список. Правило собирает их в одно дело с общей суммой.",
         limit="Рост в 5 раз отделяет раздачу от обычных переводов друзьям. Пустые счета сами по себе второй факт, поэтому для них порог ниже. Так же может выглядеть честная оплата трём мастерам, у которых в файле нет других операций.",
         sweep=("SPREAD_RATIO", "выше обычной в {} раз", [3, 5, 8])),
+    "Сеть посредников": dict(points="75", own=False, rule="От 4 счетов, или 3 счёта хотя бы по 2 раза, получили деньги и за сутки отправили 75–100% на один и тот же счёт. Вместе это от 100 000 ₸ и не меньше половины всего, что туда пришло. Перерыв между передачами до 14 дней.",
+        help="Каждый перевод маленький, а цепочки из трёх шагов тут нет, поэтому по одному их не видно. Аналитик сразу получает и общий счёт, и всех посредников.",
+        limit="Один человек часто передаёт деньги другому. Но когда четыре разных счёта отдают чужие деньги одному и тому же получателю, случайно так не совпадает. Это правило появилось после проверки на чужих данных: там такие сети мы раньше пропускали.",
+        sweep=("NET_ACCOUNTS", "счетов-посредников от {}", [2, 3, 5])),
+    "Накопил и вывел": dict(points="75", own=False, rule="Один отправитель за 30 дней прислал от 8 похожих сумм, вместе от 500 000 ₸, а счёт отдал 60–130% накопленного крупными переводами одному или двум людям. Отправителя, который платит 10 и более разным счетам, считаем фирмой и не отмечаем.",
+        help="Показывает, что крупную сумму нарочно провели по частям. В таблице части стоят далеко друг от друга, и вручную их легко не заметить.",
+        limit="Карманные деньги и оплата жилья тоже приходят частями, поэтому сумма начинается от 500 000 ₸ и нужны крупные переводы дальше. Без исключения для фирм правило отмечало бы обычные выплаты магазинам.",
+        sweep=("PILE_PARTS", "похожих сумм от {}", [5, 8, 12])),
     "Карта в двух городах": dict(points="75", own=True, rule="За время между оплатами нельзя доехать на машине или долететь самолётом, и одна из сумм в 2 раза больше обычной или соседней. Отмечаем крупную оплату, даже если она была первой.",
         help="Находит небольшие суммы, на которые другие правила не смотрят, и сразу даёт проверяемый факт: два города и время.",
         limit="Для машины берём 130 км/ч по прямой, для самолёта 900 км/ч и час на аэропорт. Второй факт нужен, потому что один город не может быть причиной высокого риска.",
@@ -124,6 +133,19 @@ def measure_advice(worlds: list, honest: list) -> dict:
     return result
 
 
+def measure_second(worlds: list) -> dict:
+    """Сколько операций схем, которые правила пропустили, нашло второе мнение. Рядом простой способ: взять самые крупные суммы."""
+    result = {"files": len(worlds), "shown": SHOWN * len(worlds), "missed": 0, "model": 0, "biggest": 0}
+    for data in worlds:
+        scored = analyze(data.drop(columns="label")).transactions
+        left = scored[scored["risk_score"] < 70]
+        bad = set(data.loc[data["label"] != "", "transaction_id"]) & set(left["transaction_id"])
+        result["missed"] += len(bad)
+        result["model"] += sum(one["id"] in bad for one in second_look(scored))
+        result["biggest"] += len(bad & set(left.nlargest(SHOWN, "amount")["transaction_id"]))
+    return result
+
+
 def _with_threshold(name: str, value, action):
     """Временно меняем порог. Только для этого скрипта: сайт пороги не трогает."""
     before = getattr(rules, name)
@@ -150,7 +172,7 @@ def build() -> dict:
             sweep.append({"text": text.format(str(value).replace(".", ",")), "found": hits[name], "false": false, "now": value == now})
         signs.append({"name": name, **{key: about[key] for key in ("points", "own", "rule", "help", "limit")}, "demo": demo[name],
                       "planted": (4 if name == "Цепочка посредников" else 2) * len(SEEDS), "found": found[name], "without": less[name], "false_added": wrong - less_wrong, "sweep": sweep})
-    return {"points": POINTS, "signs": signs, "removed": REMOVED, "false": wrong, "advice": measure_advice(worlds, honest)}
+    return {"points": POINTS, "signs": signs, "removed": REMOVED, "false": wrong, "advice": measure_advice(worlds, honest), "second": measure_second(worlds)}
 
 
 if __name__ == "__main__":

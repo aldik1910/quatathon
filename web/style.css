@@ -435,3 +435,15 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (min-width: 1241px) and (max-width: 1560px) { :root[data-page=home] .lang button[aria-pressed=true] { display: none; } }
 /* Вся строка меню с кнопкой «Гид» должна помещаться */
 @media (min-width: 1241px) { :root[data-page=home] .tabs { min-width: max-content; } :root[data-page=home] .top { gap: 10px; } :root[data-page=home] .tabs :is(a, button) { padding-inline: 6.5px; } :root[data-page=home] .tab-split { margin-inline: 4px; } }
+
+/* Какой ответ клиента снимет подозрение */
+.answers-list { list-style: none; margin: 12px 0 0; padding: 0; } .answers-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .answers-list b { font-weight: 600; } .answers-list small { display: block; margin-top: 2px; font-size: 14px; color: var(--mute); }
+.was-now { display: inline-flex; align-items: center; gap: 7px; } .was-now .badge:first-child { opacity: .6; } .advice .glossary { margin-top: 4px; }
+/* Чужие данные и сверка с ответами */
+#why-outside, #why-compare { margin-top: 56px; scroll-margin-top: 90px; } #why-compare { margin-top: 32px; } .outside { padding-block: 6px; }
+.outside-row { display: grid; grid-template-columns: 240px 1fr 210px; gap: 14px 36px; align-items: center; padding: 20px 0; border-top: 1px solid var(--line); } .outside-row:first-child { border-top: 0; } .outside-row h3 { font-size: 18px; } .outside-row .label { margin-bottom: 0; }
+.outside-row .bar { grid-template-columns: 66px 1fr 48px; padding: 5px 0; } .progress.old i { background: var(--edge); } .outside-row dl { display: grid; gap: 10px; margin: 0; } .outside-row dt { font-size: 14px; color: var(--mute); } .outside-row dd { margin: 2px 0 0; white-space: nowrap; }
+.compare-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 28px; margin-top: 8px; } .compare-stats .stat b { font-size: 40px; }
+@media (max-width: 1080px) { .outside-row { grid-template-columns: 1fr; } .outside-row dl { grid-template-columns: auto auto; justify-content: start; gap: 10px 32px; } .compare-stats { grid-template-columns: 1fr 1fr; } }
+.outside { margin-top: 10px; } .compare-stats + .scroll { margin-top: 12px; }
+@media (max-width: 860px) { .outside-row .bar { grid-template-columns: 1fr auto; } .compare-stats .stat b { font-size: 32px; } }

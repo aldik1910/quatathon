@@ -15,6 +15,8 @@ const KINDS = {
   "Сбор и вывод": "Несколько человек прислали деньги на один счёт, потом большая часть быстро ушла дальше.",
   "Дробление": "Вместо одной крупной суммы отправили несколько, каждая чуть ниже круглого порога. Так могут обходить проверку крупных переводов.",
   "Раздача": "Счёт быстро раздал деньги людям, которым раньше не платил, и каждая сумма намного выше его обычной.",
+  "Сеть посредников": "Несколько счетов неделями получают чужие деньги и передают их одному и тому же счёту.",
+  "Накопил и вывел": "Один отправитель много раз прислал похожие суммы, потом счёт отдал их крупными переводами.",
   "Ночная серия": "Ночью с одного счёта подряд отправили деньги разным людям.",
   "Карта в двух городах": "Картой платили в двух далёких городах. За это время доехать из одного в другой нельзя.",
   "Необычная сумма": "Сумма намного больше той, что обычно отправляют с этого счёта.",
@@ -140,7 +142,17 @@ function segmented(name, options, chosen, onpick) {
 const leftOf = item => item.left.reduce((sum, one) => sum + one.amount, 0);
 const signalLine = signal => signal.steps > 1 && signal.steps <= 24 ? h("ol", { class: "signal-line", "aria-hidden": "true" }, Array.from({ length: signal.steps }, (_, i) => h("li", { class: !signal.step || i + 1 < signal.step ? "" : i + 1 === signal.step ? "now" : "after" }, i + 1 === signal.step ? h("span", {}, `сигнал в ${signal.time.slice(11, 16)}`) : null))) : null;
 /* Что говорит за и против клиента и успели бы остановить деньги */
-function adviceView(advice) {
+// Ответы клиента: сервер добавил в данные один факт и посчитал дело заново
+function answersView(answers, risk) {
+  const clears = answers.filter(one => one.score < 70), rest = answers.filter(one => one.score >= 70);
+  return h("div", {}, h("h3", {}, "Какой ответ снимет подозрение"),
+    h("p", { class: "small-text mute" }, "Представили, что клиент это подтвердил документом, и посчитали дело заново. Без документа баллы остаются прежними."),
+    clears.length ? h("ul", { class: "answers-list" }, clears.map(one => h("li", {}, h("span", { class: "was-now" }, badge(risk, true), h("span", { "aria-hidden": "true" }, "→"), badge(one.score, true)),
+      h("div", {}, h("b", {}, one.text), h("small", {}, `Документ: ${one.paper}`)))))
+      : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется высоким. Попросите документы по каждому переводу."),
+    rest.length ? h("details", { class: "glossary" }, h("summary", {}, "Что не поможет само по себе"), h("ul", { class: "reasons" }, rest.map(one => h("li", {}, `${one.text}: останется ${one.score}`)))) : null);
+}
+function adviceView(advice, risk) {
   const { signal, left, bad, good, ask, calm } = advice, side = (title, list, empty) => h("div", {}, h("h4", {}, title), list.length ? h("ul", { class: "reasons" }, list.map(text => h("li", {}, text))) : h("p", { class: "mute" }, empty));
   const dots = signalLine(signal);
   const total = left.reduce((sum, one) => sum + one.amount, 0);
@@ -149,7 +161,7 @@ function adviceView(advice) {
     left.length ? h("div", {}, h("h3", {}, "Где деньги сейчас"), h("p", {}, `По файлу ${money(total)} ещё не ушли дальше. Больше всего на счёте `, accountLink(left[0].account), `: ${money(left[0].amount)}. Начните с него.`), h("p", { class: "small-text mute" }, "Мы видим только операции из файла. Настоящий остаток посмотрите в системе банка.")) : null,
     h("div", { class: "sides" }, side("Настораживает", bad, "Кроме самого признака, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
     calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
-    h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask)));
+    h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask)), answersView(advice.answers, risk));
 }
 function caseCard(item, current) {
   const status = work.outcomes[item.key] || work.statuses[item.key];
@@ -320,7 +332,7 @@ function casesPage(key) {
   refresh();
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
-  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), h("div", { style: "margin-top:12px" }, legend(true))] : []), adviceView(data.advice)]).then(() => { graph.style.minHeight = ""; });
+  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), h("div", { style: "margin-top:12px" }, legend(true))] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; });
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: клиент подтвердил покупку", oninput: () => { work.notes[item.key] = note.value; remember(); } });
   note.value = work.notes[item.key] || "";
   const status = (one = item) => work.statuses[one.key] || state.statuses[0];
@@ -521,16 +533,25 @@ function cryptoPage() {
 function risksPage() {
   const table = h("div", { class: "card" }), side = h("aside", { class: "card side", "aria-label": "Почему такая оценка" }), chips = h("div", { class: "chips", role: "group", "aria-label": "Уровень риска" });
   const inline = matchMedia("(max-width: 1080px)");   // на узком экране причина раскрывается прямо под строкой
-  const isTx = () => query.view === "tx", idOf = row => (isTx() ? row.transaction_id : row.account);
+  const isTx = () => query.view !== "accounts", isSecond = () => query.view === "second", note = h("p", { class: "note-line good", hidden: true }, "Здесь ответ отдельной модели. Она не знает наших правил и просто ищет непохожие на остальные переводы среди тех, что не стали красными. Большинство из них обычные. Баллы и results.csv она не меняет."), idOf = row => (isTx() ? row.transaction_id : row.account);
   const columns = () => (isTx() ? [["risk_score", "Риск"], ["transaction_id", "Операция"], ["sender_account", "От кого"], ["receiver_account", "Кому"], ["amount", "Сумма", "num"], ["timestamp", "Когда"], [null, "Почему"]]
     : [["risk_score", "Риск"], ["account", "Счёт"], ["sent_sum", "Отправил", "num"], ["received_sum", "Получил", "num"], [null, "Почему"]]);
 
   function draw() {
-    const source = isTx() ? state.transactions : state.accounts, text = query.text.trim().toLowerCase();
-    const found = source.filter(row => query.levels.includes(row.risk_level) && (!text || (isTx()
+    note.hidden = !isSecond(); chips.hidden = isSecond();
+    if (isSecond() && !state.second) {
+      const file = state;
+      side.hidden = true;
+      table.replaceChildren(h("p", { class: "mute", role: "status" }, "Ищу необычные операции…"));
+      api("second").then(list => { file.second = list; if (table.isConnected && isSecond()) draw(); }).catch(error => table.replaceChildren(h("p", {}, error.message)));
+      return;
+    }
+    const words = isSecond() ? new Map(state.second.map(one => [one.id, one.words])) : null;
+    const source = isSecond() ? state.second.map(one => state.byId.get(one.id)) : isTx() ? state.transactions : state.accounts, text = query.text.trim().toLowerCase();
+    const found = source.filter(row => (isSecond() || query.levels.includes(row.risk_level)) && (!text || (isTx()
       ? [row.transaction_id, row.sender_account, row.receiver_account, row.city, tr(row.city), row.channel] : [row.account]).some(v => v.toLowerCase().includes(text))));
     const sign = query.down ? -1 : 1, field = query.sort;
-    found.sort((a, b) => sign * (typeof a[field] === "number" ? a[field] - b[field] : String(a[field]).localeCompare(String(b[field]))));
+    if (query.sort !== "odd") found.sort((a, b) => sign * (typeof a[field] === "number" ? a[field] - b[field] : String(a[field]).localeCompare(String(b[field]))));
     const counts = {};
     source.forEach(row => { counts[row.risk_level] = (counts[row.risk_level] || 0) + 1; });
     chips.replaceChildren(...Object.keys(LEVELS).map(level => h("button", { type: "button", class: "chip", "aria-pressed": String(query.levels.includes(level)), onclick: () => {
@@ -558,7 +579,7 @@ function risksPage() {
         query.down = name === query.sort ? !query.down : true; query.sort = name; draw();
       } }, title + (name === query.sort ? (query.down ? " ↓" : " ↑") : "")) : title)))),
     h("tbody", {}, rows.flatMap(row => [h("tr", { class: `pick ${isTx() ? "tx" : "account"}`, "data-id": idOf(row), "aria-selected": String(row === picked), onclick: () => pick(row) },
-      h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish", "aria-expanded": inline.matches ? String(row === picked) : null }, idOf(row))), cells(row), h("td", { class: "why" }, h("span", {}, brief(row.reasons[0])))),
+      h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, h("button", { type: "button", class: "linkish", "aria-expanded": inline.matches ? String(row === picked) : null }, idOf(row))), cells(row), h("td", { class: "why" }, h("span", {}, words ? words.get(row.transaction_id).join(". ") : brief(row.reasons[0])))),
       inline.matches && row === picked ? h("tr", { class: "opened" }, h("td", { colspan: columns().length }, side)) : null].filter(Boolean))))),
     found.length > query.shown ? h("button", { type: "button", class: "btn quiet", style: "margin-top:16px", onclick: () => { query.shown += PAGE_SIZE; draw(); } }, `Показать ещё, всего ${number(found.length)}`) : "");
     side.hidden = !picked;
@@ -566,7 +587,7 @@ function risksPage() {
     if (!picked) return;
     const accounts = isTx() ? [...new Set([picked.sender_account, picked.receiver_account])] : [picked.account];
     const age = picked.sender_account_age_days;
-    side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), scoreView(picked.risk_score), reasonsView(picked.reasons),
+    side.replaceChildren(...[h("h3", {}, `${isTx() ? "Операция" : "Счёт"} ${idOf(picked)}`), words && h("div", {}, h("h4", {}, "Что необычно"), reasonsView(words.get(picked.transaction_id)), h("h4", {}, "Что сказали правила")), scoreView(picked.risk_score), reasonsView(picked.reasons),
       isTx() && h("p", { class: "small-text mute" }, `${moment(picked.timestamp)}. ${picked.city}, канал: ${CHANNELS[picked.channel] || picked.channel}. Счёту отправителя ${age === null ? "неизвестно сколько дней" : plural(age, "день", "дня", "дней")}.`),
       !isTx() && h("p", { class: "small-text mute" }, `Отправил ${plural(picked.sent_count, "раз", "раза", "раз")}, получил ${plural(picked.received_count, "раз", "раза", "раз")}.`),
       isTx() ? explainRiskiest(accounts) : explainBox(picked.account),
@@ -584,9 +605,9 @@ function risksPage() {
       query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] };
       show(); document.querySelector(".side").scrollIntoView({ block: "center" });
     })),
-    h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"]], query.view, value => {
-      query = { ...query, view: value, sort: "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
-    }), chips), search), markedView(), board));
+    h("div", { class: "tools" }, h("div", { class: "row" }, segmented("Что показать", [["tx", "Операции"], ["accounts", "Счета"], ["second", "Второе мнение"]], query.view, value => {
+      query = { ...query, view: value, sort: value === "second" ? "odd" : "risk_score", down: true, picked: null, shown: PAGE_SIZE }; draw();
+    }), chips), search), note, markedView(), board));
 }
 
 /* Граф */
@@ -654,6 +675,52 @@ function signCard(sign, opened) {
       h("tbody", {}, sign.sweep.map(step => h("tr", { class: step.now ? "now" : null }, h("td", {}, step.text, step.now ? h("b", {}, ", сейчас") : null),
         h("td", { class: "num" }, `${step.found} из ${sign.planted}`), h("td", { class: "num" }, number(step.false))))))));
 }
+/* Чужие данные: схемы в них спрятали другие люди */
+function outsideView(data) {
+  const share = (part, all) => `${Math.round(part / all * 100)}%`;
+  return h("div", { class: "stack", id: "why-outside" }, h("h2", {}, "Проверка на чужих данных"),
+    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли три открытых набора, где их спрятали другие люди. В двух банках правила сначала почти ничего не нашли. Мы разобрались почему, добавили «Сеть посредников» и «Накопил и вывел» и проверили ещё раз."),
+    h("div", { class: "card outside" }, data.sets.map(one => h("div", { class: "outside-row" },
+      h("div", {}, h("h3", {}, one.name), h("p", { class: "mute small-text" }, `${number(one.operations)} переводов. ${one.tuned ? "По этой части настраивали правила" : "По этой части правила не настраивали"}`)),
+      h("div", {}, h("span", { class: "label" }, one.what === "счетов" ? "Нашли подозрительных счетов" : "Нашли подозрительных операций"), ["before", "now"].map(when => h("div", { class: "bar" }, h("span", {}, when === "now" ? "Сейчас" : "Раньше"),
+        h("div", { class: "progress" + (when === "now" ? "" : " old") }, h("i", { style: `width:${one[when].hits / one[when].bad * 100}%` })), h("span", {}, share(one[when].hits, one[when].bad))))),
+      h("dl", {}, h("div", {}, h("dt", {}, "Верных среди отмеченных"), h("dd", {}, `${share(one.before.hits, one.before.flagged)} → `, h("b", {}, share(one.now.hits, one.now.flagged)))), h("div", {}, h("dt", {}, "Нашли"), h("dd", {}, `${number(one.now.hits)} из ${number(one.now.bad)}`)))))),
+    h("details", { class: "glossary" }, h("summary", {}, "Чего мы не находим и откуда данные"),
+      h("ul", { class: "reasons" }, data.cannot.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why))),
+      h("p", { class: "small-text mute" }, "Все переводы в наборах вымышленные, настоящих клиентов там нет. Суммы перевели в тенге по примерному курсу. Общий результат финтех-банка мы видели дважды, поэтому он мог немного повлиять на правила."),
+      h("ul", { class: "small-text" }, [...new Map(data.sets.map(one => [one.source, one.license]))].map(([source, license]) => h("li", {}, h("a", { href: "https://huggingface.co/datasets/" + source, target: "_blank", rel: "noopener" }, source), `, ${license}`)))));
+}
+/* Сверка с файлом ответов: ответы только сравниваем, баллы от них не меняются */
+let compared = null;   // { bank, name, data }
+function compareBox() {
+  const place = h("div", {}), input = h("input", { type: "file", accept: ".csv,text/csv", hidden: true });
+  const button = h("button", { type: "button", class: "btn", onclick: () => input.click() }, "Загрузить ответы, CSV");
+  const list = (title, ids, total) => ids.length ? h("details", { class: "glossary" }, h("summary", {}, `${title}: ${number(total)}`), total > ids.length ? h("p", { class: "small-text mute" }, `Показаны первые ${ids.length}.`) : null, rowsTable(ids)) : null;
+  function draw() {
+    if (!compared || compared.bank !== state.file) { place.replaceChildren(); return; }
+    const { data, name } = compared, { now } = data, share = (part, all) => all ? `${Math.round(part / all * 100)}%` : "–";
+    place.replaceChildren(h("div", { class: "stack" }, h("p", { class: "small-text mute" }, `Файл ${name}: `, data.how, data.unknown ? ` Номеров, которых нет в открытом файле: ${number(data.unknown)}.` : ""),
+      h("div", { class: "compare-stats" }, [[share(now.hits, data.suspicious), `нашли ${number(now.hits)} из ${number(data.suspicious)} подозрительных`], [share(now.hits, now.flagged), `верных среди ${number(now.flagged)} отмеченных`], [number(now.missed), "пропустили"], [number(now.false), "отметили зря"]]
+        .map(([value, text]) => h("div", { class: "stat" }, h("b", {}, value), h("span", { class: "mute" }, text)))),
+      h("div", { class: "scroll" }, h("table", { class: "sweep" }, h("thead", {}, h("tr", {}, h("th", {}, "Если высоким считать риск"), ["Нашли", "Пропустили", "Отметили зря"].map(text => h("th", { class: "num" }, text)))),
+        h("tbody", {}, data.limits.map(one => h("tr", { class: one.limit === 70 ? "now" : null }, h("td", {}, `от ${one.limit}`, one.limit === 70 ? h("b", {}, ", сейчас") : null), [one.hits, one.missed, one.false].map(value => h("td", { class: "num" }, number(value)))))))),
+      list("Пропустили", data.missed, now.missed), list("Отметили зря", data.false, now.false)));
+  }
+  input.onchange = async () => {
+    const file = input.files[0], form = new FormData(), bank = state.file, text = button.textContent;
+    input.value = "";
+    if (!file) return;
+    form.append("file", bank); form.append("answers", file, "answers.csv");
+    button.disabled = true; button.textContent = "Сверяю…";
+    try { compared = { bank, name: file.name, data: await (await ask("/api/compare", { method: "POST", body: form })).json() }; draw(); } catch (error) { place.replaceChildren(h("p", { class: "note-line bad", role: "alert" }, error.message)); }
+    button.disabled = false; button.textContent = text;
+  };
+  draw();
+  return h("div", { class: "card stack", id: "why-compare" }, h("h2", {}, "Сверка с файлом ответов"),
+    h("p", {}, "Если у вас уже есть ответы к открытому файлу, загрузите их и сразу увидите, что система нашла, пропустила и отметила зря."),
+    h("p", { class: "small-text mute" }, "Нужны две колонки: transaction_id и label, где 1 это подозрительная операция, а 0 обычная. Подойдёт и просто список номеров. Ответы мы только сравниваем: баллы от них не меняются, файл не сохраняется."),
+    h("div", { class: "row" }, button, input), place);
+}
 function signsView(data, chosen) {
   return h("div", { class: "stack signs" },
     h("div", {}, h("h2", { id: "why-points" }, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
@@ -662,13 +729,15 @@ function signsView(data, chosen) {
     h("div", { class: "card stack" }, h("h3", {}, "Помощь внутри дела"),
       h("ul", { class: "reasons" },
         h("li", {}, h("b", {}, "Успели бы остановить. "), `Мы проиграли файл кейса по порядку времени, без знания будущего. В ${data.advice.demo.early} из ${data.advice.demo.schemes} схем сигнал пришёл бы раньше последнего перевода.`),
-        h("li", {}, h("b", {}, "Возможно, обычный перевод. "), `Из ${data.advice.honest[1]} честных дел, которые система подняла зря, отметку получили ${data.advice.honest[0]}. Из ${data.advice.schemes[1]} дел со схемами её ошибочно получили ${data.advice.schemes[0]}. Это наши придуманные файлы: если мошенник купит старый счёт с историей, отметка может ошибиться, поэтому баллы она не снижает.`))),
+        h("li", {}, h("b", {}, "Возможно, обычный перевод. "), `Из ${data.advice.honest[1]} честных дел, которые система подняла зря, отметку получили ${data.advice.honest[0]}. Из ${data.advice.schemes[1]} дел со схемами её ошибочно получили ${data.advice.schemes[0]}. Это наши придуманные файлы: если мошенник купит старый счёт с историей, отметка может ошибиться, поэтому баллы она не снижает.`),
+        h("li", {}, h("b", {}, "Второе мнение. "), `Отдельная модель показывает по 10 необычных операций на файл из тех, что не стали красными. В ${data.second.files} файлах правила пропустили ${number(data.second.missed)} операций схем, модель подсказала ${data.second.model} из них, а простой список самых крупных сумм ${data.second.biggest}. Остальные её подсказки обычные переводы, поэтому на баллы она не влияет.`))),
     data.signs.map(sign => signCard(sign, sign.name === chosen)),
     h("div", { class: "card stack" }, h("h3", { id: "why-removed" }, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
       h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
 }
 function checkPage(chosen) {
-  const result = h("div", {}), signs = h("div", {});
+  const result = h("div", {}), signs = h("div", {}), outside = h("div", {}), compareCard = compareBox();
+  api("outside").then(data => outside.replaceChildren(outsideView(data))).catch(error => outside.replaceChildren(h("p", {}, error.message)));
   api("signs").then(data => {
     signs.replaceChildren(signsView(data, chosen));
     const card = chosen && document.getElementById("sign-" + chosen);
@@ -701,8 +770,8 @@ function checkPage(chosen) {
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
     h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()),
-    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
-      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, signs));
+    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Чужие данные", () => outside], ["Сверка с ответами", () => compareCard], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
+      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, outside, compareCard, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
 
