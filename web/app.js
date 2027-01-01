@@ -117,6 +117,8 @@ function say(text, kind = "", action = null) {
 // Время по часам компьютера, до минуты: 2027-01-05T14:30
 const clockNow = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 // Та же фраза в PDF: history_line в trace_lite/cases.py
+// Кто проверяет: имя одно на все дела, подписывает новые записи в истории
+const analyst = () => { try { return localStorage.getItem("outflow-analyst") || ""; } catch (error) { return ""; } };
 const historyLine = ({ before, after }) => !before ? `Поставлен вывод «${after}»` : after ? `Вывод изменён: был «${before}», стал «${after}»` : `Вывод «${before}» отменён`;
 // Память браузера: статусы и заметки переживут обновление страницы
 function remember() {
@@ -345,7 +347,15 @@ function fieldView() {
     h("p", {}, `Все цепочки нашли ${one.all} из ${test.people} человек.`), one.seconds === null ? null : h("p", {}, `Медианное время ${minutes(one.seconds)}.`));
   return [h("h2", { class: "own-title" }, "Вручную и на сайте"),
     h("p", { class: "lead" }, `Наш небольшой замер на учебных данных: ${plural(test.people, "человек", "человека", "человек")} не из команды, по 10 минут на задание.`),
-    h("div", { class: "how field-test" }, card("В Excel", test.excel), card("На сайте", test.site))];
+    h("div", { class: "how field-test" }, card("В Excel", test.excel), card("На сайте", test.site)), savedTime(test)].filter(Boolean);
+}
+// Сколько часов это даёт. Считаем только по замеру, число проверок человек ставит своё
+function savedTime({ excel, site }) {
+  if (!excel.seconds || !site.seconds || excel.seconds <= site.seconds) return null;
+  const answer = h("b", {}), count = h("input", { class: "field", id: "checks", type: "number", min: 1, max: 100000, value: 100, oninput: () => draw() });
+  const draw = () => { answer.textContent = `Экономия: ${number(Math.round((excel.seconds - site.seconds) * Math.max(0, Number(count.value) || 0) / 3600))} ч в месяц`; };
+  draw();
+  return h("div", { class: "card saved-time" }, h("label", { for: "checks" }, "Сколько таких проверок в месяц"), count, answer, h("p", { class: "small-text mute" }, "Это оценка по нашему замеру на учебных данных, в банке время может быть другим."));
 }
 function numbersBand() {
   const { transactions: tx, accounts, cases } = state, risky = tx.filter(t => t.risk_score >= 70).length;
@@ -414,7 +424,9 @@ function casesPage(key) {
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
   const noteBox = h("div", { class: "work", hidden: onPhone() && !note.value.trim() },   // на телефоне поле открывает кнопка «Написать заметку»
-    h("div", {}, h("label", { class: "label", for: "note" }, "Заметка: почему вы так решили"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу.")));
+    h("div", {}, h("label", { class: "label", for: "note" }, "Заметка: почему вы так решили"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу.")),
+    h("div", { class: "who" }, h("label", { class: "label", for: "who" }, "Кто проверяет"), h("input", { class: "field", id: "who", type: "text", maxlength: 60, autocomplete: "off", value: analyst(), placeholder: "Имя или табельный номер",
+      oninput: event => { try { localStorage.setItem("outflow-analyst", event.target.value.trim()); } catch (error) { /* запоминать негде */ } } }), h("p", { class: "small-text mute hint" }, "Этим именем подпишем новые выводы в истории дела.")));
   // Вывод и «почему» рядом: из полосы вывода кнопка ведёт прямо в поле заметки
   const toNote = h("button", { type: "button", class: "btn to-note", onclick: () => { noteBox.hidden = false; note.focus({ preventScroll: true }); note.scrollIntoView({ block: "center", behavior: calmMotion.matches ? "auto" : "smooth" }); } });
   function noteLink() { toNote.textContent = tr(note.value.trim() ? "Заметка записана" : "Написать заметку"); toNote.classList.toggle("written", !!note.value.trim()); }
@@ -424,7 +436,7 @@ function casesPage(key) {
   const outcomeBox = h("div", { class: "decision wait" });
   function decide(nextStatus, outcome) {
     const wasClosed = status() === "Закрыто", before = work.outcomes[item.key] || "", after = outcome || "";
-    if (before !== after) (work.history[item.key] ||= []).push({ at: clockNow(), before, after });
+    if (before !== after) (work.history[item.key] ||= []).push({ at: clockNow(), before, after, who: analyst() });
     work.statuses[item.key] = nextStatus;
     if (outcome) work.outcomes[item.key] = outcome; else delete work.outcomes[item.key];
     remember(); refresh(); drawDecision(); drawHistory();
@@ -443,7 +455,7 @@ function casesPage(key) {
   function drawHistory() {
     const steps = work.history[item.key] || [];
     historyBox.hidden = !steps.length;
-    historyBox.replaceChildren(h("h3", {}, "История дела"), h("ol", {}, steps.map(step => h("li", {}, h("time", { datetime: step.at }, moment(step.at)), h("span", {}, historyLine(step))))),
+    historyBox.replaceChildren(h("h3", {}, "История дела"), h("ol", {}, steps.map(step => h("li", {}, h("time", { datetime: step.at }, moment(step.at)), h("span", {}, step.who ? h("b", {}, `${step.who} `) : null, historyLine(step))))),
       h("p", { class: "small-text mute" }, "Время по часам этого компьютера. История хранится в этом браузере и попадёт в PDF по делу."));
   }
   drawDecision(); drawHistory();
