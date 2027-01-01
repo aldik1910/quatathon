@@ -420,3 +420,12 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
   .tx-list td:nth-child(4) { grid-area: 2 / 2; } .tx-list td:nth-child(5) { grid-area: 2 / 3 / 3 / 5; } .tx-list td:nth-child(5)::before { content: "→ "; color: var(--mute); }
   .tx-list td:nth-child(6) { grid-area: 1 / 4; } .tx-list td.why { grid-column: 1 / -1; min-width: 0; margin-top: 4px; }
 }
+/* Переключатель языка */
+.lang { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-s); background: var(--alt); }
+.lang button { min-width: 42px; min-height: 36px; padding: 0 7px; border: 0; border-radius: calc(var(--r-s) - 2px); background: transparent; color: inherit; font: 600 13px/1 Onest, sans-serif; cursor: pointer; }
+.lang button[aria-pressed=true] { background: var(--ink); color: var(--card); }
+.translating body { visibility: hidden; }
+@media (min-width: 1241px) { :root[data-page=work] .right { flex-wrap: wrap; } :root[data-page=work] .lang { flex: 1; } :root[data-page=work] .lang button { flex: 1; } :root[data-page=work] .right .btn { flex: 1 0 100%; order: 3; } }
+/* Где в меню тесно, видна только кнопка второго языка */
+@media (max-width: 1240px) { .lang button[aria-pressed=true] { display: none; } }
+@media (min-width: 1241px) and (max-width: 1560px) { :root[data-page=home] .lang button[aria-pressed=true] { display: none; } :root[data-page=home][lang=kk] .tabs a { padding-inline: 10px; } }

@@ -75,7 +75,7 @@ const readFile = () => storage("readonly", files => files.get("own"));
 const forgetFile = () => storage("readwrite", files => files.delete("own"));
 
 async function send(url, options) {
-  try { return await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте интернет и попробуйте ещё раз. Если программа запущена на вашем компьютере, проверьте, что она не закрылась."); }
+  try { return await fetch(url, { ...options, headers: { ...options?.headers, "X-Lang": siteLang } }); } catch (error) { throw new Error("Сервер не отвечает. Проверьте интернет и попробуйте ещё раз. Если программа запущена на вашем компьютере, проверьте, что она не закрылась."); }
 }
 // Большой файл сжимаем перед отправкой: у Vercel запрос не больше 4,5 МБ
 async function packed(file) {
@@ -339,7 +339,7 @@ function casesPage(key) {
     outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)),
       h("p", { class: "small-text mute hint" + (outcome ? "" : " first"), role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в отчёт PDF.") : "Дело закроется само, а с «Нужны документы» останется в работе."),
       outcome || status() !== state.statuses[0] ? h("div", { class: "row" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
-    if (inside) [...outcomeBox.querySelectorAll("button")].find(b => b.textContent === pressed)?.focus({ preventScroll: true });
+    if (inside) [...outcomeBox.querySelectorAll("button")].find(b => tr(b.textContent) === pressed)?.focus({ preventScroll: true });
   }
   drawDecision();
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
@@ -451,7 +451,7 @@ function askBox() {
   if (asked.data) drawAnswer(asked.data);
   return h("form", { class: "card stack ask-box", onsubmit: event => { event.preventDefault(); if (input.value.trim()) send(input.value.trim()); } },
     h("label", { class: "label", for: "ask" }, "Спросите о файле своими словами"), h("div", { class: "ask-line" }, input, button),
-    h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(text) }, text))), out);
+    h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(tr(text)) }, text))), out);
 }
 function assistantPage(id) {
   const account = state.accountById.has(id) ? id : state.accounts[0].account, row = state.accountById.get(account);
@@ -528,7 +528,7 @@ function risksPage() {
   function draw() {
     const source = isTx() ? state.transactions : state.accounts, text = query.text.trim().toLowerCase();
     const found = source.filter(row => query.levels.includes(row.risk_level) && (!text || (isTx()
-      ? [row.transaction_id, row.sender_account, row.receiver_account, row.city, row.channel] : [row.account]).some(v => v.toLowerCase().includes(text))));
+      ? [row.transaction_id, row.sender_account, row.receiver_account, row.city, tr(row.city), row.channel] : [row.account]).some(v => v.toLowerCase().includes(text))));
     const sign = query.down ? -1 : 1, field = query.sort;
     found.sort((a, b) => sign * (typeof a[field] === "number" ? a[field] - b[field] : String(a[field]).localeCompare(String(b[field]))));
     const counts = {};
@@ -819,4 +819,4 @@ async function start() {
   open(await (await ask("/api/file")).json());
   show();
 }
-start().catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
+langReady.then(start).catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
