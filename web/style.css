@@ -462,12 +462,16 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 1080px) { .outside-row { grid-template-columns: 1fr; } .outside-row dl { grid-template-columns: auto auto; justify-content: start; gap: 10px 32px; } .compare-stats { grid-template-columns: 1fr 1fr; } }
 .outside { margin-top: 10px; } .compare-stats + .scroll { margin-top: 12px; }
 @media (max-width: 860px) { .outside-row .bar { grid-template-columns: 1fr auto; } .compare-stats .stat b { font-size: 32px; } }
-/* Гид в колонке меню стоит во всю ширину, а на телефоне держится в углу под большим пальцем */
+/* Гид в колонке меню стоит во всю ширину, а на телефоне в шапке рядом с загрузкой: там он не закрывает текст */
 @media (min-width: 1241px) { :root[data-page=work] .guide-button { flex: 1 0 100%; } }
+.theme-row { display: none; }
 @media (max-width: 860px) {
-  .guide-button { --wave: #0f1316; position: fixed; right: 14px; bottom: 14px; min-height: 48px; padding: 0 18px 0 13px; background: #0f1316; color: #fff; box-shadow: 0 0 0 2px #fcfdfd, 0 10px 26px rgb(8 10 13 / .36); }
-  :root .guide-button .short { display: none; } :root .guide-button .long { display: inline; } footer { padding-bottom: 80px; }
+  .wrap.top { padding-inline: 14px; gap: 6px; } .top .right { gap: 6px; } #theme, .guide-button svg { display: none; } .guide-button { min-height: 42px; padding: 0 13px; font-size: var(--small); } :root[data-page] .guide-button .short { display: inline; } :root[data-page] .guide-button .long { display: none; } .top .right .btn { padding-inline: 10px; } .top .brand { font-size: 27px; }
+  .top .theme { width: 40px; }
+  .theme-row { display: block; grid-column: 1 / -1; min-height: 50px; margin-top: 10px; border: 1px solid var(--edge); border-radius: var(--r-s); background: transparent; color: inherit; font-size: var(--control); font-weight: 500; }
 }
 /* Вопросы клиенту: кому, кнопка и текст письма */
 .to-client { display: grid; gap: 12px; margin-top: 16px; justify-items: start; } .to-client .seg { flex-wrap: wrap; max-width: 100%; } .advice .to-client p { margin-top: 0; }
 .to-client summary { cursor: pointer; padding: 6px 0; } .letter { display: grid; gap: 8px; margin-top: 8px; padding: 16px 18px; border-left: 3px solid var(--line); background: var(--sheet, var(--mid-soft)); user-select: text; } .letter ol { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+@media (max-width: 380px) { .top .brand { font-size: 25px !important; } .top .right { gap: 4px; } .top .right .btn { padding-inline: 7px; font-size: 13.5px; } .guide-button { padding-inline: 10px; } .top .theme, .top .lang button { width: 36px; min-width: 36px; padding-inline: 2px; } }
+@media (max-width: 350px) { .top .brand { font-size: 21px !important; } .wrap.top { padding-inline: 8px; gap: 4px; } .top .right { gap: 3px; } .top .right .btn { padding-inline: 5px; font-size: 12.5px; } .guide-button { padding-inline: 7px; } }
