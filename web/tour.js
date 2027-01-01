@@ -65,7 +65,8 @@ function startGuide(now = 0) {
 // Облачко со стрелкой: показывает новичку, где кнопка гида
 let guideTip = null;
 function hideTip() { if (guideTip) guideTip.remove(); guideTip = null; }
-function showTip(text, onclick = hideTip) {
+// Кнопка вверху: облачко под ней закрыло бы заголовок, поэтому пишем у нижнего края, где искать кнопку
+function showTip(text, onclick = hideTip, textBelow = text) {
   hideTip();
   const tip = guideTip = h("button", { type: "button", class: "guide-tip", onclick }, text);
   document.body.append(tip);
@@ -73,9 +74,11 @@ function showTip(text, onclick = hideTip) {
   (function follow() {   // меню на главной и в разделах стоит по-разному, поэтому облачко держится за кнопку
     if (!tip.isConnected) return;
     const place = guideButton.getBoundingClientRect(), middle = place.left + place.width / 2, above = place.top > innerHeight / 2;
+    tip.classList.toggle("down", !above);
+    if (tip.textContent !== (above ? text : textBelow)) tip.textContent = above ? text : textBelow;
     const left = clamp(middle - tip.offsetWidth / 2, 12, document.documentElement.clientWidth - tip.offsetWidth - 12);
     tip.classList.toggle("above", above);
-    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : place.bottom + 14) + "px";
+    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : innerHeight - tip.offsetHeight - 24) + "px";
     tip.style.setProperty("--arrow-x", middle - left + "px");
     requestAnimationFrame(follow);
   })();
@@ -96,7 +99,7 @@ function endTour() {
   if (tour) tour.box.remove();
   if (tour && tour.light) {
     tour.light.remove();
-    if (firstVisit()) showTip("Запутаетесь? Гид всегда здесь.");
+    if (firstVisit()) showTip("Запутаетесь? Гид всегда здесь.", hideTip, "Запутаетесь? Нажмите «Гид» вверху.");
     guideButton.classList.remove("new");
     try { localStorage.setItem("outflow-guide", "seen"); } catch (error) { /* запоминать негде */ }
   }

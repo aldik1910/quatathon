@@ -64,7 +64,8 @@ function juryPage() {
     const place = h("div", {});
     stage.replaceChildren(hallVerdict(data, DUEL_WORDS[data.verdict]),
       h("div", { class: "card hall-code" }, h("p", {}, "Код вашей схемы. Назовите его ведущему:"), h("b", {}, hallCode(setup))),
-      hallWeak(data, setup), h("button", { type: "button", class: "btn", onclick: again }, "Сыграть ещё раз"), place, ...duelDetails(data));
+      ...[hallWeak(data, setup)].filter(Boolean),   // пойманной схеме совета нет, а replaceChildren написал бы на экране «null»
+      h("button", { type: "button", class: "btn", onclick: again }, "Сыграть ещё раз"), place, ...duelDetails(data));
     scrollTo(0, 0);
     try {   // ход сделан, теперь карту можно показать
       const map = await duelPost("duel/map", hallPack(setup)), row = setup.plan === "spread" ? map.across.indexOf(setup.people) : setup.fee;
