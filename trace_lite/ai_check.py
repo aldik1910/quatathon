@@ -264,6 +264,8 @@ def main():
     print(f"Вопросов без ИИ поняла верно: {sum(one['alone'] for one in data['questions'])} из {len(QUESTIONS)}.")
     if not assistant.has_key() and sys.stdin.isatty() and sys.stdout.isatty():
         enter_key()
+    elif assistant.has_key() and not enter_key(lambda text, keys=iter([os.environ[assistant.KEY]]): next(keys, "")):   # ключ уже передан командой
+        return
     if not assistant.has_key():
         print("Ключа нет, поэтому ответы Gemini не проверяли.")
         return
