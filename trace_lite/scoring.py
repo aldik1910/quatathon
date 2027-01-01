@@ -65,4 +65,6 @@ def analyze(df: pd.DataFrame, without: tuple = ()) -> Analysis:
 def results_csv(analysis: Analysis) -> str:
     """Файл для жюри: ровно две колонки, те же оценки, что в интерфейсе."""
     table = analysis.transactions[["transaction_id", "risk_score"]].sort_values("transaction_id")
+    # Номер вида «=ССЫЛКА(...)» Excel выполнил бы как формулу, с апострофом это просто текст
+    table["transaction_id"] = table["transaction_id"].str.replace(r"^(?=[=+\-@\t\r])", "'", regex=True)
     return table.to_csv(index=False, lineterminator="\n")
