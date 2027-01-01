@@ -63,6 +63,10 @@ LIVED = re.compile(r"полугод|\b(?:обычн|стар)\w*\s+сч[её]т|
 FIRST = re.compile(r"\bперв|\bалғашқы|\bбірінші", re.IGNORECASE)
 # По-казахски сторону показывает окончание: «[С1] шотынан» это с него, «[С2] шотына» на него
 KAZAKH_SIDE = re.compile(r"(\[С\d+\])\s+шот(ынан|ына|ы)\b")
+# Здесь начинается рассказ о другом переводе: «… алды, ал [С3] шотына …»
+KAZAKH_BREAK = re.compile(r", ал\b|→|\b(?:алды|алып|түсті|түсіп|жіберді|аударды|аударып|кейін|соң)\b")
+LATIN_CODE = re.compile(r"\[\s*([CСOО])\s*(\d+)\s*\]")   # Gemini иногда пишет [C1] латинской буквой
+IS_LIVED = re.compile(r"(\[С\d+\])(?:\s+шот\w*)?(?:\s*[-–—]|\s+это|\s+является)?\s+(?:кәдімгі\s+шот|(?:обычн|стар)\w*\s+сч[её]т)", re.IGNORECASE)
 KAZAKH_OPERATION = re.compile(r"(\[О\d+\])\s+операция\w*(?:\s+(?:бойынша|арқылы))?[^,;\[]*$", re.IGNORECASE)
 # «Новый получатель» значит, что ему не платил этот отправитель, а не что он сам никому не платил
 IDLE_RECEIVER = re.compile(r"\bалушы(?:сы)?\b[^.;]{0,30}?\bбұрын\S*\s+(?:\w+\s+){0,2}аударым жасама", re.IGNORECASE)
@@ -98,6 +102,8 @@ KAZAKH = """
 - «Получатель новый» пиши как «жіберуші бұл алушыға бұрын ақша аудармаған». Не пиши, что сам получатель раньше не делал переводов.
 - Деньги пришли на счёт: «шотына түсті». Деньги ушли со счёта: «шотынан жіберілді». Не называй входящий перевод исходящим.
 - «Обычный счёт» пиши как «кәдімгі шот», «первый отправитель» как «алғашқы жіберуші».
+- «Он может быть пострадавшим» пиши как «оның өзі зардап шеккен болуы мүмкін». Слов с «алаяқ», «кінәлі» и «қылмыс» в справке быть не должно.
+- Коды переписывай точно как в подсказке. В каждом абзаце о переводах ставь код операции, например «[О1] операциясында».
 - Каждую операцию называй отдельно, без диапазонов вроде «[О1]–[О5]».
 - Справку читает аналитик, а не владелец счёта: не пиши «шотыңыз» и «сіздің».
 - Названия схем: Цепочка посредников «Делдалдар тізбегі», Кольцо «Шеңбер», Разделили и собрали «Бөліп, қайта жинау», Сбор и вывод «Жинап, шығарып алу», Ночная серия «Түнгі серия», Дробление «Бөлшектеу», Раздача «Тарату», Карта в двух городах «Екі қаладағы карта», Необычная сумма «Әдеттен тыс сома»."""
@@ -283,9 +289,11 @@ def _kazakh_sides(sentence: str) -> list[tuple]:
     while i + 1 < len(found):
         one, two = found[i], found[i + 1]
         kinds, between = (one[2], two[2]), sentence[one.end():two.start()]
-        if kinds == ("ынан", "ына") or kinds == ("ы", "ына") and "," not in between:
+        # За счётом-получателем идёт ещё одно «шотына» из той же фразы: тогда пара начинается со второго счёта
+        longer = i + 2 < len(found) and found[i + 2][2] == "ына" and not KAZAKH_BREAK.search(sentence[two.end():found[i + 2].start()])
+        if kinds == ("ынан", "ына") and not KAZAKH_BREAK.search(between) or kinds == ("ы", "ына") and "," not in between:
             pairs.append((one[1], two[1], one.start(), two.end()))
-        elif kinds in (("ына", "ынан"), ("ы", "ынан")) and "," not in between and not (i + 2 < len(found) and found[i + 2][2] == "ына"):
+        elif kinds in (("ына", "ынан"), ("ы", "ынан")) and "," not in between and not longer:
             pairs.append((two[1], one[1], one.start(), two.end()))
         else:
             i += 1
@@ -321,7 +329,7 @@ def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
     used = {code for code in CODE.findall(sentence) if code.startswith("[С")}
     if advice and LIVED.search(sentence):
         known = {codes.code["С", name] for one in advice for name in one["lived"]} | {codes.code["С", name] for one in advice for text in one["good"] for name in re.findall(r"\w+", text) if ("С", name) in codes.code}
-        if used - known - firsts - {owner}:
+        if used - known - firsts - {owner} or set(IS_LIVED.findall(sentence)) - known:
             return "обычным назван счёт, о котором это не известно"
     if owner not in firsts and not used & firsts and not FIRST.search(sentence):
         for one in advice:
@@ -329,6 +337,11 @@ def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
                 if all(city[:-1].lower() in sentence.lower() or CITY_IN_KAZAKH.get(city, city).lower() in sentence.lower() for city in cities):
                     return "город первого отправителя приписан другому счёту"
     return ""
+
+
+def _codes(answer: str) -> str:
+    """Буквы в кодах делаем русскими: по виду латинские такие же."""
+    return LATIN_CODE.sub(lambda code: f"[{'С' if code[1] in 'CС' else 'О'}{code[2]}]", answer)
 
 
 def problem(answer: str, facts: str, codes: Codes) -> str:
@@ -425,11 +438,11 @@ def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
         return problem(answer, text, codes) or mixed_up(answer, facts, codes)
     started, first, refused = time.monotonic(), "", ""
     try:
-        answer = ask(text)
+        answer = _codes(ask(text))
         wrong = check(answer)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
             first, refused = wrong, codes.show(CODE.sub(lambda code: code.group() if code.group() in codes.real else "?", answer))
-            answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
+            answer = _codes(ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки."))
             wrong = check(answer)
     except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")

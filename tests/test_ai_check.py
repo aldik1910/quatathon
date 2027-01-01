@@ -73,6 +73,11 @@ def test_facts_are_about_right_person(demo, account, text, good):
     ("ACC0188", "T000768 операциясында ACC0005 шотынан ACC0188 шотына 214 000 ₸ түсті.", False),
     # Фраза из настоящего ответа Gemini: новым получатель бывает для отправителя, а не сам по себе
     ("ACC0027", "T000507: ACC0069 алушысы бұрын-соңды аударым жасамаған жаңа тұлға болып табылады.", False),
+    # Верная фраза о двух переводах сразу, раньше её отклоняли
+    ("ACC0005", "ACC0005 шоты T000762 операциясында ACC0018 шотынан 209 800 ₸ алды, ал T000768 операциясында ACC0188 шотына 207 700 ₸ жіберді.", True),
+    ("ACC0007", "T000758 операциясында ACC0007 шотынан шыққан ақша ACC0188 → ACC0007 → ACC0018 → ACC0005 → ACC0188 тізбегімен қайтадан ACC0188 шотына оралды.", True),
+    ("ACC0058", "Клиент пайдасына ACC0188 шотының кәдімгі шот екені дәлел бола алады (T000691).", False),
+    ("ACC0058", "Клиент пайдасына ACC0058 шотының кәдімгі шот екені дәлел бола алады (T000691).", True),
     ("ACC0027", "T000507: жіберуші бұл алушыға бұрын ақша аудармаған.", True)])
 def test_kazakh_facts(demo, account, text, good):
     verdict = ai_check.recheck(demo[2], {account: {"text": text}})[account]
@@ -100,6 +105,13 @@ def test_question_keeps_direction(demo, monkeypatch):
     lost = search.answer("24 қарашадағы күдікті дүниелер", demo[0], demo[1], ask=ask({"date_from": "2026-11-24", "date_to": "2026-11-24"}))
     assert lost["by_ai"] and "высокий риск" in lost["understood"]   # слово «күдікті» программа прочитала сама
     assert "денег на [С1]" in seen[0] and "с [С1] на [С2], а потом опять на [С2]" in seen[1] and "223" not in "".join(seen)
+
+
+def test_latin_codes_are_read(demo, monkeypatch):
+    """Gemini иногда пишет коды латинскими буквами, на вид они такие же."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    draft = assistant.explain(demo[2][0], ask=lambda text: "Смотрите [O1] и [C1].")
+    assert draft.by_ai and "[" not in draft.text and "ACC0" in draft.text
 
 
 def test_broken_reply_is_asked_again(demo, monkeypatch):

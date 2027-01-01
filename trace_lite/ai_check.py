@@ -213,8 +213,12 @@ def build(saved: dict | None = None) -> dict:
     old = saved.get("ai") if saved and saved.get("version") == version() else None
     # Первый замер не выбрасываем: по нему видно, что мы исправили. Новой сверкой проверяем и его справки
     first = saved and (saved.get("first") or (None if old else saved.get("ai")))
+    past_kk = list(saved.get("past_kk") or []) if saved else []
     if old and old.get("rules_kk") != version_kk():   # указания для казахского менялись отдельно от русских
-        old.update(drafts_kk={}, questions_kk={})
+        if asked := [one for one in old.get("drafts_kk", {}).values() if one["status"] != "silent"]:
+            past_kk.append({"date": old["date"], "passed": sum(bool(one["text"]) for one in asked), "asked": len(asked),
+                            "missed": sum(map(bool, recheck(every, old["drafts_kk"]).values()))})
+        old["drafts_kk"] = {}
     for part in (first, old):
         for drafts, missed in (("drafts", "missed"), ("drafts_kk", "missed_kk")):
             if part and drafts in part:
@@ -223,13 +227,13 @@ def build(saved: dict | None = None) -> dict:
     if old and old.get("questions") and old.get("round") != ROUND:   # спрашиваем заново все, а не только неудачные
         past.append({"date": old["date"], "right": sum(one["right"] for one in old["questions"].values()), "asked": len(old["questions"])})
         old["questions"], old["questions_kk"] = {}, {}
-    return {"version": version(), "first": first or None, "past": past, "guard": guard(every), "guard_kk": guard(every, "kk"),
+    return {"version": version(), "first": first or None, "past": past, "past_kk": past_kk, "guard": guard(every), "guard_kk": guard(every, "kk"),
             "questions_kk": [{"text": one["text"], "alone": right} for one, right in zip(KAZAKH, without_ai(tx, cases, marked, KAZAKH))], "accounts": [facts["account"] for facts in every],
             "questions": [{"text": one["text"], "language": one["language"], "alone": right} for one, right in zip(QUESTIONS, alone)], "ai": old}
 
 
 def version_kk() -> str:
-    return hashlib.sha256((assistant.KAZAKH + "".join(one["text"] for one in KAZAKH)).encode()).hexdigest()[:12]
+    return hashlib.sha256(assistant.KAZAKH.encode()).hexdigest()[:12]
 
 
 def recheck(every: list[dict], drafts: dict) -> dict:
@@ -324,8 +328,12 @@ def main():
         print("Ключа нет, поэтому ответы Gemini не проверяли.")
         return
     print("Спрашиваем Gemini, это займёт до 10 минут. Готовые ответы заново не спрашиваем.")
-    ask_gemini(data)
-    silent = sum(one["status"] == "silent" for part in ("drafts", "drafts_kk", "questions", "questions_kk") for one in data["ai"][part].values())
+    for wait in (0, 30, 60):   # кто промолчал, тех спрашиваем ещё: лимит в минуту успевает пройти
+        time.sleep(wait)
+        ask_gemini(data)
+        silent = sum(one["status"] == "silent" for part in ("drafts", "drafts_kk", "questions", "questions_kk") for one in data["ai"][part].values())
+        if not silent:
+            break
     print(f"Готово: {FILE}" + (f". Gemini не ответил {silent} раз, запустите команду ещё раз, она доспросит только их." if silent else ""))
 
 

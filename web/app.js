@@ -694,7 +694,7 @@ function firstRun(first) {
     `Проверку прошли ${passed} из ${drafts.length} справок, верно понято ${asked.filter(one => one.right).length} из ${asked.length} вопросов. Потом мы дополнили проверку, и она нашла ошибки ещё в ${first.missed.length} из этих ${passed} справок. Например, ИИ спросил клиента о ночном переводе, который сделал другой счёт. Мы исправили подсказку для ИИ: теперь в ней прямо сказано, о каком счёте речь.`);
 }
 function aiCheckView(data) {
-  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, guard_kk: guardKk, questions, questions_kk: questionsKk, past, ai, first } = data, day = date => date.split("-").reverse().join(".");
+  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, guard_kk: guardKk, questions, questions_kk: questionsKk, past, past_kk: pastKk, ai, first } = data, day = date => date.split("-").reverse().join(".");
   const bar = (name, part, whole) => h("div", { class: "bar" }, h("span", {}, name), h("div", { class: "progress" }, h("i", { style: `width:${whole ? part / whole * 100 : 0}%` })), h("span", {}, `${part} из ${whole}`));
   const list = name => Object.values(ai && ai[name] || {}), heard = name => list(name).filter(one => one.status !== "silent");
   const answers = heard("questions"), answersKk = heard("questions_kk"), drafts = list("drafts"), draftsKk = heard("drafts_kk");
@@ -719,7 +719,8 @@ function aiCheckView(data) {
       ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${day(ai.date)}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
         bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed),
         (ai.missed || []).length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${ai.missed.length}: ${ai.missed.join(", ")}.`) : null,
-        draftsKk.length ? [h("p", { class: "mute", style: "margin:14px 0" }, "Справки на казахском:"), bar("Прошли проверку", draftsKk.filter(one => one.text).length, draftsKk.length)] : null]
+        draftsKk.length ? [h("p", { class: "mute", style: "margin:14px 0" }, "Справки на казахском:"), bar("Прошли проверку", draftsKk.filter(one => one.text).length, draftsKk.length)] : null,
+        pastKk.map(one => h("p", { class: "small-text mute", style: "max-width:52em" }, `Прошлый замер на казахском, ${day(one.date)}: проверку прошли ${one.passed} из ${one.asked} справок. Gemini писал коды счетов латинскими буквами, и программа их не узнавала. Это исправлено.${one.missed ? ` Ошибок, которые программа тогда пропустила: ${one.missed}. Теперь она их ловит.` : ""}`))]
       : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),
       first ? firstRun(first) : null),
     silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
