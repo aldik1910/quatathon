@@ -679,7 +679,7 @@ function signCard(sign, opened) {
 function outsideView(data) {
   const share = (part, all) => `${Math.round(part / all * 100)}%`;
   return h("div", { class: "stack", id: "why-outside" }, h("h2", {}, "Проверка на чужих данных"),
-    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли три открытых набора, где их спрятали другие люди. В двух банках правила сначала почти ничего не нашли. Мы разобрались почему, добавили «Сеть посредников» и «Накопил и вывел» и проверили ещё раз."),
+    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли открытые данные, где их спрятали другие люди. Самая честная строка первая: эту часть отложили и правила по ней не настраивали."), h("p", { class: "note-line" }, "Это не точность на настоящих банках: все переводы вымышленные. Оба банка сделал один автор, а правила настраивали на кредитном союзе. Обе части сети дропов взяты из одного набора."),
     h("div", { class: "card outside" }, data.sets.map(one => h("div", { class: "outside-row" },
       h("div", {}, h("h3", {}, one.name), h("p", { class: "mute small-text" }, `${number(one.operations)} переводов. ${one.tuned ? "По этой части настраивали правила" : "По этой части правила не настраивали"}`)),
       h("div", {}, h("span", { class: "label" }, one.what === "счетов" ? "Нашли подозрительных счетов" : "Нашли подозрительных операций"), ["before", "now"].map(when => h("div", { class: "bar" }, h("span", {}, when === "now" ? "Сейчас" : "Раньше"),
@@ -687,7 +687,7 @@ function outsideView(data) {
       h("dl", {}, h("div", {}, h("dt", {}, "Верных среди отмеченных"), h("dd", {}, `${share(one.before.hits, one.before.flagged)} → `, h("b", {}, share(one.now.hits, one.now.flagged)))), h("div", {}, h("dt", {}, "Нашли"), h("dd", {}, `${number(one.now.hits)} из ${number(one.now.bad)}`)))))),
     h("details", { class: "glossary" }, h("summary", {}, "Чего мы не находим и откуда данные"),
       h("ul", { class: "reasons" }, data.cannot.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why))),
-      h("p", { class: "small-text mute" }, "Все переводы в наборах вымышленные, настоящих клиентов там нет. Суммы перевели в тенге по примерному курсу. Общий результат финтех-банка мы видели дважды, поэтому он мог немного повлиять на правила."),
+      h("p", { class: "small-text mute" }, "Настоящих клиентов в наборах нет. Суммы перевели в тенге по примерному курсу. Общий результат финтех-банка мы видели дважды, поэтому он мог немного повлиять на правила."),
       h("ul", { class: "small-text" }, [...new Map(data.sets.map(one => [one.source, one.license]))].map(([source, license]) => h("li", {}, h("a", { href: "https://huggingface.co/datasets/" + source, target: "_blank", rel: "noopener" }, source), `, ${license}`)))));
 }
 /* Сверка с файлом ответов: ответы только сравниваем, баллы от них не меняются */
