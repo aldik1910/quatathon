@@ -957,9 +957,9 @@ async function upload(file) {
     const guided = tour && tour.light;
     open(data, file.name);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
-    const next = data.cases.length ? "cases" : "risks";   // сразу показываем результат: оценку, причины и граф
+    const next = data.cases.length ? "home" : "risks";   // сначала анимация по новому файлу, к делам ведёт кнопка «Разобрать дела»
     if (location.hash === `#${next}`) show(); else go(next);
-    if (guided) startGuide(1);   // файл выбран, гид ведёт дальше
+    if (guided) { if (next === "home") showTip("Файл открыт. Гид покажет, что делать дальше.", () => startGuide(1)); else startGuide(1); }   // гид не закрывает анимацию
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
 }
