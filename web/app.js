@@ -398,10 +398,10 @@ function casesPage(key) {
   }
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
-  // Досье: что случилось, риск и главные числа крупно, чтобы их было видно с последнего ряда
-  const dossier = h("div", { class: "head" }, h("div", {}, h("p", { class: "small-text head-time" }, time), h("h2", {}, item.kind, ownMark(item.kind)), h("p", { class: "story" }, item.story)),
-    h("div", { class: "head-score" }, scoreView(item.risk)),
-    h("dl", { class: "head-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
+  // Досье узкой полосой: риск, что случилось и главные числа. Под ней сразу путь денег, его видно без прокрутки
+  const dossier = h("div", { class: "strip" }, h("p", { class: "strip-score" }, h("b", {}, String(item.risk)), h("span", {}, `из 100, ${levelOf(item.risk)} риск`)),
+    h("div", { class: "strip-what" }, h("h2", {}, item.kind, ownMark(item.kind)), h("p", { class: "story" }, item.story), h("p", { class: "strip-time" }, time)),
+    h("dl", { class: "strip-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
   const about = h("div", { class: "head-about" }, KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
     h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null));
   // Полоса «Ваш вывод» прилипает к низу экрана, только когда путь денег уже виден целиком, и не закрывает его

@@ -55,11 +55,8 @@ h2 { letter-spacing: -.04em; } h4 { margin: 0; } .queue .seg { grid-template-col
 /* Дела: список слева, открытое дело справа */
 .list { padding: 6px; } .case { padding: 11px 12px; border-radius: 12px; transition: background .18s; } .case:hover { background: var(--sheet); }
 .case[aria-current=true], :root[data-theme=dark] .case[aria-current=true] { background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line); } .case[aria-current=true] .badge.high { background: var(--hot); color: #fff; } :root[data-theme=dark] .case[aria-current=true] { background: var(--alt); }
-.detail .head { grid-template-columns: minmax(0, 1fr) 288px; gap: 20px 44px; } .head-time { margin: 0 0 8px !important; } .head h2 { font-size: clamp(32px, 3.1vw, 46px); line-height: 1.02; }
-.head .story { margin-top: 16px; font-size: 19px; line-height: 1.42; letter-spacing: -.012em; } .head .story + .mute { margin-top: 8px; }
 .own { padding: 3px 9px; font-size: 13.5px; letter-spacing: -.005em; transform: translateY(-.16em); } h2 .own { margin-left: 12px; }
-.head-links { margin-top: 16px; gap: 8px; } .head-links p { margin: 0; } .head-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border-radius: var(--r-s); background: var(--alt); font-size: 14.5px; text-decoration: none; transition: background .18s; } .head-links a:hover { background: var(--blue-soft); text-decoration: none; }
-.head-score { padding: 20px 22px; } .head-score .big { flex-wrap: wrap; gap: 6px 10px; } .head-score .big b { font-size: 76px; } .head-score .big span { flex: 1 0 100%; } .big b { font-variant-numeric: tabular-nums; }
+.head-links { margin-top: 16px; gap: 8px; } .head-links p { margin: 0; } .head-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border-radius: var(--r-s); background: var(--alt); font-size: 14.5px; text-decoration: none; transition: background .18s; } .head-links a:hover { background: var(--blue-soft); text-decoration: none; } .big b { font-variant-numeric: tabular-nums; }
 .meter { margin-bottom: 40px; } .meter i { height: 8px; border-radius: 4px; } .meter b { top: -4px; } .meter b, .side .meter b { outline-color: var(--card); } .meter span { top: 15px; }
 .meter b { animation: slide-in .9s var(--soft) backwards; } @keyframes slide-in { from { left: 0; } }
 
@@ -122,14 +119,13 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @supports (animation-timeline: view()) { :root[data-page=home] :is(.band h2, .facts, .page > h2, .how > .card, .scale) { animation: rise-far linear backwards; animation-timeline: view(); animation-range: entry 0% entry 70%; } @keyframes rise-far { from { opacity: 0; transform: translateY(46px); } } }
 
-@media (min-width: 1081px) and (max-width: 1399px) { .detail .head { grid-template-columns: minmax(0, 1fr) 250px; gap: 20px 28px; } .head-score { padding: 16px 18px; } .head-score .big b { font-size: 62px; } .head-score .big span { font-size: 14px; } }
+
 @media (min-width: 861px) and (max-width: 1240px) { .city-hero { top: 140px; grid-template-columns: minmax(0, 1fr) 390px; gap: 10px 36px; } }
 /* Невысокий экран: кнопки в одну строку, чтобы не закрывать буквы */
 @media (min-width: 861px) and (max-width: 1240px), (min-width: 861px) and (max-height: 840px) { .city-hero p { font-size: 16.5px; } .city-hero .row { grid-template-columns: auto 1fr; margin-top: 4px; } .city-hero .row .btn:first-child { grid-column: auto; min-height: 48px; padding-inline: 20px; font-size: 16px; } .city-hero .row button { display: none; } }
 @media (max-width: 860px) {
   .page-head { padding-block: 22px 42px; } .page-head h1 { font-size: 40px; } .page-head .lead { margin-top: 10px; } .page-head .living, .page-head.low .living { height: 128px; } .page > .wrap > .page-head + * { margin-top: 4px; }
-  .tab-icon { display: block; opacity: .7; } .tabs a { gap: 10px; border-radius: 12px; }
-  .detail .head { grid-template-columns: 1fr; gap: 18px; } .head .story { font-size: 17.5px; } .head-score .big b { font-size: 64px; } .advice { padding: 20px 18px; } .head-score { padding: 18px; }
+  .tab-icon { display: block; opacity: .7; } .tabs a { gap: 10px; border-radius: 12px; } .advice { padding: 20px 18px; }
   .decision { padding: 16px; } .decision .seg { width: 100%; display: grid; } .decision .row { width: 100%; }
   .answers { padding: 4px 18px; } .answers > div { padding: 14px 0; } .answers > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
   .ops thead tr { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .ops .pick .badge, .tx-list .badge { align-self: start; } .ops > .card:first-child { box-shadow: none; background: none; }
@@ -144,8 +140,8 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
    Светлый лист, огромные плотные заголовки и одно красное поле там, где деньги под подозрением. */
 :root { --poster: "Sofia Condensed", "Arial Narrow", sans-serif; --flood: #ff3a1d; --on-flood: #0b0d10; }
 :root:lang(kk) { --fit: 7.5; --tall: 1; --poster: "Fira Condensed", "Sofia Condensed", "Arial Narrow", sans-serif; }
-.page-head h1, .detail .head h2, .city-hero h1, .flow-title h1, .city-wait h1, .band h2, :root[data-page=home] .page h2, .city-caption h2, .flow-caption h2, .city-days h2, .city-lobby h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; letter-spacing: -.012em; line-height: var(--tall, .84); }
-.hero-stats dd, .head-facts dd, .head-score .big b, .facts dd, .how-number { font-family: var(--poster); font-weight: 900; letter-spacing: -.01em; line-height: .84; font-variant-numeric: normal; }
+.page-head h1, .city-hero h1, .flow-title h1, .city-wait h1, .band h2, :root[data-page=home] .page h2, .city-caption h2, .flow-caption h2, .city-days h2, .city-lobby h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; letter-spacing: -.012em; line-height: var(--tall, .84); }
+.hero-stats dd, .facts dd, .how-number { font-family: var(--poster); font-weight: 900; letter-spacing: -.01em; line-height: .84; font-variant-numeric: normal; }
 
 /* Шапка раздела светлая, как и сам лист. В тёмной теме остаётся тёмной */
 :root:not([data-theme=dark]) .page-head { --shell: #f0f3f5; --ink: #0f1316; --mute: #4f5b62; --sheet: #f0f3f5; --card: #ffffff; --alt: #dfe6e9; --field: #ffffff; --line: #dce3e7; --edge: #829098; --blue: #0f1316; --blue-soft: #d9e1e5; --btn: #0f1316; --btn-text: #ffffff; --seg-on: #0f1316;
@@ -155,14 +151,6 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .page-head h1 { font-size: clamp(76px, 8vw, 132px); margin-left: -.02em; } .page-head .lead { margin-top: 14px; font-size: 17px; } .page > .wrap > .page-head + * { margin-top: 24px; }
 
 /* Открытое дело: красное поле, имя схемы и риск во всю высоту */
-.detail .head { grid-template-columns: minmax(0, 1fr) auto; gap: 22px 32px; padding: 30px 34px 0; border-radius: 22px; background: var(--flood); color: var(--on-flood); overflow: hidden; transition: background .6s var(--soft), color .4s; }
-.detail .head { --ink: #0b0d10; --mute: #0b0d10; --high: #0b0d10; --mid: #0b0d10; --low: #0b0d10; --card: var(--flood); }
-.head .head-time { font-weight: 600; } .detail .head h2 { font-size: clamp(64px, 6.9vw, 118px); } .head h2 .own { display: table; margin: 12px 0 0; padding: 6px 12px; background: #0b0d10; color: #fff; font: 600 15px/1.2 Onest, sans-serif; text-transform: none; transform: none; }
-.head .story { margin-top: 20px; font-size: 21px; font-weight: 550; line-height: 1.36; }
-.head-score { padding: 0; width: clamp(200px, 17vw, 260px); } .head-score .big { gap: 10px; } .head-score .big b { font-size: clamp(170px, 15.5vw, 250px); line-height: .74; margin-left: -.03em; } .head-score .big span { font-size: 17px; font-weight: 650; }
-.head-score .meter i { background: rgb(11 13 16 / .22); } .head-score .meter i.on { background: #0b0d10; } .head-score .meter b { background: #fff; outline-color: #0b0d10; outline-width: 2px; } .head-score .todo { font-size: 16px; }
-.head-facts { grid-column: 1 / -1; display: grid; grid-template-columns: 1.7fr 1fr 1fr; margin: 4px -34px 0; border-top: 2px solid #0b0d10; } .head-facts > div { padding: 16px 20px 20px 34px; } .head-facts > div + div { padding-left: 22px; border-left: 2px solid #0b0d10; } .head-facts dt { font-size: 15px; font-weight: 600; } .head-facts dd { margin: 10px 0 0; font-size: clamp(44px, 4.3vw, 72px); white-space: nowrap; }
-.detail .head.done { background: #c9d3d8; } :root[data-theme=dark] .detail .head.done { background: #8b979d; }
 .head-about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; } .head-about > p { flex: 1 1 320px; max-width: 42em; font-size: 17px; } .head-about .head-links { margin: 0; }
 /* В списке открытое дело того же цвета, что и досье */
 .case strong { font-size: 17px; } .case[aria-current=true], :root[data-theme=dark] .case[aria-current=true] { background: var(--flood); color: #0b0d10; box-shadow: none; } .case[aria-current=true] small { color: #0b0d10; } .case[aria-current=true] .badge, .case[aria-current=true] .badge.high { background: #0b0d10; color: #fff; } .case[aria-current=true] .state { background: #0b0d10; color: #fff; }
@@ -181,13 +169,11 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 :root[data-page=home] .page h2 { font-size: clamp(60px, 7.4vw, 120px); } :root[data-page=home] .page { padding-top: 110px; } :root[data-page=home] .page .lead { font-size: 20px; margin-top: 18px; }
 .how .strong { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--lift); } .how .strong p { font-weight: inherit; } .how-number { font-size: clamp(120px, 15vw, 232px); margin: 6px 0 34px -.02em; } .how .strong .how-number { color: var(--flood); } .how h3 { font-size: 26px; } .how p { font-size: 18px; }
 
-@media (max-width: 1400px) { .head-facts dd { font-size: clamp(38px, 3.9vw, 54px); } }
+
 @media (min-width: 861px) and (max-width: 1240px) { .city-hero { padding-top: 124px; } .flow-title { padding-top: 116px; } }
 @media (min-width: 861px) and (max-height: 840px) { .city-hero > p { font-size: 16.5px; } .city-hero .row .btn, .city-hero .row .btn:first-child { min-height: 48px; font-size: 16px; } }
 @media (max-width: 860px) {
   .page-head { padding-block: 24px 22px; } .page-head h1 { font-size: min(21vw, 92px); } .page-head .lead { margin-top: 14px; font-size: 16px; } .page > .wrap > .page-head + * { margin-top: 20px; }
-  .detail .head { grid-template-columns: 1fr; padding: 22px 20px 0; margin-inline: -6px; } .detail .head h2 { font-size: min(18vw, 80px); } .head .story { font-size: 18px; }
-  .head-score { width: auto; } .head-score .big { flex-wrap: nowrap; align-items: flex-end; } .head-score .big b { font-size: 150px; } .head-score .big span { flex: none; max-width: 7em; } .head-facts { margin-inline: -20px; grid-template-columns: 1.9fr 1fr 1fr; } .head-facts > div { padding: 12px 8px 16px 20px; } .head-facts > div + div { padding-left: 12px; } .head-facts dt { font-size: 14px; } .head-facts dd { font-size: 38px; }
   :is(.city-hero, .flow-title) h1 { white-space: normal; font-size: min(21.6vw, 12.5svh); } :is(.city-hero, .flow-title) h1 em { display: block; } :root:lang(kk) :is(.city-hero, .flow-title) h1 { font-size: min(18.4vw, 11svh); } :root:lang(kk) .band h2 { font-size: 16vw; } .city-hero { padding-top: 78px; grid-template-columns: 1fr; gap: 12px; } .city-hero > p, .flow-intro > p { font-size: 16px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { min-height: 46px; padding-inline: 12px; font-size: 15px; } .flow-intro { grid-template-columns: 1fr; gap: 12px; margin-top: 0; }
   .hero-stats { bottom: 24px; padding-top: 12px; } .hero-stats > div:last-child { display: none; } .hero-stats { align-items: flex-end; } .hero-stats dt { font-size: 14px; } .hero-stats dd { font-size: 15.5vw; margin-top: 6px; } .city-caption p { font-size: 17px; } .city-days h2, .city-lobby h2 { font-size: 44px; }
   .band { padding: 64px 0 56px; } .band h2 { font-size: 18.5vw; } .facts dd { font-size: 44px; } .facts div:nth-child(3) dd { font-size: 52px; } :root[data-page=home] .page h2 { font-size: 17vw; } :root[data-page=home] .page { padding-top: 64px; } .how h3 { font-size: 22px; } .how p { font-size: 17px; }
@@ -202,9 +188,9 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (min-width: 861px) and (max-height: 840px) { .city-hero { row-gap: 8px; padding-top: 92px; } .city-hero h1 { font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 20svh); } .hero-stats { bottom: 18px; padding-top: 12px; } .hero-stats dt { font-size: 15px; } .hero-stats dd { margin-top: 6px; font-size: min(6.4vw, 10svh); } }
 @media (min-width: 861px) and (max-height: 840px) { :root:lang(kk) .city-hero { padding-top: 102px; row-gap: 0; } }
 @media (min-width: 861px) and (max-height: 720px) { .city-hero > p { max-width: 50em; font-size: 15px; line-height: 1.4; } .city-hero h1 { font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 18svh); } :root:lang(kk) .city-hero { padding-top: 92px; } }
-@media (max-width: 860px) { .detail .head h2 { font-size: min(15.6vw, 80px); } :root:lang(kk) .page-head h1 { font-size: min(15.4vw, 80px); } :root:lang(kk) .detail .head h2 { font-size: min(12.8vw, 68px); } :root:lang(kk) .city-caption h2, :root:lang(kk) .flow-caption h2 { font-size: min(14vw, 64px); } }
-@media (min-width: 861px) { .detail .head h2 { font-size: clamp(56px, 5.5vw, 112px); } :root:lang(kk) .page-head h1 { font-size: clamp(64px, 6.7vw, 116px); } :root:lang(kk) .facts dd { font-size: clamp(40px, 4.2vw, 68px); } }
-@media (max-width: 860px) { .band h2 { font-size: 17.2vw; } :root:lang(kk) .band h2 { font-size: 15.6vw; } :root:lang(kk) .head-facts dd { font-size: 32px; } }
+@media (max-width: 860px) { :root:lang(kk) .page-head h1 { font-size: min(15.4vw, 80px); } :root:lang(kk) .city-caption h2, :root:lang(kk) .flow-caption h2 { font-size: min(14vw, 64px); } }
+@media (min-width: 861px) { :root:lang(kk) .page-head h1 { font-size: clamp(64px, 6.7vw, 116px); } :root:lang(kk) .facts dd { font-size: clamp(40px, 4.2vw, 68px); } }
+@media (max-width: 860px) { .band h2 { font-size: 17.2vw; } :root:lang(kk) .band h2 { font-size: 15.6vw; } }
 
 /* Ноутбук с невысоким экраном: в меню видны все разделы, а числа дела помещаются на первый экран */
 @media (min-width: 1241px) and (max-height: 840px) {
@@ -213,12 +199,9 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 }
 @media (min-width: 861px) and (max-height: 920px) {
   .page-head { padding-block: 16px 16px; } .page-head h1 { font-size: 72px; } :root:lang(kk) .page-head h1 { font-size: 60px; } .page-head .lead { margin-top: 8px; font-size: 16px; } .done-line { margin-top: 10px; } .page > .wrap > .page-head + * { margin-top: 16px; }
-  .detail .head { row-gap: 16px; padding-top: 22px; } .head .story { margin-top: 12px; font-size: 19px; } .head-score .big b { font-size: 150px; } .head-facts > div { padding-block: 12px 14px; } .head-facts dd { margin-top: 6px; }
 }
 /* На ноутбуке путь денег должен попасть на первый экран, поэтому досье и шапка «Дел» ниже */
 @media (min-width: 1081px) and (max-height: 920px) {
-  .detail .head { row-gap: 12px; padding-top: 18px; } .detail .head h2 { font-size: 52px; } .head h2 .own { display: inline-block; margin: 0 0 0 14px; vertical-align: middle; } .head .story { margin-top: 10px; font-size: 18px; }
-  .head-score .big b { font-size: 104px; } .head-facts > div { display: flex; align-items: baseline; gap: 12px; padding-block: 9px 11px; } .head-facts dd { margin: 0; font-size: 34px; }
   .page-head.low .living { height: 104px; } .detail > * + * { margin-top: 16px; }
 }
 /* Пока путь денег не виден целиком, вывод стоит на своём месте под графом */
@@ -236,7 +219,16 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .more > .stack { margin-top: 14px; } .more > summary { padding: 10px 0; } .more .card .card { padding: 0; }
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; } .fold > summary::-webkit-details-marker { display: none; } .fold > summary::after { content: "+"; font-size: 26px; font-weight: 400; line-height: 1; } .fold[open] > summary::after { content: "−"; }
 .work[hidden] { display: none; }
-@media (max-width: 860px) {
-  .head-score .big b { font-size: 112px; } .decision .seg { grid-template-columns: repeat(3, 1fr); } .decision .seg button { padding: 8px 4px; font-size: 14px; white-space: normal; line-height: 1.2; }
+@media (max-width: 860px) { .decision .seg { grid-template-columns: repeat(3, 1fr); } .decision .seg button { padding: 8px 4px; font-size: 14px; white-space: normal; line-height: 1.2; }
   .detail > .fold { padding-top: 6px; border-top: 1px solid var(--line); } .advice > .fold { margin-block: -8px; }
 }
+/* Досье дела узкой полосой: под ней сразу путь денег */
+.strip { --ink: #0b0d10; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 26px; align-items: center; padding: 18px 26px; border-radius: 22px; background: var(--flood); color: var(--on-flood); transition: background .6s var(--soft), color .4s; }
+.strip.done { background: #c9d3d8; } :root[data-theme=dark] .strip.done { background: #8b979d; }
+.strip-score { display: grid; gap: 8px; margin: 0; } .strip-score b { font: 900 clamp(76px, 6.6vw, 104px)/.76 var(--poster); letter-spacing: -.02em; } .strip-score span { font-size: 14px; font-weight: 650; }
+.strip h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; font-size: clamp(32px, 2.7vw, 46px); line-height: var(--tall, .9); letter-spacing: -.01em; }
+.strip h2 .own { display: inline-block; margin: 0 0 0 12px; padding: 5px 10px; vertical-align: middle; background: #0b0d10; color: #fff; font: 600 14px/1.2 Onest, sans-serif; text-transform: none; transform: none; }
+.strip .story { margin: 8px 0 0; max-width: 46em; font-size: 17px; font-weight: 550; line-height: 1.34; } .strip-time { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.strip-facts { display: grid; gap: 6px; margin: 0; padding-left: 24px; border-left: 2px solid #0b0d10; } .strip-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; } .strip-facts dt { font-size: 14px; font-weight: 600; } .strip-facts dd { margin: 0; font: 900 26px/1 var(--poster); white-space: nowrap; }
+@media (max-width: 860px) { .strip { grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; padding: 16px 18px; margin-inline: -6px; } .strip-score b { font-size: 72px; } .strip-score span { max-width: 6em; } .strip h2 { font-size: 30px; } .strip h2 .own { margin: 6px 0 0; display: table; } .strip .story { font-size: 16px; }
+  .strip-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0 0; border-left: 0; border-top: 2px solid #0b0d10; } .strip-facts div { gap: 8px; } .strip-facts dd { font-size: 22px; } }

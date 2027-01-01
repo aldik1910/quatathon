@@ -11,7 +11,7 @@ function tourSteps() {
   return [
     { page: key, target: ".list [aria-current]", title: "Система нашла подозрительное",
       text: `Проверено ${plural(state.transactions.length, "перевод", "перевода", "переводов")}. Подозрительные собраны в ${plural(state.cases.length, "дело", "дела", "дел")}, сверху самый высокий риск. Откроем одно: «${item.kind}».` },
-    { page: key, target: ".detail .head", title: "Что случилось", text: `${KINDS[item.kind] || item.story} Риск ${item.risk} из 100: чем он выше, тем раньше стоит проверить.` },
+    { page: key, target: ".detail .strip", title: "Что случилось", text: `${KINDS[item.kind] || item.story} Риск ${item.risk} из 100: чем он выше, тем раньше стоит проверить.` },
     many ? { page: key, target: ".detail .graph", title: "Куда ушли деньги", text: "Карточки это счета, стрелки это переводы. Монета идёт по порядку времени, от первого перевода к последнему.",
       ready: node => { const play = node.querySelector(".player .btn"); if (play && !calmMotion.matches) play.click(); } } : null,
     { page: "risks", target: ".side", title: "Почему такая оценка", text: `Это операция ${row.transaction_id} из того же дела. У каждой оценки есть причины простыми словами, их считают правила, а не ИИ.`,
@@ -42,7 +42,7 @@ function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.c
     item ? { page: "cases", target: ".queue .list", title: "Посмотрите опасные дела", text: "Подозрительные переводы собраны в дела. Число слева это риск от 0 до 100, самые опасные сверху. Нажмите на любое дело." }
       : { page: "risks", target: ".ops", title: "Посмотрите операции", text: "Опасных дел в этом файле нет. Здесь все операции, у каждой есть риск от 0 до 100 и причина." },
     !item ? null : item.tx_ids.length > 1 ? { page: key, target: ".detail .graph", title: "Проследите путь денег", text: "Карточки это счета, стрелки это переводы. Идите по стрелкам и увидите, куда ушли деньги." }
-      : { page: key, target: ".detail .head", title: "Прочитайте, что случилось", text: "В этом деле один перевод. Здесь написано, почему он выглядит подозрительно." },
+      : { page: key, target: ".detail .strip", title: "Прочитайте, что случилось", text: "В этом деле один перевод. Здесь написано, почему он выглядит подозрительно." },
     item ? { page: key, target: ".detail .decision", above: true, title: "Сделайте вывод", text: "Решаете вы, а не система. Выберите вывод, и он попадёт в отчёт PDF." } : null,
     { page: "ai", target: ".ask-box", title: "Спросите ИИ", text: "Напишите вопрос обычными словами или нажмите на готовый пример. Ответ программа найдёт в открытом файле." },
     { page: "check", target: ".quality", wait: 30000, title: "Проверьте саму систему", text: "Здесь видно, сколько подозрительных операций система находит и как часто ошибается. Подсчёт идёт несколько секунд." },

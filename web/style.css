@@ -216,7 +216,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 32px; justify-content: s
 .signal-line .now::after { background: var(--red); box-shadow: 0 0 0 4px var(--high-soft); } .signal-line .after::after { background: var(--sheet); border: 2px solid var(--edge); } .signal-line .now::before, .signal-line .after::before { background: none; border-top: 2px dashed var(--edge); }
 .signal-line span { position: absolute; bottom: 22px; left: -4px; font-size: 14px; font-weight: 600; color: var(--high); white-space: nowrap; } .signal-line li:last-child span { left: auto; right: -4px; }
 .detail > * + * { margin-top: 24px; }
-.head { display: grid; grid-template-columns: 1fr 256px; gap: 12px 40px; align-items: start; } .head p { margin-top: 10px; max-width: 42em; }
 .work { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; align-items: start; padding: 16px 18px 18px; border-radius: var(--r); background: var(--card); } .work textarea { min-height: 48px; height: 48px; } .decision { grid-column: 1 / -1; } .decision .seg button { min-height: 44px; }
 .actions { align-items: flex-start; } .actions > :has(.draft) { flex: 1 1 100%; }
 .label { display: block; margin-bottom: 7px; font-weight: 600; font-size: 15px; }
@@ -354,7 +353,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 860px) {
   .flow-intro .row button, .city-hero .row button { display: none; }   /* загрузка файла уже есть в шапке */
   .wrap { padding: 0 18px; } .top { min-height: 60px; gap: 10px; } .right { gap: 8px; } .right .btn { padding: 6px 11px; font-size: var(--small); }
-  .head, .work, .how, .answers, .pickers { grid-template-columns: 1fr; } .facts { grid-template-columns: 1fr 1fr; justify-content: stretch; }
+  .work, .how, .answers, .pickers { grid-template-columns: 1fr; } .facts { grid-template-columns: 1fr 1fr; justify-content: stretch; }
   :root { --pad: 18px; } .page { padding: 0 0 52px; } .wrap.page { padding: 48px 18px 56px; } .split > .detail { scroll-margin-top: 14px; } .card { padding: 16px; } .page-head { padding-top: 18px; } .player { grid-template-columns: 1fr; }
   .flow { margin-top: -61px; --side: 18px; } .flow-title { padding: 80px 18px 0; } .flow-title h1 { font-size: min(15vw, 9svh); } .flow-intro { position: static; width: auto; margin-top: 16px; } .flow-intro .row { gap: 8px; margin-top: 14px; } .flow-intro .btn { width: auto; padding-inline: 10px; font-size: 14.5px; }
   .flow-caption { padding: 78px 18px 0; } .flow-caption h2 { font-size: min(10vw, 8svh); } .days-grid { padding-top: 74px; } .days dl { margin: 8px 0; } .days dd { font-size: 28px; } .counter { margin-top: 2px; } .counter b { font-size: 84px; } .marks { font-size: 14px; grid-template-columns: 1fr; gap: 3px; } .marks li::before { top: 4px; } .frames { max-height: 32vh; }
