@@ -20,10 +20,11 @@ from werkzeug import serving
 from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
 from trace_lite.ai_check import FILE as AI_CHECK, lessons
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
-from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
+from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases, known_history
 from trace_lite.compare import compare
 from trace_lite.crypto import study
 from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play, weak_spot
+from trace_lite.field import field_test
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, NeedColumns, load_csv
@@ -40,6 +41,7 @@ from trace_lite.second import second_look
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
+CHECK = ROOT / "data" / "check.json"
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей
 MAX_NOTE = 2000
@@ -202,13 +204,22 @@ def current(key: str | None) -> Workspace:
     abort(410, "Сервер перезапускался и забыл этот файл. Загрузите CSV ещё раз.")
 
 
+@lru_cache(maxsize=1)
+def field_result() -> dict | None:
+    """Итог замера для главной. Испорченная таблица не должна ломать сайт, её ловит tests/test_field.py."""
+    try:
+        return field_test()
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+
+
 def as_json(work: Workspace) -> Response:
     transactions = work.tx.assign(timestamp=work.tx["timestamp"].dt.strftime("%Y-%m-%dT%H:%M:%S"))
     # to_json сам превращает пустой возраст в null
     tables = [json.loads(table.to_json(orient="records")) for table in (transactions, work.accounts)]
     return jsonify(
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
-        big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS,
+        big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS, field=field_result(),
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
                 "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"]}
@@ -466,7 +477,7 @@ def report():
         places = layout_account(graph, account)
     levels = dict(zip(work.accounts["account"], work.accounts["risk_level"]))
     pdf = make_report(title, score, level(score), lines, rows.sort_values("timestamp"), graph, places,
-                      levels, status, note, outcome, **wording())
+                      levels, status, note, outcome, history=known_history(asked.get("history")), **wording())
     return Response(pdf, mimetype="application/pdf")
 
 
@@ -518,7 +529,8 @@ def hard_check(hits: int) -> dict:
 
 @app.get("/api/check")
 def get_check():
-    return jsonify(quality())
+    """Как часто система ошибается. Посчитано заранее: python make_check.py"""
+    return Response(CHECK.read_bytes(), mimetype="application/json")
 
 
 @app.get("/api/signs")

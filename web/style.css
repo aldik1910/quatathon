@@ -312,6 +312,8 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 .duel-map .small-text { margin-top: 12px; } .duel-sum { margin: 6px 0 14px; min-height: 1.5em; } .duel-sum b { font-weight: 600; }
 .duel-result { margin-top: 16px; padding: 0; background: none; scroll-margin-top: 20px; }
 .duel-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 40px; padding: 26px 28px; border-radius: var(--r); background: var(--card); } .caught .duel-verdict { background: var(--high-soft); } .partial .duel-verdict { background: var(--mid-soft); }
+.duel-verdict .duel-cost { flex-basis: 100%; max-width: 44em; padding-top: 14px; border-top: 1px solid var(--line); }
+.history { padding: 20px 28px; border-radius: var(--r); background: var(--card); } .history[hidden] { display: none; } .history ol { margin: 10px 0 0; padding: 0; list-style: none; } .history li { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 8px 0; border-top: 1px solid var(--line); } .history time { color: var(--mute); font-variant-numeric: tabular-nums; } .history p { margin-top: 8px; }
 .duel-verdict h2 { font-size: clamp(40px, 5vw, 72px); transform-origin: 0 100%; animation: slam .42s cubic-bezier(.2, 1.5, .4, 1); } .duel-verdict p { flex: 1 1 260px; max-width: 30em; font-weight: 500; font-size: var(--lead); } .caught .duel-verdict h2 { color: var(--high); } .partial .duel-verdict h2 { color: var(--mid); }
 @keyframes slam { from { opacity: 0; transform: scale(1.7) rotate(-4deg); } }
 .duel-call { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; padding: 28px; } .duel-call h3 { font-size: 21px; } .duel-call p { margin-top: 6px; }
@@ -480,5 +482,5 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 .column-rows { margin-top: 14px; } .column-row { display: grid; grid-template-columns: 210px 1fr 150px; gap: 4px 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .column-row label { font-weight: 600; } .column-row small { display: block; font-size: 13px; font-weight: 400; } .column-row span { overflow-wrap: anywhere; } .column-row.empty select { border: 2px solid var(--red, #d6280f); }
 .columns-problem { min-height: 24px; font-weight: 600; }
-.shift-open { white-space: nowrap; }
+.shift-open { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 600px) { .column-row { grid-template-columns: 1fr; } }

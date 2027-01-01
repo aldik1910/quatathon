@@ -12,7 +12,7 @@ from fpdf.fonts import FontFace
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from .cases import NEED_PAPERS, OUTCOMES, decision_text
+from .cases import NEED_PAPERS, OUTCOMES, decision_text, history_line
 from .graph import COLORS, INK
 from .rules import money
 
@@ -45,7 +45,7 @@ def graph_picture(graph: nx.DiGraph, places: dict, levels: dict) -> io.BytesIO:
 
 
 def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.DataFrame,
-                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "", outcome: str = "", say=str) -> bytes:
+                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "", outcome: str = "", say=str, history=()) -> bytes:
     """say переводит готовую фразу на язык страницы, сам отчёт собираем по-русски."""
     pdf = FPDF()
     pdf.add_font("Sans", "", FONTS / "DejaVuSans.ttf")
@@ -70,6 +70,11 @@ def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.D
         write(f"{say('Вывод аналитика')}: {say(outcome)}", bold=True)
     if note:
         write(f"{say('Заметка аналитика')}: {note}")
+    if history:
+        write("История дела", bold=True, gap=1)
+        for when, before, after in history:
+            write(f"{when:%d.%m.%Y, %H:%M}. {say(history_line(before, after))}", 9, gap=0.5)
+        write("Время по часам компьютера аналитика.", 8, color="#596780")
     pdf.image(graph_picture(graph, places, levels), w=pdf.epw)
     pdf.ln(3)
 

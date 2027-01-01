@@ -15,6 +15,19 @@ const DUEL_WORDS = {
   slipped: { title: "Ушёл", note: "Ни один перевод не получил высокий риск. Очко вам, а нам подсказка, какое правило усилить." },
 };
 let duelPlan = { plan: "chain", amount: 7, people: 4, pause: 2, fee: 2 };  // amount, pause и fee хранят номер в списке
+// Сколько шли деньги: 90 мин, 5 ч или 6 дней
+function duelTime(minutes) {
+  const days = Math.round(minutes / 1440);
+  if (minutes < 1) return "сразу";
+  return minutes < 120 ? `за ${minutes} мин` : days > 1 && Math.abs(minutes - days * 1440) < 60 ? `за ${plural(days, "день", "дня", "дней")}` : `за ${Math.round(minutes / 60)} ч`;
+}
+// Цена обмана: сколько дошло и сколько осталось у посредников. Копейки от деления суммы на части не считаем
+function duelCost(data) {
+  const { amount } = data, lost = amount - data.arrived;
+  if (lost < amount / 100) return [`До конца доходит вся сумма: ${money(amount)}, ${duelTime(data.minutes)}.`];
+  return [`До конца доходит ${money(data.arrived)} из ${money(amount)}, ${duelTime(data.minutes)}.`, `У посредников остаётся ${money(lost)}.`,
+    data.verdict === "slipped" && lost > amount / 2 ? "Обмануть можно, но невыгодно: больше половины денег не доходит." : null].filter(Boolean);
+}
 const pauseText = minutes => (minutes < 60 ? `${minutes} мин` : minutes < 1440 ? `${minutes / 60} ч` : plural(minutes / 1440, "день", "дня", "дней"));
 
 function duelScore(add) {
@@ -217,9 +230,9 @@ function duelPage(mode) {
   } }, "Найти лазейку за меня");
 
   function showResult(data) {
-    const words = DUEL_WORDS[data.verdict], medium = data.moves.filter(move => move.risk >= 40 && move.risk < 70).length, place = spot(), time = data.minutes < 1 ? "сразу" : `за ${data.minutes < 120 ? `${data.minutes} мин` : `${Math.round(data.minutes / 60)} ч`}`;
+    const words = DUEL_WORDS[data.verdict], medium = data.moves.filter(move => move.risk >= 40 && move.risk < 70).length, place = spot();
     result.replaceChildren(h("article", { class: `card detail duel-result ${data.verdict}` },
-      h("div", { class: "duel-verdict" }, h("h2", {}, words.title), h("p", {}, `Высокий риск, то есть 70 и больше, у ${data.caught} из ${plural(data.total, "перевода", "переводов", "переводов")}. Самый высокий балл ${data.highest}, средний по схеме ${data.average}. Деньги дошли до конца ${time}: ${money(data.arrived)}.`)),
+      h("div", { class: "duel-verdict" }, h("h2", {}, words.title), h("p", {}, `Высокий риск, то есть 70 и больше, у ${data.caught} из ${plural(data.total, "перевода", "переводов", "переводов")}. Самый высокий балл ${data.highest}, средний по схеме ${data.average}.`), h("p", { class: "duel-cost" }, duelCost(data).join(" "))),
       h("p", {}, words.note, data.verdict === "slipped" && medium ? ` Но ${plural(medium, "перевод попал", "перевода попали", "переводов попали")} в средний риск: аналитик увидит их сразу после красных.` : "", map ? ` ${duelAdvice(map, place.col, place.row)}` : ""),
       duelDetails(data),
       h("p", { class: "small-text mute" }, `Играем от имени ${data.sender}: это обычный клиент из открытого файла, и правила сравнивают суммы с его прошлым. Счета дропов новые, им 14 дней. Дуэль не меняет файл, оценки и results.csv.`)));

@@ -114,6 +114,10 @@ function say(text, kind = "", action = null) {
   messages.append(line);
 }
 
+// Время по часам компьютера, до минуты: 2027-01-05T14:30
+const clockNow = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+// Та же фраза в PDF: history_line в trace_lite/cases.py
+const historyLine = ({ before, after }) => !before ? `Поставлен вывод «${after}»` : after ? `Вывод изменён: был «${before}», стал «${after}»` : `Вывод «${before}» отменён`;
 // Память браузера: статусы и заметки переживут обновление страницы
 function remember() {
   try { localStorage.setItem("trace-work-" + state.file, JSON.stringify(work)); } catch (error) { /* память закрыта, работаем без неё */ }
@@ -121,7 +125,7 @@ function remember() {
 function recall() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("trace-work-" + state.file)); } catch (error) { /* начинаем заново */ }
-  work = { statuses: {}, outcomes: {}, notes: {}, marked: [], ...saved };
+  work = { statuses: {}, outcomes: {}, notes: {}, marked: [], history: {}, ...saved };
 }
 
 /* Общие части */
@@ -324,13 +328,24 @@ function homePage() {
       h("div", { class: "how" },
         h("div", { class: "card strong" }, h("b", { class: "how-number", "aria-hidden": "true" }, "70+"), h("h3", {}, "Похоже на схему: 70 баллов и больше"), h("p", {}, "Найдена целая схема, например цепочка посредников или кольцо. Или совпало несколько фактов: сумма в 10 раз больше обычной и новый получатель, карта в двух городах и необычная сумма.")),
         h("div", { class: "card weak" }, h("b", { class: "how-number", "aria-hidden": "true" }, "0–65"), h("h3", {}, "Просто необычно: не больше 65 баллов"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
-      glossary(),
+      glossary(), fieldView(),
       h("h2", { class: "own-title" }, "Что мы придумали сами"),
       h("div", { class: "how own-list" },
         h("div", { class: "card" }, h("h3", {}, "Дуэль"), h("p", {}, "Вы собираете свою схему и пробуете обмануть систему. Карта показывает, какие варианты она поймает, а какие пропустит."), h("a", { class: "btn", href: "#duel" }, "Обмануть систему")),
         h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача и карта в двух городах. Для каждого показано, что система пропустит без него."), h("a", { class: "btn quiet", href: "#check" }, "Зачем нужен каждый признак")))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
+}
+// Замер «вручную против Outflow». Числа приходят из data/zamer.csv; нет таблицы или людей меньше трёх, нет и блока
+function fieldView() {
+  const test = state.field;
+  if (!test) return null;
+  const minutes = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const card = (name, one) => h("div", { class: "card" }, h("h3", {}, name), h("b", { class: "how-number" }, `${one.found}/${one.chains}`), h("p", {}, "цепочек нашли все участники вместе"),
+    h("p", {}, `Все цепочки нашли ${one.all} из ${test.people} человек.`), one.seconds === null ? null : h("p", {}, `Медианное время ${minutes(one.seconds)}.`));
+  return [h("h2", { class: "own-title" }, "Вручную и на сайте"),
+    h("p", { class: "lead" }, `Наш небольшой замер на учебных данных: ${plural(test.people, "человек", "человека", "человек")} не из команды, по 10 минут на задание.`),
+    h("div", { class: "how field-test" }, card("В Excel", test.excel), card("На сайте", test.site))];
 }
 function numbersBand() {
   const { transactions: tx, accounts, cases } = state, risky = tx.filter(t => t.risk_score >= 70).length;
@@ -408,10 +423,11 @@ function casesPage(key) {
   // Статус отдельно не выбирают: ясный вывод закрывает дело, а с «Нужны документы» оно остаётся в работе
   const outcomeBox = h("div", { class: "decision wait" });
   function decide(nextStatus, outcome) {
-    const wasClosed = status() === "Закрыто";
+    const wasClosed = status() === "Закрыто", before = work.outcomes[item.key] || "", after = outcome || "";
+    if (before !== after) (work.history[item.key] ||= []).push({ at: clockNow(), before, after });
     work.statuses[item.key] = nextStatus;
     if (outcome) work.outcomes[item.key] = outcome; else delete work.outcomes[item.key];
-    remember(); refresh(); drawDecision();
+    remember(); refresh(); drawDecision(); drawHistory();
     if (nextStatus === "Закрыто" && !wasClosed) stampOn(list.querySelector("[aria-current]"));
   }
   function drawDecision() {
@@ -422,14 +438,22 @@ function casesPage(key) {
       outcome || status() !== state.statuses[0] ? h("div", { class: "row" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
     if (inside) [...outcomeBox.querySelectorAll("button")].find(b => tr(b.textContent) === pressed)?.focus({ preventScroll: true });
   }
-  drawDecision();
+  // История дела: когда поставили вывод и когда его изменили
+  const historyBox = h("section", { class: "history", "aria-label": "История дела" });
+  function drawHistory() {
+    const steps = work.history[item.key] || [];
+    historyBox.hidden = !steps.length;
+    historyBox.replaceChildren(h("h3", {}, "История дела"), h("ol", {}, steps.map(step => h("li", {}, h("time", { datetime: step.at }, moment(step.at)), h("span", {}, historyLine(step))))),
+      h("p", { class: "small-text mute" }, "Время по часам этого компьютера. История хранится в этом браузере и попадёт в PDF по делу."));
+  }
+  drawDecision(); drawHistory();
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar), shiftButton())), drawerScene(), true),
     h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
       dossier, ...(many ? [graph, about] : [about, links, graph]),   // путь денег сразу под досье; пояснение потом встаёт под граф
       outcomeBox,
-      noteBox,
-      h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value }))),
+      noteBox, historyBox,
+      h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value, history: work.history[item.key] || [] }))),
       fold("Операции по порядку времени", h("div", { style: "margin-top:8px" }, rowsTable(item.tx_ids)))))));
   page.addEventListener("shown", () => {
     const now = list.querySelector("[aria-current]");
@@ -877,9 +901,9 @@ function checkPage(chosen) {
     const card = chosen && document.getElementById("sign-" + chosen);
     if (card) card.scrollIntoView({ block: "center" });
   }).catch(error => signs.replaceChildren(h("p", {}, error.message)));
-  // Проверка запускается сама: результат нужен сразу, а считается она несколько секунд
+  // Числа посчитаны заранее, см. make_check.py
   async function run() {
-    result.replaceChildren(h("p", { class: "loading", role: "status" }, "Прячем схемы в 20 файлов и ищем их. Это займёт несколько секунд."));
+    result.replaceChildren(h("p", { class: "loading", role: "status" }, "Открываем результат проверки…"));
     state.checking = true;
     try { state.check = await api("check"); show(); } catch (error) {
       result.replaceChildren(h("div", { class: "stack", style: "justify-items:start" }, h("p", {}, error.message), h("button", { type: "button", class: "btn", onclick: run }, "Попробовать ещё раз")));

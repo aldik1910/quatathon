@@ -58,9 +58,19 @@ function readShift(text) {
   if (data.file !== state.file) throw new Error(data.name ? `Эти решения к другому файлу: ${data.name}. Сначала откройте его.` : "Эти решения к примеру, а у вас открыт свой файл. Сначала верните пример.");
   const own = (part, good) => Object.fromEntries(state.cases.map(c => [c.key, Object.hasOwn(Object(data.work[part]), c.key) ? data.work[part][c.key] : null]).filter(([, value]) => typeof value === "string" && value && good(value)));
   return { statuses: own("statuses", value => state.statuses.includes(value)), outcomes: own("outcomes", value => state.outcomes.includes(value)),
-    notes: own("notes", value => value.length <= 2000), marked: Array.isArray(data.work.marked) ? data.work.marked.filter(id => state.byId.has(id)) : [] };
+    notes: own("notes", value => value.length <= 2000), history: ownHistory(data.work.history), marked: Array.isArray(data.work.marked) ? data.work.marked.filter(id => state.byId.has(id)) : [] };
+}
+// Записи «когда поставили вывод»: непонятные пропускаем, как и сервер в known_history
+function ownHistory(sent) {
+  const known = name => name === "" || state.outcomes.includes(name);
+  const good = one => one && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(one.at) && !Number.isNaN(Date.parse(one.at)) && known(one.before) && known(one.after) && one.before !== one.after;
+  return Object.fromEntries(state.cases.map(c => [c.key, Object.hasOwn(Object(sent), c.key) && Array.isArray(sent[c.key]) ? sent[c.key].filter(good).slice(-50).map(({ at, before, after }) => ({ at, before, after })) : []]));
 }
 function takeShift(theirs, keys) {
+  for (const key of keys) {   // своё решение заменили чужим: это тоже изменение вывода, и оно видно в истории
+    const before = work.outcomes[key] || "", after = theirs.outcomes[key] || "", mine = work.history[key] || [];
+    work.history[key] = mine.length ? (before === after ? mine : [...mine, { at: clockNow(), before, after }]) : theirs.history[key];
+  }
   for (const key of keys) for (const part of ["statuses", "outcomes", "notes"]) {
     if (theirs[part][key]) work[part][key] = theirs[part][key]; else if (part !== "notes") delete work[part][key];
   }

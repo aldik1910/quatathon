@@ -109,7 +109,7 @@ def play(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int
     arrived = moves.loc[moves["receiver_account"] == last["receiver_account"], "amount"].sum() if plan != "spread" else moves["amount"].sum()
     return {
         "verdict": _verdict(scores), "caught": sum(score >= 70 for score in scores), "total": len(scores), "sender": arena.sender,
-        "average": round(sum(scores) / len(scores)), "highest": max(scores), "arrived": float(arrived), "minutes": int((last["timestamp"] - moves["timestamp"].iloc[0]).total_seconds() // 60),
+        "average": round(sum(scores) / len(scores)), "highest": max(scores), "amount": amount, "arrived": float(arrived), "minutes": int((last["timestamp"] - moves["timestamp"].iloc[0]).total_seconds() // 60),
         "graph": {**describe(graph, layout_flow(graph), accounts), "steps": money_steps(moves)},
         "moves": [{"id": row.transaction_id, "from": row.sender_account, "to": row.receiver_account, "amount": row.amount,
                    "time": row.timestamp.isoformat(), "risk": row.risk_score, "reasons": row.reasons} for row in moves.itertuples()],
