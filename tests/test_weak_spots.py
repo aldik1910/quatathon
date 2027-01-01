@@ -118,3 +118,35 @@ def test_empty_account_is_the_second_fact(rows, ids):
     """Три ночью, два под порогом, раздача мелкими частями и четыре отправителя: хватает, если счета пустые."""
     score, _ = risk(*rows, age=400)
     assert min(score[ids]) >= 70
+
+
+def test_student_pays_from_money_parents_keep_sending():
+    help_ = [(f"H{i}", f"0{i + 1} 10:00", "P0", "A", 60000) for i in range(4)]
+    score, reasons = risk(*help_, ("RENT", "20 12:00", "A", "F1", 200000))
+    assert 40 <= score["RENT"] < 70 and "постоянно присылают" in " ".join(reasons["RENT"])
+    score, _ = risk(*help_, ("RENT", "20 12:00", "A", "NEW", 200000))   # счёт без прошлого: помощь родителей не оправдание
+    assert score["RENT"] >= 70
+    score, _ = risk(*help_[:2], ("RENT", "20 12:00", "A", "F1", 200000))   # присылали всего дважды
+    assert score["RENT"] >= 70
+
+
+def test_flatmates_send_the_same_sum():
+    share = [(f"S{i}", f"10 1{i}:00", f"P{i}", "F1", 150000) for i in range(3)]
+    score, reasons = risk(*share)
+    assert all(40 <= score[f"S{i}"] < 70 for i in range(3)) and "складчину" in " ".join(reasons["S0"])
+    score, _ = risk(*[(i, when, a, "NEW", amount) for i, when, a, _, amount in share])   # то же самое пустому счёту
+    assert score["S0"] >= 70
+
+
+@pytest.mark.parametrize("out", [[("OUT", "12 15:00", "F1", "NEW", 290000)], [("OUT", "10 15:00", "F1", "NEW", 150000), ("OU2", "10 16:00", "F1", "NE2", 140000)]])
+def test_same_sums_cashed_out_to_an_empty_account_stay_red(out):
+    """Обманутые люди тоже могут прислать одинаковые суммы. Если деньги ушли на пустой счёт, это не складчина."""
+    score, _ = risk(*[(f"S{i}", f"10 1{i}:00", f"P{i}", "F1", 150000) for i in range(2)], *out)
+    assert min(score[["S0", "S1", "OUT"]]) >= 70
+
+
+@pytest.mark.parametrize("amount, calm", [(300000, True), (285000, False)])
+def test_relatives_pass_the_whole_sum(amount, calm):
+    """Передали целиком: семья. Каждый оставил себе часть: посредники."""
+    score, reasons = risk(("C1", "10 10:00", "A", "F1", 300000), ("C2", "10 12:00", "F1", "F2", amount), ("C3", "10 14:00", "F2", "F3", amount * .95 if not calm else amount))
+    assert (max(score[["C1", "C2", "C3"]]) < 70) == calm

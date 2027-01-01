@@ -41,24 +41,24 @@
    "planted": 80,
    "found": 80,
    "without": 2,
-   "false_added": -64,
+   "false_added": -85,
    "sweep": [
     {
      "text": "пустые счета ждут до 3 ч",
      "found": 42,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "пустые счета ждут до 24 ч",
      "found": 53,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "пустые счета ждут до 72 ч",
      "found": 80,
-     "false": 285,
+     "false": 241,
      "now": true
     }
    ]
@@ -82,19 +82,19 @@
     {
      "text": "за 24 ч",
      "found": 19,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "за 72 ч",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "за 168 ч",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": true
     }
    ]
@@ -118,19 +118,19 @@
     {
      "text": "шаг до 1 ч",
      "found": 36,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "шаг до 3 ч",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "шаг до 6 ч",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": false
     }
    ]
@@ -154,19 +154,19 @@
     {
      "text": "от 3 отправителей",
      "found": 40,
-     "false": 355,
+     "false": 315,
      "now": false
     },
     {
      "text": "от 5 отправителей",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "от 8 отправителей",
      "found": 39,
-     "false": 245,
+     "false": 201,
      "now": false
     }
    ]
@@ -190,19 +190,19 @@
     {
      "text": "от 3 получателей",
      "found": 40,
-     "false": 405,
+     "false": 361,
      "now": false
     },
     {
      "text": "от 4 получателей",
      "found": 32,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "от 6 получателей",
      "found": 18,
-     "false": 285,
+     "false": 241,
      "now": false
     }
    ]
@@ -226,19 +226,19 @@
     {
      "text": "от 2 переводов",
      "found": 40,
-     "false": 365,
+     "false": 321,
      "now": false
     },
     {
      "text": "от 3 переводов",
      "found": 37,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "от 5 переводов",
      "found": 35,
-     "false": 285,
+     "false": 241,
      "now": false
     }
    ]
@@ -262,19 +262,19 @@
     {
      "text": "выше обычной в 3 раз",
      "found": 39,
-     "false": 313,
+     "false": 269,
      "now": false
     },
     {
      "text": "выше обычной в 5 раз",
      "found": 39,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "выше обычной в 8 раз",
      "found": 39,
-     "false": 285,
+     "false": 241,
      "now": false
     }
    ]
@@ -298,19 +298,19 @@
     {
      "text": "счетов-посредников от 2",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "счетов-посредников от 3",
      "found": 40,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "счетов-посредников от 5",
      "found": 18,
-     "false": 285,
+     "false": 241,
      "now": false
     }
    ]
@@ -329,24 +329,24 @@
    "planted": 40,
    "found": 35,
    "without": 0,
-   "false_added": 65,
+   "false_added": 70,
    "sweep": [
     {
      "text": "похожих сумм от 5",
      "found": 36,
-     "false": 285,
+     "false": 241,
      "now": false
     },
     {
      "text": "похожих сумм от 8",
      "found": 35,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "похожих сумм от 12",
      "found": 16,
-     "false": 220,
+     "false": 171,
      "now": false
     }
    ]
@@ -370,19 +370,19 @@
     {
      "text": "сумма больше в 1,5 раза",
      "found": 40,
-     "false": 302,
+     "false": 258,
      "now": false
     },
     {
      "text": "сумма больше в 2 раза",
      "found": 37,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "сумма больше в 3 раза",
      "found": 25,
-     "false": 284,
+     "false": 240,
      "now": false
     }
    ]
@@ -401,24 +401,24 @@
    "planted": 40,
    "found": 31,
    "without": 0,
-   "false_added": 133,
+   "false_added": 110,
    "sweep": [
     {
      "text": "обычному получателю в 10 раз",
      "found": 31,
-     "false": 318,
+     "false": 254,
      "now": false
     },
     {
      "text": "обычному получателю в 15 раз",
      "found": 31,
-     "false": 285,
+     "false": 241,
      "now": true
     },
     {
      "text": "обычному получателю в 25 раз",
      "found": 31,
-     "false": 236,
+     "false": 210,
      "now": false
     }
    ]
@@ -442,7 +442,7 @@
    "why": "Цена 99 000 ₸ обычна для магазина. На уровень риска в примере не влияла. Серия таких сумм осталась."
   }
  ],
- "false": 285,
+ "false": 241,
  "advice": {
   "demo": {
    "schemes": 16,
@@ -450,8 +450,8 @@
    "first": 4
   },
   "honest": [
-   66,
-   104
+   48,
+   74
   ],
   "schemes": [
    0,

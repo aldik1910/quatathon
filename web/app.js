@@ -799,7 +799,7 @@ function signCard(sign, opened) {
 function outsideView(data) {
   const share = (part, all) => `${Math.round(part / all * 100)}%`;
   return h("div", { class: "stack", id: "why-outside" }, h("h2", {}, "Проверка на чужих данных"),
-    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли открытые данные, где их спрятали другие люди. Самая честная строка первая: эту часть отложили и правила по ней не настраивали."), h("p", { class: "note-line" }, "Это не точность на настоящих банках: все переводы вымышленные."),
+    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли открытые данные, где их спрятали другие люди. Самая честная строка первая: эту часть отложили и правила по ней не настраивали."), h("p", { class: "note-line" }, "Это не точность на настоящих банках: все переводы вымышленные. Таблица посчитана до последней правки правил, с новыми правилами её ещё не пересчитывали."),
     h("div", { class: "card outside" }, data.sets.map(one => h("div", { class: "outside-row" },
       h("div", {}, h("h3", {}, one.name), h("p", { class: "mute small-text" }, `${number(one.operations)} переводов. ${one.tuned ? "По этой части настраивали правила" : "По этой части правила не настраивали"}`)),
       h("div", {}, h("span", { class: "label" }, one.what === "счетов" ? "Нашли подозрительных счетов" : "Нашли подозрительных операций"), h("div", { class: "bar" }, h("span", {}, `${number(one.now.hits)} из ${number(one.now.bad)}`), h("div", { class: "progress" }, h("i", { style: `width:${one.now.hits / one.now.bad * 100}%` })), h("span", {}, share(one.now.hits, one.now.bad)))),

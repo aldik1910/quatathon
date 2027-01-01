@@ -94,6 +94,10 @@ PASSED_WINDOW = timedelta(hours=24)    # за столько получател�
 FUNDED_WINDOW = timedelta(hours=72)    # за столько до перевода на счёт пришли деньги на эту сумму
 RESTED = timedelta(hours=4)   # и пролежали не меньше
 FUNDED_SHARE = 0.8            # не меньше такой её части
+SUPPORT_TIMES = 3             # столько раз один и тот же человек присылал деньги за SUPPORT_WINDOW: это постоянная помощь
+SUPPORT_WINDOW = timedelta(days=30)
+SHARED_WINDOW = timedelta(hours=12)    # за столько несколько человек прислали ровно одну и ту же сумму: складчина
+LIVED_DAYS = 90               # у одного родственника история может быть короче, но счёт не новый
 WHOLE_SHARE = 0.995           # родственник передаёт деньги целиком, посредник оставляет себе комиссию
 SHOP_SENDERS = 10             # столько разных плательщиков обычно у магазина
 CAR_KMH = 130                 # быстрее этого по прямой на машине не проехать
@@ -284,6 +288,23 @@ class Context:
                    if RESTED < row.timestamp - r.timestamp <= FUNDED_WINDOW and r.sender_account != row.receiver_account)
         return came >= FUNDED_SHARE * row.amount
 
+    def supported(self, row) -> bool:
+        """Платит из денег, которые ему постоянно присылают: студент оплачивает жильё тем, что месяц присылали родители."""
+        came = defaultdict(list)
+        for r in self.received.get(row.sender_account, ()):
+            if timedelta(0) < row.timestamp - r.timestamp <= SUPPORT_WINDOW and r.sender_account != row.receiver_account:
+                came[r.sender_account].append(r.amount)
+        return sum(sum(amounts) for amounts in came.values() if len(amounts) >= SUPPORT_TIMES) >= row.amount
+
+    def shared(self, row) -> bool:
+        """Складчина: обычному счёту с историей несколько человек прислали ровно одну и ту же сумму.
+
+        Если деньги потом ушли на пустой счёт, это уже не складчина: так выводят и деньги обманутых людей."""
+        if any(r.receiver_account in self.empty and r.amount >= SCHEME_MIN_AMOUNT for r in self.sent_after(row.receiver_account, row.timestamp, FUNDED_WINDOW)):
+            return False
+        same = [r for r in self.received[row.receiver_account] if r.amount == row.amount and abs(r.timestamp - row.timestamp) <= SHARED_WINDOW]
+        return len({r.sender_account for r in same}) >= 2 and self.settled(row.receiver_account, {r.transaction_id for r in same})
+
     def sent_after(self, account, moment, window, limit=None):
         times = self.sent_times.get(account, [])
         if not times:
@@ -383,6 +404,19 @@ def _all_settled(ctx: Context, chain: list) -> bool:
     return all(ctx.settled(row.receiver_account, inside) for row in chain)
 
 
+def _family(ctx: Context, chain: list) -> bool:
+    """Деньги прошли целиком через обычные счета. У одного из них история может быть короче, но счёт не новый и не пустой."""
+    if not _handed_whole(chain):
+        return False
+    inside = {row.transaction_id for row in chain}
+    unsure = [row.receiver_account for row in chain if not ctx.settled(row.receiver_account, inside)]
+    if len(unsure) != 1:
+        return not unsure
+    sent = ctx.sent.get(unsure[0], [])
+    others = sum(row.transaction_id not in inside for row in sent + ctx.received[unsure[0]])
+    return others >= 2 and all(row.sender_account_age_days >= LIVED_DAYS for row in sent)
+
+
 def _handed_whole(chain: list) -> bool:
     """Каждый передал дальше всю сумму и ничего не оставил себе: посредники за перевод берут комиссию."""
     return all(row.amount >= WHOLE_SHARE * previous.amount for previous, row in zip(chain, chain[1:]))
@@ -404,7 +438,7 @@ def find_chains(ctx: Context, out: Findings):
     in_rings = {i for scheme in out.schemes if scheme.kind == "Кольцо" for i in scheme.tx_ids}
     for chain, forks in _longest_chains(ctx, _links(ctx, CHAIN_WINDOW, CHAIN_SHARE, in_rings)):
         first, settled = chain[0], _all_settled(ctx, chain)
-        if settled and _handed_whole(chain):
+        if _family(ctx, chain):
             _add_family_chain(ctx, chain, out)
             continue
         for step, row in enumerate(chain, 1):
@@ -458,7 +492,7 @@ def _add_slow_chain(ctx: Context, chain: list, forks: list, out: Findings, least
     low, high = SLOW_CHAIN_POINTS
     points = max(least, round(low + (high - low) * _confidence(chain)))
     settled = _all_settled(ctx, chain)
-    if settled and points >= 70 and _handed_whole(chain):
+    if points >= 70 and _family(ctx, chain):
         return _add_family_chain(ctx, chain, out)
     points = min(points, SETTLED_POINTS) if settled else points
     strong = points >= 70
@@ -1002,6 +1036,10 @@ def find_single_signs(ctx: Context, out: Findings):
                     signals.append(Signal("amount", 70, text + ", но деньги целиком прошли через счета с историей: похоже на помощь родственников"))
                 elif ctx.funded(row) and not (empty or onward):
                     signals.append(Signal("amount", 70, text + ", но эти деньги недавно пришли на счёт: человек мог передать присланное"))
+                elif ctx.supported(row) and not (empty or onward):
+                    signals.append(Signal("amount", 70, text + ", но человеку постоянно присылают деньги, и платит он из них"))
+                elif ctx.shared(row):
+                    signals.append(Signal("amount", 70, text + ", но ровно столько же сюда прислали и другие люди: похоже на складчину"))
                 else:
                     text += (f". Получатель через {duration(row.timestamp, onward.timestamp)} отправил дальше {onward.amount / row.amount:.0%}, других операций у него нет" if onward
                              else ", а у получателя нет других операций" if empty else ", получатель новый")
