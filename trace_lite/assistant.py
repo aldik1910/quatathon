@@ -34,7 +34,7 @@ RETRY_BEFORE = 10     # исправить ответ просим, только
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
-ACCUSING = re.compile(r"винов|мошенник|преступник|заблокир|заморо[зж]|арест", re.IGNORECASE)
+ACCUSING = re.compile(r"\w*(?:винов|мошенник|преступник|заблокир|заморо[зж]|арест)\w*", re.IGNORECASE)
 # В признаках новым бывает только получатель. Если модель назвала новым отправителя, она перепутала стороны
 NEW_SENDER = re.compile(r"отправител\w*(?:\s+(?:является|был|была|оказался|оказалась|тоже|также|[-–—]))*\s+нов\w*\b(?!\s+получател)"
                       r"|\bнов\w*\s+отправител", re.IGNORECASE)
@@ -42,7 +42,8 @@ CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
-USUAL = re.compile(r"обычн\w*(?:\s+(?!на\b)\w+){0,3}\s+(\[С\d+\])", re.IGNORECASE)  # чья это обычная сумма
+# Чья это обычная сумма. «Обычный счёт [С1]» и «обычно [С1] платит из Астаны» это о другом
+USUAL = re.compile(r"(?:обычн(?!о\b|\w*\s+сч[её]т)\w*(?:\s+(?!на\b)\w+){0,3}|обычно\s+(?:у|для)(?:\s+\w+)?)\s+(\[С\d+\])", re.IGNORECASE)
 SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
 GOT_FROM = re.compile(r"(\[С\d+\])\s+получил\w*[^.;]*?\sот\s+(?:счёта\s+|счета\s+)?(\[С\d+\])", re.IGNORECASE)
 # Сумма, названная прямо у операции: «[О1] на 5 000 ₸», «5 000 ₸ ([О1])», «в операции [О1] [С1] отправил 5 000 ₸»
@@ -50,6 +51,13 @@ ITS_AMOUNT = (re.compile(r"(?P<code>\[О\d+\])\s+на\s+(?:сумму\s+)?(?P<su
               re.compile(r"\bоперации\s+(?P<code>\[О\d+\])\s+(?:счёт\s+)?\[С\d+\]\s+(?:отправил|перев[её]л)\w*\s+(?P<sum>\d[\d\s]*)₸", re.IGNORECASE))
 # И её стороны: «в операции [О1] [С1] отправил … на счёт [С2]»
 ITS_SIDES = re.compile(r"\bоперации\s+(\[О\d+\])\s+(?:счёт\s+)?" + SENT_TO.pattern, re.IGNORECASE)
+# Кто сделал операцию: «совершал ли владелец [С1] перевод [О1]», «[С1] сделал перевод [О1]», «первый отправитель совершил перевод [О1]»
+_DID = r"(?:соверш[аи]л|сделал|делал|инициировал|пров[её]л|проводил)\w*"
+DID = (re.compile(_DID + r"\s+(?:ли\s+)?(?:(?:владел|клиент)\w*\s+)?(?:сч[её]т\w*\s+)?(?P<who>\[С\d+\])\s+(?:\w+\s+){0,2}(?P<code>\[О\d+\])", re.IGNORECASE),
+       re.compile(r"(?P<who>\[С\d+\])[^.;\[]{0,30}?\s" + _DID + r"\s+(?:\w+\s+){0,3}(?P<code>\[О\d+\])", re.IGNORECASE))
+FIRST_DID = re.compile(r"перв\w+\s+отправител\w+(?P<who>\s+\[С\d+\])?[^.;\[]*?\s" + _DID + r"[^.;\[]*?(?P<code>\[О\d+\])", re.IGNORECASE)
+LIVED = re.compile(r"полугод|\b(?:обычн|стар)\w*\s+сч[её]т", re.IGNORECASE)   # факт «обычный счёт» в пользу клиента
+CITIES = re.compile(r"из города (\w+), а обычно .* из города (\w+)\.")
 RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
@@ -66,7 +74,9 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 - Не путай стороны перевода. В строке «[С1] отправил 1 000 ₸ на [С2]» отправитель [С1], а получатель [С2].
 - Обычная сумма всегда относится к отправителю операции, а не к получателю.
 - «Получатель новый» значит, что отправитель раньше не переводил деньги этому получателю. Отправителя новым не называй.
-- Никого не обвиняй и не предлагай ограничивать счёт. Решение принимает аналитик.
+- Операцию сделал только её отправитель. Чужой перевод, город или ночное время владельцу счёта не приписывай.
+- Обычными и давними называй только те счета, которые так названы в подсказке.
+- Никого не обвиняй и не предлагай ограничивать счёт. Слов «мошенник», «виновен», «преступник» и «заблокировать» в справке быть не должно, даже о других людях. Решение принимает аналитик.
 - Не больше 120 слов."""
 
 
@@ -77,6 +87,7 @@ class Draft:
     note: str   # почему справка не от ИИ, пусто если от ИИ
     checked: str = ""  # что в ответе ИИ сверено с файлом
     fixed: str = ""    # за что программа отклонила первый ответ, если ИИ его исправил
+    refused: str = ""  # сам отклонённый ответ: нужен только для замера, аналитику его не показываем
 
 
 class Codes:
@@ -116,7 +127,15 @@ def _hints(facts: dict, case: Case) -> list[str]:
     advice = facts["advice"].get(case.key)
     if not advice:
         return []
-    return [f"Настораживает: {text}" for text in advice["bad"]] + [f"В пользу клиента: {text}" for text in advice["good"]] + [f"Что спросить: {advice['ask']}"]
+    lines = [f"Настораживает: {text}" for text in advice["bad"]] + [f"В пользу клиента: {text}" for text in advice["good"]] + [f"Что спросить: {advice['ask']}"]
+    return [_named(line, advice["first"], advice["lived"]) for line in lines]
+
+
+def _named(line: str, first: str, lived: list[str]) -> str:
+    """Человек видит схему и понимает, о ком речь. Модели называем счёт прямо, иначе она припишет факт не тому."""
+    line = re.sub(r"(первого отправителя|Спросите отправителя|Позвоните владельцу счёта)", rf"\1 {first}", line)
+    line = line.replace("этот счёт", f"первый отправитель {first}").replace("Первый перевод сделан", f"Первый перевод сделал {first}")
+    return re.sub(r"(Обычные счета: \d+ из \d+ получателей)", rf"\1 ({', '.join(lived)})", line)
 
 
 def _describe(row) -> str:
@@ -206,6 +225,12 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         for code, sender, receiver in ITS_SIDES.findall(sentence):
             if code in rows and (sender, receiver) != (codes.code["С", rows[code].sender_account], codes.code["С", rows[code].receiver_account]):
                 return f"счёт не тот, что в операции {code}"
+        for found in (match for pattern in DID for match in pattern.finditer(sentence)):
+            if found["code"] in rows and found["who"] != codes.code["С", rows[found["code"]].sender_account]:
+                return f"операцию {found['code']} сделал не {found['who']}"
+        wrong = _wrong_person(sentence, facts, codes, rows)
+        if wrong:
+            return wrong
         named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
         senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
         if set(USUAL.findall(sentence)) - senders:
@@ -228,6 +253,26 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     return ""
 
 
+def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
+    """Подсказка говорит о первом отправителе и об обычных счетах. Не приписал ли ИИ эти слова кому-то другому."""
+    advice, owner = [facts["advice"][case.key] for case in facts["cases"] if case.key in facts["advice"]], codes.code["С", facts["account"]]
+    firsts = {codes.code["С", one["first"]] for one in advice}
+    for found in FIRST_DID.finditer(sentence):
+        if firsts and found["code"] in rows and codes.code["С", rows[found["code"]].sender_account] not in firsts:
+            return f"операцию {found['code']} сделал не первый отправитель"
+    used = {code for code in CODE.findall(sentence) if code.startswith("[С")}
+    if advice and LIVED.search(sentence):
+        known = {codes.code["С", name] for one in advice for name in one["lived"]} | {codes.code["С", name] for one in advice for text in one["good"] for name in re.findall(r"\w+", text) if ("С", name) in codes.code}
+        if used - known - firsts - {owner}:
+            return "обычным назван счёт, о котором это не известно"
+    if owner not in firsts and not used & firsts and not re.search(r"\bперв", sentence, re.IGNORECASE):
+        for one in advice:
+            for cities in (found.groups() for found in map(CITIES.search, one["bad"]) if found):
+                if all(city[:-1].lower() in sentence.lower() for city in cities):
+                    return "город первого отправителя приписан другому счёту"
+    return ""
+
+
 def problem(answer: str, facts: str, codes: Codes) -> str:
     """Что не так с ответом модели. Пустая строка - ответ можно показать."""
     used = set(CODE.findall(answer))
@@ -239,8 +284,9 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
         return "в ответе нет ссылок на операции"
     if {n for n in _numbers(answer) if len(n) >= 3} - _numbers(facts):
         return "в ответе есть число, которого нет в данных"
-    if ACCUSING.search(answer):
-        return "ответ похож на обвинение"
+    accusing = ACCUSING.search(answer)
+    if accusing:
+        return f"ответ похож на обвинение: «{accusing.group().lower()}»"
     if NEW_SENDER.search(answer):
         return "в ответе перепутаны отправитель и получатель"
     return ""
@@ -309,12 +355,12 @@ def explain(facts: dict, ask=ask_model) -> Draft:
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
     codes = Codes()
     text = _facts(facts, codes)
-    started, first = time.monotonic(), ""
+    started, first, refused = time.monotonic(), "", ""
     try:
         answer = ask(text)
         wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
-            first = wrong
+            first, refused = wrong, codes.show(CODE.sub(lambda code: code.group() if code.group() in codes.real else "?", answer))
             answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
             wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
     except Exception as error:  # аналитик всё равно получает справку
@@ -322,5 +368,5 @@ def explain(facts: dict, ask=ask_model) -> Draft:
         reason = REFUSALS.get(getattr(error, "code", None), "ИИ сейчас не отвечает")
         return Draft(draft, False, f"{reason}, поэтому справку собрали правила сайта.")
     if wrong:
-        return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({codes.show(wrong)}), поэтому справку собрали правила сайта.")
-    return Draft(codes.show(answer), True, "", compared(answer), codes.show(first))
+        return Draft(draft, False, f"Ответ ИИ не прошёл проверку ({codes.show(wrong)}), поэтому справку собрали правила сайта.", refused=refused)
+    return Draft(codes.show(answer), True, "", compared(answer), codes.show(first), refused)

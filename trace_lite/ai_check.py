@@ -190,8 +190,23 @@ def build(saved: dict | None = None) -> dict:
     tx, cases, every, marked = load_demo()
     alone = without_ai(tx, cases, marked)
     old = saved.get("ai") if saved and saved.get("version") == version() else None
-    return {"version": version(), "guard": guard(every), "accounts": [facts["account"] for facts in every],
+    # Первый замер не выбрасываем: по нему видно, что мы исправили. Новой сверкой проверяем и его справки
+    first = saved and (saved.get("first") or (None if old else saved.get("ai")))
+    if first:
+        first["missed"] = [name for name, wrong in recheck(every, first["drafts"]).items() if wrong]
+    return {"version": version(), "first": first or None, "guard": guard(every), "accounts": [facts["account"] for facts in every],
             "questions": [{"text": one["text"], "language": one["language"], "alone": right} for one, right in zip(QUESTIONS, alone)], "ai": old}
+
+
+def recheck(every: list[dict], drafts: dict) -> dict:
+    """Что нынешняя сверка говорит о справках, которые уже были приняты."""
+    result = {}
+    for facts in every:
+        text, codes = drafts.get(facts["account"], {}).get("text"), assistant.Codes()
+        if text:
+            message = assistant._facts(facts, codes)
+            result[facts["account"]] = codes.show(assistant.problem(codes.hide(text), message, codes) or assistant.mixed_up(codes.hide(text), facts, codes))
+    return result
 
 
 def save(data: dict):
@@ -211,7 +226,7 @@ def ask_gemini(data: dict, pause: float = PAUSE, ask=assistant.ask_model):
             raise SystemExit("Gemini не принял ключ. Проверьте его и запустите ещё раз.")
         top = max(facts["rows"], key=lambda row: row.risk_score)
         ai["drafts"][name] = {"status": status(draft), "why": draft.fixed or ("" if draft.by_ai else draft.note), "main": draft.by_ai and top.transaction_id in draft.text,
-                              "text": draft.text if draft.by_ai else ""}
+                              "text": draft.text if draft.by_ai else "", "refused": draft.refused}
         ai["date"] = date.today().isoformat()
         save(data)
         print(f"Справка {number} из {len(every)}, {name}: {ai['drafts'][name]['status']}")

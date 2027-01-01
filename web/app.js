@@ -687,8 +687,14 @@ function signsView(data, chosen) {
       h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
 }
 /* Можно ли верить ИИ: вписанные ошибки, вопросы с известными ответами и настоящие справки Gemini */
+/* Первый замер показываем и после исправлений: видно, что в нём было не так */
+function firstRun(first) {
+  const drafts = Object.values(first.drafts), asked = Object.values(first.questions), passed = drafts.filter(one => one.text).length;
+  return h("p", { style: "margin-top:14px;max-width:52em" }, h("b", {}, `Первый замер, ${first.date.split("-").reverse().join(".")}. `),
+    `Проверку прошли ${passed} из ${drafts.length} справок, верно понято ${asked.filter(one => one.right).length} из ${asked.length} вопросов. Потом мы дополнили проверку, и она нашла ошибки ещё в ${first.missed.length} из этих ${passed} справок. Например, ИИ спросил клиента о ночном переводе, который сделал другой счёт. Мы исправили подсказку для ИИ: теперь в ней прямо сказано, о каком счёте речь.`);
+}
 function aiCheckView(data) {
-  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, questions, ai } = data;
+  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, questions, ai, first } = data;
   const bar = (name, part, whole) => h("div", { class: "bar" }, h("span", {}, name), h("div", { class: "progress" }, h("i", { style: `width:${whole ? part / whole * 100 : 0}%` })), h("span", {}, `${part} из ${whole}`));
   const answers = ai ? Object.values(ai.questions).filter(one => one.status !== "silent") : [], drafts = ai ? Object.values(ai.drafts) : [];
   const count = status => drafts.filter(one => one.status === status).length, got = drafts.length - count("silent"), passed = count("good") + count("fixed");
@@ -705,7 +711,8 @@ function aiCheckView(data) {
     h("div", { class: "card" }, h("h3", {}, "Верны ли справки Gemini"), got
       ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${ai.date.split("-").reverse().join(".")}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
         bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed)]
-      : h("p", { class: "mute", style: "margin-top:6px" }, "Этот замер ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check")),
+      : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),
+      first ? firstRun(first) : null),
     silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
     h("p", { class: "small-text mute", style: "max-width:52em" }, "Ошибки и вопросы придумали мы сами. Программа сверяет операции, счета и числа, но не смысл каждой фразы, поэтому справка остаётся черновиком."));
 }

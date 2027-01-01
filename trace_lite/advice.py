@@ -187,7 +187,9 @@ def advise(ctx: Context, case: Case) -> dict:
     inside = set(case.tx_ids)
     rows = [row for row in ctx.rows if row.transaction_id in inside]
     bad, good, calm = arguments(ctx, case, rows)
-    return {"left": money_left(ctx, case, rows), "bad": bad, "good": good, "calm": calm, "ask": ASK[case.kind]}
+    receivers = [a for a in dict.fromkeys(row.receiver_account for row in rows) if a not in ctx.only_receive and a != rows[0].sender_account]
+    return {"left": money_left(ctx, case, rows), "bad": bad, "good": good, "calm": calm, "ask": ASK[case.kind],
+            "first": rows[0].sender_account, "lived": [a for a in receivers if _lived(ctx, a, inside)]}   # имена для ИИ, чтобы он не гадал, о ком речь
 
 
 def advice_lines(advice: dict) -> list[str]:

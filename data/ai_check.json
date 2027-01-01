@@ -1,228 +1,6 @@
 {
- "version": "80242efe993e",
- "guard": {
-  "kinds": [
-   {
-    "name": "Сумма из головы",
-    "caught": 30,
-    "total": 30
-   },
-   {
-    "name": "Сумма другой операции",
-    "caught": 52,
-    "total": 52
-   },
-   {
-    "name": "Чужой получатель",
-    "caught": 58,
-    "total": 58
-   },
-   {
-    "name": "Перепутал, кто кому платил",
-    "caught": 30,
-    "total": 30
-   },
-   {
-    "name": "Неверное «в N раз»",
-    "caught": 15,
-    "total": 15
-   },
-   {
-    "name": "Обвинил человека",
-    "caught": 30,
-    "total": 30
-   }
-  ],
-  "honest": [
-   75,
-   75
-  ]
- },
- "accounts": [
-  "ACC0007",
-  "ACC0066",
-  "ACC0188",
-  "ACC0005",
-  "ACC0018",
-  "ACC0071",
-  "ACC0144",
-  "ACC0023",
-  "ACC0052",
-  "ACC0108",
-  "ACC0127",
-  "ACC0141",
-  "ACC0148",
-  "ACC0150",
-  "ACC0192",
-  "ACC0197",
-  "ACC0200",
-  "ACC0216",
-  "ACC0043",
-  "ACC0064",
-  "ACC0026",
-  "ACC0027",
-  "ACC0047",
-  "ACC0054",
-  "ACC0058",
-  "ACC0002",
-  "ACC0003",
-  "ACC0020",
-  "ACC0040",
-  "ACC0041"
- ],
- "questions": [
-  {
-   "text": "Ночные операции от 100 тысяч",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Кому переводил ACC0217?",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Операции с высоким риском 13 ноября",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Покупки картой в Актобе",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Переводы от 200 до 400 тысяч",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "10 последних операций",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Сколько отправил ACC0007?",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Переводы с 10 по 12 ноября больше 50 000",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Операции по схеме «Кольцо»",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Номер телефона владельца ACC0188",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "дай самые жирные переводы Караганды",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "сколько бабок слил ACC0188",
-   "language": "ru",
-   "alone": false
-  },
-  {
-   "text": "что творилось с полуночи до четырёх утра",
-   "language": "ru",
-   "alone": false
-  },
-  {
-   "text": "покажи всё, что прошло через банкомат в столице",
-   "language": "ru",
-   "alone": false
-  },
-  {
-   "text": "кто закинул денег на ACC0223",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "операции дороже полмиллиона",
-   "language": "ru",
-   "alone": false
-  },
-  {
-   "text": "переводы за первую неделю ноября",
-   "language": "ru",
-   "alone": false
-  },
-  {
-   "text": "опасные штуки из Алматы",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "какой остаток сейчас у ACC0188",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "где деньги гоняли через посредников по цепочке",
-   "language": "ru",
-   "alone": true
-  },
-  {
-   "text": "Түнгі аударымдарды көрсет",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "Алматыдағы ең үлкен аударымдар",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "ACC0188 кімге ақша жіберді?",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "100 мыңнан көп аударымдар",
-   "language": "kk",
-   "alone": false
-  },
-  {
-   "text": "24 қарашадағы күдікті операциялар",
-   "language": "kk",
-   "alone": false
-  },
-  {
-   "text": "ACC0060 қанша ақша алды?",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "Астанадағы картамен төлемдер",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "ACC0223 шотына кім ақша жіберді?",
-   "language": "kk",
-   "alone": true
-  },
-  {
-   "text": "Ең үлкен 5 аударым",
-   "language": "kk",
-   "alone": false
-  },
-  {
-   "text": "ACC0137 иесінің аты кім?",
-   "language": "kk",
-   "alone": true
-  }
- ],
- "ai": {
+ "version": "694b7eb1bb05",
+ "first": {
   "date": "2027-01-01",
   "drafts": {
    "ACC0007": {
@@ -708,6 +486,238 @@
     "understood": [],
     "text": "В файле этого нет. Там только счета, суммы, время, город и способ оплаты."
    }
+  },
+  "missed": [
+   "ACC0066",
+   "ACC0071",
+   "ACC0144",
+   "ACC0108",
+   "ACC0127",
+   "ACC0197",
+   "ACC0216"
+  ]
+ },
+ "guard": {
+  "kinds": [
+   {
+    "name": "Сумма из головы",
+    "caught": 30,
+    "total": 30
+   },
+   {
+    "name": "Сумма другой операции",
+    "caught": 52,
+    "total": 52
+   },
+   {
+    "name": "Чужой получатель",
+    "caught": 58,
+    "total": 58
+   },
+   {
+    "name": "Перепутал, кто кому платил",
+    "caught": 30,
+    "total": 30
+   },
+   {
+    "name": "Неверное «в N раз»",
+    "caught": 15,
+    "total": 15
+   },
+   {
+    "name": "Обвинил человека",
+    "caught": 30,
+    "total": 30
+   }
+  ],
+  "honest": [
+   75,
+   75
+  ]
+ },
+ "accounts": [
+  "ACC0007",
+  "ACC0066",
+  "ACC0188",
+  "ACC0005",
+  "ACC0018",
+  "ACC0071",
+  "ACC0144",
+  "ACC0023",
+  "ACC0052",
+  "ACC0108",
+  "ACC0127",
+  "ACC0141",
+  "ACC0148",
+  "ACC0150",
+  "ACC0192",
+  "ACC0197",
+  "ACC0200",
+  "ACC0216",
+  "ACC0043",
+  "ACC0064",
+  "ACC0026",
+  "ACC0027",
+  "ACC0047",
+  "ACC0054",
+  "ACC0058",
+  "ACC0002",
+  "ACC0003",
+  "ACC0020",
+  "ACC0040",
+  "ACC0041"
+ ],
+ "questions": [
+  {
+   "text": "Ночные операции от 100 тысяч",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Кому переводил ACC0217?",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Операции с высоким риском 13 ноября",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Покупки картой в Актобе",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Переводы от 200 до 400 тысяч",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "10 последних операций",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Сколько отправил ACC0007?",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Переводы с 10 по 12 ноября больше 50 000",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Операции по схеме «Кольцо»",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Номер телефона владельца ACC0188",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "дай самые жирные переводы Караганды",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "сколько бабок слил ACC0188",
+   "language": "ru",
+   "alone": false
+  },
+  {
+   "text": "что творилось с полуночи до четырёх утра",
+   "language": "ru",
+   "alone": false
+  },
+  {
+   "text": "покажи всё, что прошло через банкомат в столице",
+   "language": "ru",
+   "alone": false
+  },
+  {
+   "text": "кто закинул денег на ACC0223",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "операции дороже полмиллиона",
+   "language": "ru",
+   "alone": false
+  },
+  {
+   "text": "переводы за первую неделю ноября",
+   "language": "ru",
+   "alone": false
+  },
+  {
+   "text": "опасные штуки из Алматы",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "какой остаток сейчас у ACC0188",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "где деньги гоняли через посредников по цепочке",
+   "language": "ru",
+   "alone": true
+  },
+  {
+   "text": "Түнгі аударымдарды көрсет",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "Алматыдағы ең үлкен аударымдар",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "ACC0188 кімге ақша жіберді?",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "100 мыңнан көп аударымдар",
+   "language": "kk",
+   "alone": false
+  },
+  {
+   "text": "24 қарашадағы күдікті операциялар",
+   "language": "kk",
+   "alone": false
+  },
+  {
+   "text": "ACC0060 қанша ақша алды?",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "Астанадағы картамен төлемдер",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "ACC0223 шотына кім ақша жіберді?",
+   "language": "kk",
+   "alone": true
+  },
+  {
+   "text": "Ең үлкен 5 аударым",
+   "language": "kk",
+   "alone": false
+  },
+  {
+   "text": "ACC0137 иесінің аты кім?",
+   "language": "kk",
+   "alone": true
   }
- }
+ ],
+ "ai": null
 }

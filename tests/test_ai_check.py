@@ -45,6 +45,44 @@ def test_sides_are_compared(demo, text, good):
     assert (not (assistant.problem(answer, message, codes) or assistant.mixed_up(answer, facts, codes))) is good
 
 
+@pytest.mark.parametrize("account, text, good", [
+    # Ошибки из настоящих ответов Gemini 1 января 2027 и верные варианты тех же фраз
+    ("ACC0066", "Уточните, совершал ли владелец ACC0066 перевод T000455 ночью 16 ноября.", False),
+    ("ACC0066", "Уточните, совершал ли владелец ACC0076 перевод T000455 ночью 16 ноября.", True),
+    ("ACC0066", "В пользу клиента говорит то, что ACC0022 и ACC0008 старые счета с историей переводов (T000381).", False),
+    ("ACC0066", "В пользу клиента говорит то, что ACC0144 обычный счёт с историей переводов (T000381).", True),
+    ("ACC0066", "В пользу клиента: обычный счёт ACC0144, через него прошла операция T000380.", True),
+    ("ACC0066", "В T000381 сумма в 50 раз выше, чем обычно у ACC0071.", False),
+    ("ACC0108", "Уточните у первого отправителя, самостоятельно ли он совершил перевод T000435.", False),
+    ("ACC0127", "Уточните у первого отправителя ACC0214, сам ли он совершил перевод T000433.", True),
+    ("ACC0216", "Учтите T000438: перевод был совершен из Астаны, хотя обычно счёт активен в Караганде.", False),
+    ("ACC0216", "Учтите T000438: первый перевод был совершен из Астаны, хотя обычно ACC0214 платит из Караганды.", True)])
+def test_facts_are_about_right_person(demo, account, text, good):
+    verdict = ai_check.recheck(demo[2], {account: {"text": text}})[account]
+    assert (not verdict) is good, verdict
+
+
+def test_question_keeps_direction(demo, monkeypatch):
+    """Код стоит на месте счёта, а направление не теряется, даже если модель перепутала поля."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = []
+
+    def ask(reply):
+        return lambda text, *rest: seen.append(text) or json.dumps(reply)
+    got = search.answer("кто закинул денег на ACC0223", demo[0], demo[1], ask=ask({"partner": "[С1]", "show": "senders"}))
+    assert got["by_ai"] and got["found"] == 1 and got["people"][0]["account"] == "ACC0217"
+    search.answer("кто закинул с ACC0217 на ACC0223, а потом опять на acc223", demo[0], demo[1], ask=ask({"account": "[С1]", "partner": "[С2]"}))
+    assert "денег на [С1]" in seen[0] and "с [С1] на [С2], а потом опять на [С2]" in seen[1] and "223" not in "".join(seen)
+
+
+def test_first_measure_is_kept(demo):
+    """После исправлений старые ответы не выдаём за новые, но и не прячем."""
+    old = {"date": "2027-01-01", "drafts": {"ACC0066": {"status": "good", "text": "Совершал ли владелец ACC0066 перевод T000455?"}}, "questions": {}}
+    data = ai_check.build({"version": "старая", "ai": old})
+    assert data["ai"] is None and data["first"]["missed"] == ["ACC0066"]
+    assert ai_check.build({**data, "ai": {"date": "2027-01-02"}})["first"] == data["first"]
+
+
 def test_model_gets_advice_without_names(demo, monkeypatch):
     """Факты за и против клиента и вопрос для звонка уходят в ИИ, настоящие номера нет."""
     monkeypatch.setenv("GEMINI_API_KEY", "test")
@@ -59,7 +97,7 @@ def test_page_says_what_was_compared(demo, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test")
     facts, replies = demo[2][0], iter(["[О1]: владелец виновен.", "Смотрите [О1] и [С1]."])
     draft = assistant.explain(facts, ask=lambda text: next(replies))
-    assert draft.by_ai and draft.checked == "1 операция, 1 счёт" and draft.fixed == "ответ похож на обвинение"
+    assert draft.by_ai and draft.checked == "1 операция, 1 счёт" and draft.fixed == "ответ похож на обвинение: «виновен»" and "виновен" in draft.refused
 
 
 def test_measure_with_model(demo, monkeypatch, tmp_path):

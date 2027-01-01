@@ -89,7 +89,8 @@ class Reader:
             self.text = self.text[:found.start()] + " " + self.text[found.end():]
         return found
 
-    def accounts(self):
+    def named(self):
+        """Счета из вопроса: что написал человек и какой это счёт в файле."""
         names = set(self.tx["sender_account"]) | set(self.tx["receiver_account"])
         # «acc188», «ACC 0188» и «счёт 188» это один и тот же счёт ACC0188
         short = {}
@@ -99,20 +100,24 @@ class Reader:
             letters, digits = found.groups()
             guess = (re.sub(r"^0+(?=\d)", "", digits) if letters.startswith("счет") else None)
             name = short.get(letters + re.sub(r"^0+(?=\d)", "", digits)) or (short.get("acc" + guess) if guess else None)
-            if name and self.query.account:
+            if name:
+                yield found, name
+
+    def accounts(self):
+        for found, name in self.named():
+            if self.query.account:
                 if name == self.query.account:
                     continue
                 self.query.partner = name
                 self.text = self.text.replace(found.group(), " ", 1)
                 return
-            if name:
-                before = self.text[:found.start()].rstrip()
-                self.query.account = name
-                if re.search(r"\bот$|\bс$|\bсо счета$", before):
-                    self.query.side = "sent"
-                elif re.search(r"\bна$|\bк$|\bна счет$", before):
-                    self.query.side = "received"
-                self.text = self.text[:found.start()] + " " * len(found.group()) + self.text[found.end():]
+            before = self.text[:found.start()].rstrip()
+            self.query.account = name
+            if re.search(r"\bот$|\bс$|\bсо счета$", before):
+                self.query.side = "sent"
+            elif re.search(r"\bна$|\bк$|\bна счет$", before):
+                self.query.side = "received"
+            self.text = self.text[:found.start()] + " " * len(found.group()) + self.text[found.end():]
 
     def dates(self):
         days = self.tx["timestamp"]
@@ -244,18 +249,29 @@ def _checked(raw: dict, tx: pd.DataFrame, real: dict) -> Query:
 
 def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
     """None значит, что в такой таблице ответа нет. Номер счёта заменяем кодом, наружу он не уходит."""
-    reader = Reader(question, tx)
-    reader.accounts()
-    real = {f"[С{i}]": name for i, name in enumerate((reader.query.account, reader.query.partner), 1) if name}
+    text, found = Reader(question, tx).text, list(Reader(question, tx).named())
+    code = {name: f"[С{i}]" for i, name in enumerate(dict.fromkeys(name for _, name in found), 1)}
+    real = {value: name for name, value in code.items()}
+    # Код ставим на место счёта: «деньги на [С1]» и «деньги от [С1]» это разные вопросы
+    for match, name in reversed(found):
+        text = text[:match.start()] + code[name] + text[match.end():]
     # Все прочие длинные номера тоже скрываем: это может быть телефон, ИИН или карта. Суммы пишут короче или с пробелами
-    text = re.sub(r"\d{8,}", "[номер]", " ".join([*real, reader.text]))
+    text = re.sub(r"\d{8,}", "[номер]", text)
     first, last = tx["timestamp"].min(), tx["timestamp"].max()
     lists = {"city": sorted(tx["city"].dropna().unique()), "channel": sorted(tx["channel"].dropna().unique()), "risk": list(RISKS), "kind": list(KINDS)}
     answer = ask(f"Даты в таблице: с {first:%Y-%m-%d} по {last:%Y-%m-%d}.\nСписки: {json.dumps(lists, ensure_ascii=False)}\nВопрос: {text.strip()}", RULES, True)
     raw = json.loads(answer)
     if isinstance(raw, dict) and raw.get("impossible") is True:
         return None
-    return _checked(raw, tx, real)
+    q, sure = _checked(raw, tx, real), Reader(question, tx).read()[0]
+    if q.partner and not q.account:   # один счёт в вопросе это account, как бы его ни назвала модель
+        q.account, q.partner = q.partner, None
+    # Счёт и направление, которые программа прочитала сама, модель потерять не может
+    if sure.account and not q.account:
+        q.account, q.side = sure.account, sure.side
+    elif sure.account == q.account and not q.partner:
+        q.side = q.side or sure.side
+    return q
 
 
 def understood(q: Query) -> list[str]:
