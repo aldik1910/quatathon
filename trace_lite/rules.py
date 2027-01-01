@@ -568,7 +568,7 @@ def find_split_and_collect(ctx: Context, out: Findings):
             for account in [hub, *middle, collector]:
                 out.accounts[account].append(Signal("split", 80, text, True))
             out.accounts[source.sender_account].append(Signal(
-                "chain_start", 50, "Отсюда пришли деньги, которые потом разделили: "
+                "chain_start", 50, "С этого счёта ушли деньги, которые потом разделили: "
                 "владелец может быть пострадавшим"))
             out.schemes.append(Scheme("Разделили и собрали", [r.transaction_id for r in rows],
                                       [source.sender_account, hub, *middle, collector]))
