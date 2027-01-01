@@ -34,6 +34,13 @@ class World:
                              "age": self.random.randint(3, 60)}
         return name
 
+    def stranger(self):
+        """Клиент другого банка: в нашем файле он виден один раз."""
+        self.new_accounts += 1
+        name = f"B{self.new_accounts:03}"
+        self.people[name] = {"usual": 9000, "city": self.random.choice(list(CITIES)), "age": 900}
+        return name
+
     def moment(self, first_hour=9, last_hour=21):
         return START + timedelta(days=self.random.randint(0, 27), hours=self.random.randint(first_hour, last_hour),
                                  minutes=self.random.randint(0, 59), seconds=self.random.randint(0, 59))
@@ -155,6 +162,34 @@ class World:
             self.add(when, sender, self.drop(), self.people[sender]["usual"] * r.uniform(4, 9), label)
             when += timedelta(minutes=r.randint(60, 900))
 
+    def net(self, label):
+        """Несколько посредников неделями собирают чужие деньги и передают их одному счёту."""
+        r, hub, total = self.random, self.drop(), 0
+        middle, start = [self.drop() for _ in range(r.randint(4, 6))], self.moment() - timedelta(days=5)
+        for _ in range(r.randint(2, 3)):
+            for one in middle:
+                when, amount = start + timedelta(hours=r.randint(0, 120)), r.randint(20, 120) * 1000
+                part = amount * r.uniform(0.72, 0.99)
+                total += part
+                self.add(when, self.stranger(), one, amount, label)
+                self.add(when + timedelta(hours=r.uniform(0.5, 26)), one, hub, part, label)
+            start += timedelta(days=6)
+        for number in range(2):
+            self.add(start + timedelta(days=1, hours=9 * number), hub, self.drop(), total * r.uniform(0.4, 0.49), label)
+
+    def pile(self, label):
+        """Один отправитель много раз присылает похожие суммы, потом счёт отдаёт всё крупными переводами."""
+        r, sender, account, when, total = self.random, self.person(), self.drop(), self.moment(), 0
+        usual = r.randint(45, 110) * 1000
+        for _ in range(r.randint(8, 15)):
+            amount = usual * r.uniform(0.7, 1.4)
+            total += amount
+            self.add(when, sender, account, amount, label)
+            when += timedelta(hours=r.randint(12, 60))
+        for _ in range(r.randint(2, 3)):
+            self.add(when, account, self.drop(), total / 3 * r.uniform(0.8, 1.2), label)
+            when += timedelta(hours=r.randint(10, 60))
+
     # ---------- честные случаи, похожие на схемы ----------
     def debt(self, label):
         """Вернул долг или внёс залог: одна крупная сумма новому человеку."""
@@ -256,6 +291,34 @@ class World:
             self.add(when, sender, receiver, amount, label)
             when, amount = when + timedelta(hours=r.randint(14, 30)), amount * r.uniform(0.6, 0.95)
 
+    def couriers(self, label):
+        """Курьеры каждый день принимают оплату от покупателей и вечером сдают выручку своей фирме."""
+        r = self.random
+        firm, supplier, *people = r.sample([p for p in self.people if p[0] == "P"], 6)
+        start, total = self.moment(9, 10), 0
+        for day in range(4):
+            for one in people:
+                taken = [r.randint(8, 30) * 1000 for _ in range(r.randint(2, 5))]
+                for number, amount in enumerate(taken):
+                    self.add(start + timedelta(days=day, hours=number), self.stranger(), one, amount, label)
+                total += sum(taken)
+                self.add(start + timedelta(days=day, hours=10), one, firm, sum(taken), label)
+        self.add(start + timedelta(days=4), firm, supplier, total * r.uniform(0.5, 0.8), label)
+
+    def student(self, label):
+        """Родители каждые два-три дня присылают деньги, студент платит за жильё и учёбу."""
+        r, when, total = self.random, self.moment(), 0
+        parent, child, owner, school = r.sample([p for p in self.people if p[0] == "P"], 4)
+        usual = r.randint(20, 70) * 1000
+        for _ in range(r.randint(8, 11)):
+            amount = usual * r.uniform(0.7, 1.4)
+            total += amount
+            self.add(when, parent, child, amount, label)
+            when += timedelta(hours=r.randint(40, 70))
+        for receiver in (owner, school):
+            self.add(when, child, receiver, total * r.uniform(0.3, 0.45), label)
+            when += timedelta(hours=r.randint(5, 40))
+
 
 def r_hour(number: int) -> int:
     return 10 + 30 * number
@@ -266,12 +329,14 @@ SCHEMES = {
     "Сбор и вывод": World.fan_in, "Ночная серия": World.night, "Дробление": World.below_limit,
     "Карта в двух городах": World.travel, "Необычная сумма": World.odd_amount,
     "Медленная цепочка": World.slow_chain, "Раздача": World.scatter,
+    "Сеть посредников": World.net, "Накопил и вывел": World.pile,
 }
 HONEST = {
     "Вернули долг или внесли залог": World.debt, "Скинулись на подарок": World.gift, "Деньги через родственников": World.relatives,
     "Разделили счёт ночью": World.party, "Несколько покупок по 49 900 ₸": World.shopping, "Зарплата": World.salary,
     "Вместе платят за квартиру": World.roommates, "Оплата двумя переводами": World.two_parts, "Ночью трём родственникам": World.night_trip,
     "Вторая карта у родственника": World.family_card, "Подарки к празднику": World.holiday, "Аренда, ремонт, материалы": World.rent,
+    "Курьеры сдают выручку": World.couriers, "Родители помогают студенту": World.student,
 }
 
 

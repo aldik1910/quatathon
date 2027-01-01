@@ -48,6 +48,28 @@ GATHERING_SENDERS = 8
 MIN_HISTORY = 2               # столько других операций нужно, чтобы знать обычную сумму
 FAN_IN_WINDOW = timedelta(hours=36)
 SURE_FAN_IN_WINDOW = timedelta(hours=48)   # если счёт новый или деньги ушли на пустой, ждём дольше и берём суммы от 50 000
+QUICK_FAN_IN_SENDERS = 3      # или если деньги почти целиком ушли за QUICK_OUT, а других поступлений у счёта почти нет
+QUICK_OUT = timedelta(hours=3)
+QUICK_SHARE = (0.8, 1.0)
+QUICK_INCOME = 0.6            # сбор это столько всех денег, которые счёт получил за время файла
+REGULAR_PAYERS = 3            # столько людей платят счёту и в другие дни, и больше, чем собрали сейчас: похоже на продавца
+NET_WINDOW = timedelta(hours=24)       # за столько посредник передаёт полученное дальше
+NET_SHARE = (0.75, 1.00)      # и такую часть
+NET_ACCOUNTS = 3              # столько счетов передают деньги одному и тому же
+NET_REPEATS = 2               # каждый хотя бы столько раз. Если счетов больше трёх, хватает и одного
+NET_PAUSE = timedelta(days=14)         # после такого перерыва это уже другая история
+NET_MIN_AMOUNT = 10_000
+NET_INCOME = 0.5              # посредники принесли не меньше половины всех денег, которые пришли на общий счёт
+PILE_PARTS = 8                # накопление: столько похожих сумм от одного отправителя
+PILE_WINDOW = timedelta(days=30)       # за такое время
+PILE_ALIKE = (0.5, 1.75)      # похожая сумма: во столько раз меньше или больше средней из них
+PILE_MIN = 500_000            # всего столько: карманные деньги и оплата жилья выглядят так же, но суммы меньше
+PILE_EXITS = 2                # и столько крупных переводов дальше
+PILE_SHARE = (0.6, 1.3)       # ушла такая часть накопленного. Больше 100%, если на счёте уже что-то лежало
+EXIT_RATIO = 2                # крупный перевод дальше: во столько раз больше обычной части
+REGULAR_BEFORE = timedelta(days=7)     # постоянный получатель: ему платили раньше, чем за неделю до этого,
+REGULAR_SPAN = timedelta(days=20)      # и хотя бы в двух разных месяцах, а не одной серией
+EXIT_WINDOW = timedelta(days=7)        # и не позже чем через столько после последнего прихода
 SPREAD_RATIO = 5              # и каждая сумма во столько раз выше обычной для отправителя
 SPREAD_RECEIVERS = 4          # раздача: столько новых людей получили деньги
 EMPTY_RATIO = 3                  # если все получатели пустые счета, хватает меньшего: суммы в 3 раза выше обычной
@@ -240,6 +262,11 @@ class Context:
         sent = self.sent.get(account, [])
         others = sum(row.transaction_id not in inside for row in sent + self.received.get(account, []))
         return others >= 3 and bool(sent) and min(row.sender_account_age_days for row in sent) >= 180
+
+    def regular(self, sender, receiver, moment) -> bool:
+        """Постоянный получатель: отправитель платил ему и раньше, не только в эти дни."""
+        before = [row.timestamp for row in self.sent.get(sender, ()) if row.receiver_account == receiver and row.timestamp <= moment - REGULAR_BEFORE]
+        return bool(before) and before[-1] - before[0] >= REGULAR_SPAN
 
     def moved_on(self, row):
         """Получатель, у которого в файле только этот приход и один расход, быстро отправил почти всё дальше."""
@@ -552,7 +579,8 @@ def find_fan_in(ctx: Context, out: Findings):
     for account, incoming in ctx.received.items():
         if account in ctx.shops and not ctx.sent[account]:
             continue
-        times, counted, signals = [r.timestamp for r in incoming], 0, []
+        times, counted, signals, found = [r.timestamp for r in incoming], 0, [], []
+        came = sum(r.amount for r in incoming)
         for withdrawal in ctx.sent[account]:
             young = withdrawal.sender_account_age_days < YOUNG_ACCOUNT_DAYS
             sure = young or withdrawal.receiver_account in ctx.empty
@@ -564,25 +592,38 @@ def find_fan_in(ctx: Context, out: Findings):
             senders = {r.sender_account for r in window}
             total = sum(r.amount for r in window)
             enough = YOUNG_FAN_IN_SENDERS if young else EMPTY_FAN_IN_SENDERS if sure else FAN_IN_SENDERS
-            if (len(senders) < enough
-                    or not 0.7 <= withdrawal.amount / total <= 1.05):
+            quick = (len(senders) >= QUICK_FAN_IN_SENDERS and total >= BIG_AMOUNT and withdrawal.timestamp - window[-1].timestamp <= QUICK_OUT
+                     and QUICK_SHARE[0] <= withdrawal.amount / total <= QUICK_SHARE[1] and total >= QUICK_INCOME * came
+                     and not (ctx.settled(account, inside := {r.transaction_id for r in [*window, withdrawal]}) and ctx.settled(withdrawal.receiver_account, inside)))
+            if (len(senders) < enough and not quick) or not 0.7 <= withdrawal.amount / total <= 1.05:
                 continue
             text = (f"{plural(len(senders), 'отправитель прислал', 'отправителя прислали', 'отправителей прислали')} "
                     f"{money(total)} на {account}, "
                     f"потом {withdrawal.amount / total:.0%} вывели одним переводом")
+            found.append((window, withdrawal, senders, total, text))
+            counted = end
+        # Продавцу платят каждый день. Сбор виден, только если для счёта это не обычное дело
+        inside = {r.transaction_id for window, *_ in found for r in window}
+        others = [r for r in incoming if r.transaction_id not in inside]
+        payers, usual = len({r.sender_account for r in others}), sum(r.amount for r in others)
+        for window, withdrawal, senders, total, text in found:
             rows = window + [withdrawal]
+            if payers >= REGULAR_PAYERS and usual > total:
+                text += ". Этому счёту и в другие дни платят разные люди: возможно, это продавец"
+                for row in rows:
+                    out.transactions[row.transaction_id].append(Signal("fan_in", 50, text))
+                signals.append(Signal("fan_in", 50, text))
+                continue
             if withdrawal.receiver_account in ctx.only_receive:
                 # Скинулись на подарок и купили его: человек ещё посмотрит, но это не первая очередь
                 text += ". Деньги ушли в магазин: возможно, общая покупка"
                 for row in rows:
                     out.transactions[row.transaction_id].append(Signal("fan_in", 50, text))
                 signals.append(Signal("fan_in", 50, text))
-                counted = end
                 continue
             for row in rows:
                 out.transactions[row.transaction_id].append(Signal("fan_in", 75, text, True))
             signals.append(Signal("fan_in", 80, text, True))
-            counted = end
             out.accounts[withdrawal.receiver_account].append(Signal(
                 "fan_in_end", 50, f"Получил деньги, собранные на {account} от многих людей"))
             out.schemes.append(Scheme("Сбор и вывод", [r.transaction_id for r in rows],
@@ -648,14 +689,17 @@ def find_night_series(ctx: Context, out: Findings):
             first, total = series[0].timestamp, sum(r.amount for r in series)
             few = len({r.receiver_account for r in series}) < NIGHT_RECEIVERS
             to_empty = all(r.receiver_account in ctx.empty for r in series)
-            strong = total >= SCHEME_MIN_AMOUNT and (not few or to_empty)
+            familiar = all(ctx.regular(account, r.receiver_account, first) for r in series)   # взломанным счётом так не платят
+            strong = total >= SCHEME_MIN_AMOUNT and (not few or to_empty) and not familiar
             text = (f"Серия из {plural(len(series), 'перевода', 'переводов', 'переводов')} разным получателям ночью "
                     f"{first:%d.%m}, с {first:%H:%M} за {duration(first, series[-1].timestamp)}")
             if few:
                 text += ". Все получатели новые, а суммы намного выше обычных" + (". Других операций у них нет" if to_empty else "")
+            elif familiar:
+                text += ". Этим людям счёт платил и раньше"
             elif not strong:
                 text += f". Всего {money(total)}: возможно, друзья делили счёт"
-            signal = Signal("night_series", 75 if strong else DOUBT_POINTS if few else 40, text, strong)
+            signal = Signal("night_series", 75 if strong else DOUBT_POINTS if few and not familiar else 40, text, strong)
             signals.append(signal)
             for row in series:
                 out.transactions[row.transaction_id].append(signal)
@@ -688,8 +732,10 @@ def find_below_limit(ctx: Context, out: Findings):
             # Вместе части это та же «Необычная сумма»: 10 обычных платежей сразу на счёт без других операций
             before = [r.amount for r in ctx.sent[sender] if r.receiver_account != receiver]
             together = alone and len(before) > MIN_HISTORY and total >= UNUSUAL_RATIO * median(before)
-            strong = receiver not in ctx.only_receive and (len(series) >= SAME_RECEIVER_PARTS or together)
+            familiar = ctx.regular(sender, receiver, series[0].timestamp)
+            strong = receiver not in ctx.only_receive and (len(series) >= SAME_RECEIVER_PARTS or together) and not familiar
             signal = (Signal("below_limit", 75, f"Похоже на дробление: {text}" + (f". Вместе это в {times(total / median(before))} выше обычной суммы" if together else ""), True) if strong
+                      else Signal("below_limit", DOUBT_POINTS, f"{text}. Этому получателю счёт платил и раньше") if familiar and receiver not in ctx.only_receive
                       else Signal("below_limit", DOUBT_POINTS, f"{text}. Других операций у получателя нет") if receiver not in ctx.only_receive
                       else Signal("below_limit", 40, f"{text}. Получатель похож на магазин: возможны обычные покупки"))
             for row in series:
@@ -762,6 +808,135 @@ def find_scatter(ctx: Context, out: Findings):
             signals.append(signal)
             out.schemes.append(Scheme("Раздача", [r.transaction_id for r in group], [sender, *(r.receiver_account for r in group)]))
         add_account_series(out, sender, signals)
+
+
+def _handovers(ctx: Context) -> dict:
+    """{общий счёт: [(пришло посреднику, [ушло от него])]}: посредник получил деньги от другого и за сутки почти все отдал сюда.
+
+    Одну сумму он может передать и частями, поэтому складываем переводы на один и тот же счёт.
+    """
+    result = defaultdict(list)
+    for middle, sent in ctx.sent.items():
+        incoming, to = ctx.received.get(middle), defaultdict(list)
+        if not incoming:
+            continue
+        for row in sent:
+            if row.amount >= NET_MIN_AMOUNT and row.receiver_account not in ctx.only_receive:
+                to[row.receiver_account].append(row)
+        for hub, rows in to.items():
+            times, used = [row.timestamp for row in rows], set()
+            for source in incoming:
+                if source.amount < NET_MIN_AMOUNT or source.sender_account == hub:
+                    continue
+                parts, total = [], 0
+                for row in rows[bisect_right(times, source.timestamp):bisect_right(times, source.timestamp + NET_WINDOW)]:
+                    if row.transaction_id not in used and total + row.amount <= NET_SHARE[1] * source.amount:
+                        parts.append(row)
+                        total += row.amount
+                if total >= NET_SHARE[0] * source.amount:
+                    used.update(row.transaction_id for row in parts)
+                    result[hub].append((source, parts))
+    return result
+
+
+def _exits(ctx: Context, account: str, parts: list) -> list:
+    """Крупные переводы дальше с общего счёта, пока на него приходили части, и ещё неделю после."""
+    least = EXIT_RATIO * median(r.amount for r in parts)
+    return [r for r in ctx.sent.get(account, []) if parts[0].timestamp < r.timestamp <= parts[-1].timestamp + EXIT_WINDOW
+            and r.amount >= least and r.receiver_account not in ctx.only_receive]
+
+
+OLD_FRIENDS = ". Но все эти счета давние и с обычными переводами: так бывает у родственников и у фирмы с курьерами"
+
+
+def _old_friends(ctx: Context, accounts: list, rows: list) -> bool:
+    """Все счета старше полугода, и у каждого есть обычная жизнь вне этих переводов."""
+    inside = {row.transaction_id for row in rows}
+    return all(ctx.settled(account, inside) for account in accounts)
+
+
+def find_net(ctx: Context, out: Findings):
+    """Сеть посредников: несколько счетов неделями передают чужие деньги одному и тому же.
+
+    Каждый перевод по отдельности небольшой, и цепочки из трёх шагов тут нет. Видно это только по повторам.
+    """
+    known = {i for scheme in out.schemes for i in scheme.tx_ids}
+    for hub, pairs in _handovers(ctx).items():
+        groups = []
+        for pair in sorted((p for p in pairs if not known.intersection(r.transaction_id for r in p[1])), key=lambda p: p[1][0].timestamp):
+            if groups and pair[1][0].timestamp - groups[-1][-1][1][-1].timestamp <= NET_PAUSE:
+                groups[-1].append(pair)
+            else:
+                groups.append([pair])
+        for group in groups:
+            count = Counter(parts[0].sender_account for _, parts in group)
+            need = 1 if len(count) > NET_ACCOUNTS else NET_REPEATS
+            group = [(source, parts) for source, parts in group if count[parts[0].sender_account] >= need]
+            given = sorted((row for _, parts in group for row in parts), key=lambda row: row.timestamp)
+            middle = list(dict.fromkeys(row.sender_account for row in given))
+            if len(middle) < NET_ACCOUNTS:
+                continue
+            first, last, total = given[0].timestamp, given[-1].timestamp, sum(row.amount for row in given)
+            if total < BIG_AMOUNT or total < NET_INCOME * sum(r.amount for r in ctx.received[hub] if first <= r.timestamp <= last):
+                continue
+            text = (f"{plural(len(middle), 'счёт', 'счёта', 'счетов')} за {duration(first, last)} передали на {hub} {money(total)}: "
+                    "каждый получал деньги и за сутки отправлял почти всё туда же")
+            exits = _exits(ctx, hub, given)
+            rows = list({r.transaction_id: r for r in [*(source for source, _ in group), *given, *exits]}.values())
+            honest = _old_friends(ctx, [hub, *middle], rows)
+            signal = Signal("net", DOUBT_POINTS, text + OLD_FRIENDS) if honest else Signal("net", 75, text, True)
+            for row in rows:
+                out.transactions[row.transaction_id].append(signal)
+            for account in [hub, *middle]:
+                out.accounts[account].append(signal)
+            if honest:
+                continue
+            sources = dict.fromkeys(source.sender_account for source, _ in group)
+            out.schemes.append(Scheme("Сеть посредников", [r.transaction_id for r in rows],
+                                      list(dict.fromkeys([hub, *middle, *sources, *(r.receiver_account for r in exits)]))))
+
+
+def find_pile(ctx: Context, out: Findings):
+    """Накопил и вывел: один отправитель много раз присылает похожие суммы, а счёт отдаёт их дальше крупными переводами."""
+    known = {i for scheme in out.schemes for i in scheme.tx_ids}
+    # Кто платит многим, это фирма или платёжный сервис: её выплаты магазинам и работникам копятся так же
+    firms = {sender for sender, rows in ctx.sent.items() if len(rows) >= SHOP_SENDERS and len({r.receiver_account for r in rows}) >= SHOP_SENDERS}
+    for account, incoming in ctx.received.items():
+        if len(incoming) < PILE_PARTS or len(ctx.sent.get(account, ())) < PILE_EXITS:
+            continue
+        by_sender = defaultdict(list)
+        for row in incoming:
+            if row.transaction_id not in known and row.sender_account not in firms:
+                by_sender[row.sender_account].append(row)
+        for sender, rows in by_sender.items():
+            times, start = [r.timestamp for r in rows], 0
+            while start + PILE_PARTS <= len(rows):
+                near = rows[start:bisect_right(times, times[start] + PILE_WINDOW)]
+                usual = median(r.amount for r in near)
+                parts = [r for r in near if PILE_ALIKE[0] * usual <= r.amount <= PILE_ALIKE[1] * usual]
+                if len(parts) < PILE_PARTS or len(parts) < 0.8 * len(near) or usual < NET_MIN_AMOUNT or parts[0] is not near[0]:
+                    start += 1
+                    continue
+                total, came = sum(r.amount for r in parts), sum(r.amount for r in incoming if parts[0].timestamp <= r.timestamp <= parts[-1].timestamp)
+                to = Counter()
+                exits = [r for r in _exits(ctx, account, parts) if r.receiver_account != sender]
+                for row in exits:
+                    to[row.receiver_account] += row.amount
+                main = dict(to.most_common(2))   # деньги копили для одного или двух получателей, а не тратили
+                exits = [r for r in exits if r.receiver_account in main]
+                if len(exits) < PILE_EXITS or total < PILE_MIN or total < 0.5 * came or not PILE_SHARE[0] <= sum(main.values()) / total <= PILE_SHARE[1]:
+                    start += 1
+                    continue
+                text = (f"{sender} {plural(len(parts), 'раз', 'раза', 'раз')} за {duration(parts[0].timestamp, parts[-1].timestamp)} присылал похожие суммы на {account}, "
+                        f"всего {money(total)}. Потом {money(sum(main.values()))} ушли крупными переводами: {len(exits)}")
+                honest = _old_friends(ctx, [account, *main], parts + exits)
+                signal = Signal("pile", DOUBT_POINTS, text + OLD_FRIENDS) if honest else Signal("pile", 75, text, True)
+                for row in parts + exits:
+                    out.transactions[row.transaction_id].append(signal)
+                out.accounts[account].append(signal)
+                if not honest:
+                    out.schemes.append(Scheme("Накопил и вывел", [r.transaction_id for r in parts + exits], [account, sender, *main]))
+                start += len(near)
 
 
 # ---------- Признаки одной операции ----------
@@ -854,6 +1029,7 @@ RULES = {
     "Кольцо": find_rings, "Цепочка посредников": find_chains, "Одиночный транзит": find_transit,
     "Разделили и собрали": find_split_and_collect, "Сбор и вывод": find_fan_in, "Ночная серия": find_night_series,
     "Дробление": find_below_limit, "Раздача": find_scatter,
+    "Сеть посредников": find_net, "Накопил и вывел": find_pile,
     "Медленная цепочка": find_slow_chains, "Карта в двух городах": find_impossible_travel, "Необычная сумма": find_single_signs,
 }
 
