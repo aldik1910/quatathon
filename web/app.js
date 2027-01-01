@@ -389,12 +389,13 @@ function casesPage(key) {
     h("dl", { class: "head-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
   const about = h("div", { class: "head-about" }, KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
     h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null));
-  // Полоса «Ваш вывод» прилипает к низу экрана, только когда числа дела уже видны целиком, и не закрывает их
-  new IntersectionObserver(([entry]) => outcomeBox.classList.toggle("wait", entry.intersectionRatio < 1 && entry.boundingClientRect.top > 0), { rootMargin: "0px 0px -100px", threshold: 1 }).observe(dossier.lastChild);
+  // Полоса «Ваш вывод» прилипает к низу экрана, только когда путь денег уже виден целиком, и не закрывает его
+  const pin = node => new IntersectionObserver(([entry]) => outcomeBox.classList.toggle("wait", entry.intersectionRatio < 1 && entry.boundingClientRect.top > 0), { rootMargin: "0px 0px -100px", threshold: 1 }).observe(node);
   refresh();
+  const signs = h("div", { style: "margin-top:12px" }, legend(true));
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
-  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), h("div", { style: "margin-top:12px" }, legend(true))] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; });
+  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), signs] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; if (signs.isConnected) { signs.after(about); pin(signs); } else pin(dossier.lastChild); });
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
   const noteBox = h("div", { class: "work", hidden: onPhone() && !note.value.trim() },   // на телефоне поле открывает кнопка «Написать заметку»
@@ -405,7 +406,7 @@ function casesPage(key) {
   noteLink();
   const status = (one = item) => work.statuses[one.key] || state.statuses[0];
   // Статус отдельно не выбирают: ясный вывод закрывает дело, а с «Нужны документы» оно остаётся в работе
-  const outcomeBox = h("div", { class: "decision" });
+  const outcomeBox = h("div", { class: "decision wait" });
   function decide(nextStatus, outcome) {
     const wasClosed = status() === "Закрыто";
     work.statuses[item.key] = nextStatus;
@@ -425,8 +426,7 @@ function casesPage(key) {
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
-      dossier, about,
-      links, graph,
+      dossier, ...(many ? [graph, about] : [about, links, graph]),   // путь денег сразу под досье; пояснение потом встаёт под граф
       outcomeBox,
       noteBox,
       h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value }))),

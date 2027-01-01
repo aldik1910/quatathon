@@ -215,7 +215,13 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
   .page-head { padding-block: 16px 16px; } .page-head h1 { font-size: 72px; } :root:lang(kk) .page-head h1 { font-size: 60px; } .page-head .lead { margin-top: 8px; font-size: 16px; } .done-line { margin-top: 10px; } .page > .wrap > .page-head + * { margin-top: 16px; }
   .detail .head { row-gap: 16px; padding-top: 22px; } .head .story { margin-top: 12px; font-size: 19px; } .head-score .big b { font-size: 150px; } .head-facts > div { padding-block: 12px 14px; } .head-facts dd { margin-top: 6px; }
 }
-/* Пока числа дела не видны целиком, вывод стоит на своём месте под графом */
+/* На ноутбуке путь денег должен попасть на первый экран, поэтому досье и шапка «Дел» ниже */
+@media (min-width: 1081px) and (max-height: 840px) {
+  .detail .head { row-gap: 12px; padding-top: 18px; } .detail .head h2 { font-size: 52px; } .head h2 .own { display: inline-block; margin: 0 0 0 14px; vertical-align: middle; } .head .story { margin-top: 10px; font-size: 18px; }
+  .head-score .big b { font-size: 104px; } .head-facts > div { display: flex; align-items: baseline; gap: 12px; padding-block: 9px 11px; } .head-facts dd { margin: 0; font-size: 34px; }
+  .page-head.low .living { height: 104px; } .detail > * + * { margin-top: 16px; }
+}
+/* Пока путь денег не виден целиком, вывод стоит на своём месте под графом */
 .decision.wait { position: static; }
 /* Плоская главная: на телефоне под кнопками главные числа вместо пустого места */
 .flow-title .hero-stats { display: none; }
