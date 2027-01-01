@@ -16,6 +16,7 @@ from .scoring import Analysis, combine, level
 PAUSES = [2, 10, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880]   # минут между переводами
 FEES = [0, 5, 10, 15, 20, 25, 30, 40, 50]                           # сколько процентов оставляет себе каждый посредник
 AMOUNT = (50_000, 5_000_000)
+AMOUNTS = [50_000, 100_000, 200_000, 300_000, 396_000, 500_000, 700_000, 900_000, 990_000, 1_500_000, 2_000_000, 3_000_000, 5_000_000]
 PEOPLE = {"chain": (2, 8), "split": (2, 6), "ring": (2, 5), "spread": (2, 12)}  # подставных счетов в каждом плане
 DROP_AGE = 14            # счета подставных людей обычно новые
 HISTORY = (5, 50)        # у отправителя должна быть обычная жизнь, с которой правила сравнивают сумму
@@ -128,3 +129,34 @@ def blind_spots(arena: Arena, plan: str, amount: int, people: int) -> dict:
             line.append({"risk": round(sum(scores) / len(scores)), "caught": sum(score >= 70 for score in scores), "total": len(scores), "verdict": _verdict(scores)})
         cells.append(line)
     return {"pauses": PAUSES, "across": across, "by": "people" if plan == "spread" else "fee", "cells": cells}
+
+
+def _near(options: list, now: int) -> list:
+    """Остальные значения, от ближайшего к выбранному: сначала один шаг ползунка, потом два."""
+    at = min(range(len(options)), key=lambda i: abs(options[i] - now), default=0)
+    return sorted(((abs(i - at), value) for i, value in enumerate(options) if value != now), key=lambda one: one[0])
+
+
+def weak_spot(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int) -> dict:
+    """Схему не поймали: какое правило сработало бы, если изменить что-то одно, и при каком значении.
+
+    Ничего не угадываем: каждый соседний вариант проверяют те же правила.
+    """
+    chosen = {"amount": amount, "people": people, "pause": pause, "fee": fee}
+    low, high = PEOPLE[plan]
+    options = {"pause": PAUSES, "amount": AMOUNTS, "people": list(range(low, high + 1)), "fee": [] if plan == "spread" else FEES}
+    found = []
+    for what, values in options.items():
+        for steps, value in _near(values, chosen[what]):
+            moves = make_moves(arena, plan, **{**chosen, what: value})
+            judged, findings = _judge(arena, moves)
+            if _verdict([score for score, _ in judged]) == "caught":
+                ours = set(moves["transaction_id"])
+                kinds = [(len(ours & set(scheme.tx_ids)), scheme.kind) for scheme in findings.schemes if ours & set(scheme.tx_ids)]
+                if what == "people" and not kinds:   # людей стало меньше, и первый перевод сам занял половину: путь денег никто не узнал
+                    continue
+                found.append((steps, what, value, max(kinds)[1] if kinds else "Необычная сумма"))
+                break
+    found.sort(key=lambda one: (one[3] == "Необычная сумма", one[0]))   # сначала правила, которые видят весь путь
+    rule = found[0][3] if found else None
+    return {"rule": rule, "changes": [{"what": what, "value": value} for _, what, value, kind in found if kind == rule]}

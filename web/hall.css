@@ -1,0 +1,36 @@
+/* Дуэль с жюри: большой экран и телефон судьи. Меню, подвал и подсказка гида здесь не нужны */
+body:has(.hall) :is(.nav, footer), body:has(.hall) > .guide-tip { display: none; }
+:root[data-page=work]:has(.hall) { --side-w: 0px; --pad: max(20px, calc((100vw - 1420px) / 2)); }
+:root[data-page=work] body:has(.hall) { display: block; background: var(--sheet); }
+.duel-hall { margin-top: 18px; }
+.hall { padding-block: 20px 40px; }
+.hall-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; } .hall-top .row { gap: 22px; }
+.hall h1 { font-size: clamp(30px, 3.4vw, 56px); }
+.hall .linkish:disabled { opacity: .35; }
+
+.hall-score { display: flex; align-items: flex-end; justify-content: center; gap: 4vw; text-align: center; border-bottom: 5px solid var(--ink); }
+.hall-score div { flex: 1 1 0; } .hall-score span { display: block; font-size: clamp(20px, 2vw, 32px); font-weight: 600; }
+.hall-score b, .hall-score i { font: 600 clamp(110px, min(17vw, 34vh), 330px)/.95 Onest, sans-serif; letter-spacing: -.06em; font-variant-numeric: tabular-nums; } .hall-score i { opacity: .35; }
+.hall:not([data-stage=invite]) .hall-score { align-items: baseline; gap: 28px; padding-bottom: 8px; }
+.hall:not([data-stage=invite]) .hall-score div { display: flex; align-items: baseline; gap: 16px; } .hall:not([data-stage=invite]) .hall-score div:first-child { justify-content: flex-end; }
+.hall:not([data-stage=invite]) .hall-score :is(b, i) { font-size: 64px; }
+
+.hall-stage { margin-top: 26px; } .hall-main { display: grid; gap: 20px; align-content: start; min-width: 0; }
+[data-stage=invite] .hall-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(24px, 4vw, 72px); align-items: center; }
+.hall-qr img { display: block; width: clamp(250px, 42vh, 460px); height: auto; border-radius: 12px; } .hall-qr p { margin-top: 10px; text-align: center; font-weight: 600; font-size: var(--lead); }
+.hall ol { margin: 0; padding-left: 1.3em; font-size: clamp(20px, 2vw, 32px); font-weight: 500; line-height: 1.45; }
+.hall-host { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); } .hall-host h2 { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--mute); }
+.hall-host .field { width: 9em; font-size: 20px; font-variant-numeric: tabular-nums; } .hall-wrong { color: var(--red-text); font-weight: 500; } .hall-wrong:empty { display: none; }
+
+[data-stage=laptop] .hall-stage { display: grid; justify-items: center; gap: 18px; } .hall-setup { position: static; width: 100%; max-width: 620px; max-height: none !important; }
+[data-stage=result] .hall-stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; }
+.hall-path { display: grid; gap: 18px; align-content: start; min-width: 0; } .hall .duel-result { margin: 0; }
+.hall-weak h3 { font-size: 17px; color: var(--mute); font-weight: 500; } .hall-rule { margin: 4px 0 10px; font-size: clamp(24px, 2.4vw, 38px); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+.hall-weak ul { margin: 0 0 12px; padding: 0; list-style: none; } .hall-weak li { display: grid; grid-template-columns: 1.1fr 1fr 1.3fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 17px; }
+
+.jury > .wrap { display: grid; gap: 14px; max-width: 720px; } .jury .stack { gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.hall-code { text-align: center; } .hall-code b { display: block; margin-top: 6px; font-size: 56px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  [data-stage=invite] .hall-stage, [data-stage=result] .hall-stage { grid-template-columns: minmax(0, 1fr); } .hall-qr { justify-self: center; }
+  .hall-top { flex-wrap: wrap; } .hall-weak li { grid-template-columns: 1fr 1fr; } .hall-weak li b { grid-column: 1 / -1; }
+}
