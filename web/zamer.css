@@ -1,0 +1,24 @@
+/* Страница замера: вручную против Outflow */
+.zamer main { padding: 44px 0 80px; }
+.zamer main > .wrap { max-width: 1040px; }
+.zamer main section { margin-top: 48px; }
+.zamer h1 { font-size: clamp(34px, 4.4vw, 56px); }
+.zamer h2 { margin-bottom: 16px; }
+.zamer .box { padding: 26px 28px; border-radius: var(--r); background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.zamer .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.zamer .field { width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--edge); border-radius: var(--r-s); background: var(--field); }
+.zamer label { display: block; font-weight: 600; } .zamer label .field { margin-top: 6px; font-weight: 430; }
+.zamer .kinds { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; } .zamer .kinds label { display: flex; align-items: center; gap: 9px; min-height: 32px; font-weight: 500; }
+.zamer .kinds input { width: 19px; height: 19px; accent-color: var(--ink); }
+.zamer .task { margin: 20px 0 24px; font-size: 21px; line-height: 1.42; max-width: 36em; }
+.zamer .clock { font: 900 clamp(84px, 15vw, 168px)/.95 var(--head); font-variant-numeric: tabular-nums; }
+.zamer .clock-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 32px; }
+.zamer .wrong { margin-top: 12px; color: var(--high); font-weight: 600; } .zamer .wrong:empty { display: none; }
+.zamer ol { margin: 0; padding-left: 1.3em; } .zamer li + li { margin-top: 10px; }
+.zamer .scroll { margin: 24px 0 0; overflow-x: auto; }
+.zamer table { width: 100%; border-collapse: collapse; } .zamer th { font-weight: 600; font-size: var(--small); color: var(--mute); }
+.zamer th, .zamer td { padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.zamer td small { display: block; color: var(--mute); font-size: var(--small); overflow-wrap: anywhere; }
+.zamer .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .zamer .pair b { display: block; margin: 6px 0; font: 900 64px/1 var(--head); }
+.zamer .phrase { margin-top: 20px; font-size: 18px; max-width: 40em; }
+@media (max-width: 640px) { .zamer .pair { grid-template-columns: 1fr; } .zamer .box { padding: 20px 18px; } .zamer main { padding-top: 28px; } }
