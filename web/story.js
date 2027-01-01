@@ -62,7 +62,7 @@ function flowStory(items) {
   const scenes = items.map(flowScene), canvas = h("canvas", { "aria-hidden": "true" }), pen = canvas.getContext("2d");
   const title = heroTitle();
   const intro = h("div", { class: "flow-intro" }, h("p", {}, heroText()),
-    h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#live" }, "Эфир: месяц за минуту"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
+    h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#live" }, "Эфир: месяц за минуту"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")), heroStats());
   const captions = scenes.map(({ item }) => h("article", { class: "flow-caption" }, h("h2", {}, item.kind), h("div", {}, h("p", {}, item.story),
     h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`))));
   const stage = h("div", { class: "stage" }, canvas, h("div", { class: "flow-title" }, title, intro), captions);
@@ -70,7 +70,7 @@ function flowStory(items) {
   let size = null, born = null;
 
   function measure() {
-    const width = stage.clientWidth, height = stage.clientHeight, long = Math.max(width, 980), scale = Math.min(devicePixelRatio || 1, 2);
+    const width = stage.clientWidth, height = stage.clientHeight, long = Math.max(width, 900), scale = Math.min(devicePixelRatio || 1, 2);
     canvas.width = width * scale; canvas.height = height * scale;
     const thick = (width < 700 ? 0.17 : 0.24) * height / Math.max(...scenes.map(s => s.most));
     scenes.forEach((scene, i) => placeScene(scene, i * long, long, height, thick));
@@ -103,7 +103,7 @@ function flowStory(items) {
     pen.clearRect(0, 0, width, height);
     pen.save();
     pen.beginPath(); pen.rect(0, 0, (time - born) * width * 0.75, height); pen.clip();   // при открытии поток вливается слева
-    pen.translate(-pan, height * lerp(width < 700 ? 0.88 : 0.79, 0.66, lift));
+    pen.translate(-pan, height * lerp(width < 700 ? 0.84 : 0.79, 0.66, lift));
     scenes.forEach((scene, n) => {
       if (scene.left > pan + width || scene.left + long < pan) return;
       const wide = scene.sources.every(s => s.size > 30), start = n ? scene.left + long * 0.06 : -40, end = scene.left + long * 0.955;

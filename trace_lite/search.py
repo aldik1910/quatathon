@@ -7,12 +7,14 @@ from __future__ import annotations  # чтобы запись «str | None» п�
 import json
 import logging
 import re
+import time
 from dataclasses import asdict, dataclass, fields
 from datetime import date
+from functools import partial
 
 import pandas as pd
 
-from .assistant import ask_model, has_key
+from .assistant import PATIENCE, ask_model, has_key
 from .cases import Case
 from .lang import CITY_IN_KAZAKH
 from .rules import money, plural
@@ -472,6 +474,8 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
     note, by_ai = "", False
     if left:
         if has_key() and allowed():
+            if ask is ask_model:   # на обе попытки вместе
+                ask = partial(ask_model, until=time.monotonic() + PATIENCE)
             try:
                 try:
                     better = _by_model(question, tx, ask)
