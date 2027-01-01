@@ -1,7 +1,9 @@
 // Замер «вручную против Outflow»: задание, секундомер и таблица результатов.
 // Всё хранится только в этом браузере. Итог появляется, когда оба задания прошли хотя бы три человека не из команды.
 "use strict";
-const LIMIT = 10 * 60 * 1000, ENOUGH = 3, KEY = "outflow-zamer-2";   // в прежних записях было другое задание, их не смешиваем
+const LIMIT = 10 * 60 * 1000, ENOUGH = 3, LINKS = 8;   // в прежних записях было другое задание, их не смешиваем
+// zamer.html?n=2 – личная ссылка для замера по видеосвязи: человек проходит всё у себя, а номер решает, с чего он начнёт
+const NUMBER = Number(/^[1-8]$/.exec(new URLSearchParams(location.search).get("n") || "")), KEY = "outflow-zamer-2" + (NUMBER ? "-n" + NUMBER : "");   // личные записи с общими не мешаем
 // Две смены аналитика из data/transactions.csv: по 6 дней, по 212 переводов и по 3 цепочки. Ответы сверяет tests/test_zamer.py
 // Сумму и число цепочек участнику не говорим: иначе в Excel хватило бы сортировки
 const SHIFTS = {
@@ -27,7 +29,7 @@ const ORDERS = [
 ];
 
 const main = document.getElementById("main");
-let people = [], saved = true, ticking = 0, erasing = false;
+let people = [], saved = true, ticking = 0, erasing = false, added = "";
 
 function h(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -107,6 +109,70 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Таблицы, которые прислали участники, складываем в общую. Найденное считаем заново по ответу, а не верим числу в файле
+function cells(text) {
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const sign = text[i], row = rows.at(-1);
+    if (quoted) { if (sign !== '"') row[row.length - 1] += sign; else if (text[i + 1] === '"') { row[row.length - 1] += sign; i++; } else quoted = false; }
+    else if (sign === '"') quoted = true;
+    else if (sign === ";") row.push("");
+    else if (sign === "\n") rows.push([""]);
+    else if (sign !== "\r") row[row.length - 1] += sign;
+  }
+  return rows.filter(row => row.length > 1);
+}
+function parse(buffer) {
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buffer); } catch (error) { text = new TextDecoder("windows-1251").decode(buffer); }   // таблицу пересохранили в русском Excel
+  const [head = [], ...rows] = cells(text), list = [];
+  const key = (names, name) => Object.keys(names).find(one => names[one] === name);
+  for (const row of rows) {
+    const get = name => row[head.indexOf(name)] || "", days = get("Дни"), ms = Number(get("Время, сек")) * 1000;
+    const one = { tool: key(TOOLS, get("Способ")), chain: Object.keys(SHIFTS).find(name => SHIFTS[name].days === days), end: key(ENDS, get("Как закончил")), answer: accounts(get("Ответ")), started: get("Начало (UTC)"), ms };
+    if (!one.tool || !one.chain || !one.end || !one.started || !(ms >= 0 && ms <= LIMIT)) return null;
+    one.found = foundIn(one.answer, one.chain);
+    if (get("Задание") === "1") list.push({ name: get("Участник").replace(/^'(?=[=+\-@])/, "").slice(0, 40), trial: get("Учитывается") === kind({ trial: true }), done: [one] });
+    else if (list.length && list.at(-1).done.length === 1) list.at(-1).done.push(one);
+    else return null;
+  }
+  for (const person of list) {
+    person.order = ORDERS.findIndex(order => person.done.every((one, i) => order[i][0] === one.tool && order[i][1] === one.chain));
+    if (person.order < 0) return null;
+    if (!finished(person)) person.left = true;   // второго задания в файле нет, в итог такой человек не идёт
+  }
+  return list;
+}
+async function addTables(files) {
+  const bad = [];
+  let fresh = 0, known = 0;
+  for (const file of files) {
+    const list = parse(await file.arrayBuffer());
+    if (!list || !list.length) { bad.push(file.name); continue; }
+    for (const person of list) {
+      const at = people.findIndex(one => one.done[0] && one.name === person.name && one.done[0].started === person.done[0].started);   // тот же человек: совпали имя и начало
+      if (at < 0) { people.push(person); fresh++; }
+      else if (people[at].done.length < person.done.length && people[at].left) { people[at] = person; fresh++; }
+      else known++;
+    }
+  }
+  added = `Добавлено участников: ${fresh}.` + (known ? ` Уже были в таблице: ${known}.` : "") + (bad.length ? ` Не подошли файлы: ${bad.join(", ")}. Нужна таблица, которую скачали на этой странице.` : "");
+  save(); render();
+}
+
+function online() {
+  const file = h("input", { type: "file", accept: ".csv,text/csv", multiple: true, hidden: true, onchange: () => addTables([...file.files]) });
+  return h("section", null, h("h2", null, "По видеосвязи"),
+    h("p", { class: "mute" }, "Каждому участнику своя ссылка по порядку: первому первая, второму вторая. Номер решает, с чего человек начнёт и какая смена ему достанется. Он проходит всё у себя с компьютера, показывает вам экран и присылает таблицу."),
+    h("ol", { class: "links" }, Array.from({ length: LINKS }, (_, i) => {
+      const link = new URL(`zamer.html?n=${i + 1}`, location.href).href;
+      const copy = h("button", { type: "button", class: "linkish", onclick: async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Скопировано"; } catch (error) { copy.textContent = "Выделите ссылку и скопируйте сами"; } } }, "Скопировать");
+      return h("li", null, h("a", { href: link, target: "_blank" }, link.replace(/^https?:\/\//, "")), " ", copy);
+    })),
+    h("div", { class: "row" }, h("button", { type: "button", class: "btn quiet", onclick: () => file.click() }, "Добавить присланные таблицы"), file, h("span", { role: "status" }, added)));
+}
+
 function results() {
   const list = people.filter(person => finished(person) && !person.trial), excel = total(list, "excel"), site = total(list, "site");
   const box = (name, { found, all, median }) => h("div", { class: "box" }, name, h("b", null, `${found} из ${list.length * ALL}`), h("span", { class: "mute" }, `цепочек нашли все вместе. Сразу все ${ALL} нашли ${all} из ${list.length} человек${Number.isFinite(median) ? `, медианное время ${clock(median)}` : ""}`));
@@ -122,7 +188,26 @@ function results() {
           : h("button", { type: "button", class: "btn quiet", onclick: () => { erasing = true; render(); } }, "Удалить всё"))] : null);
 }
 
+// Личная страница участника: без записей команды, подсказок для ведущего и второй попытки
+function personal() {
+  const person = people.at(-1);
+  if (person) return person.left && !person.done.length ? [h("h1", null, "Замер остановлен"), h("p", { class: "lead" }, "Ничего не записано. Спасибо, что попробовали!")]
+    : [h("h1", null, "Спасибо, это всё"), h("p", { class: "lead" }, "Скачайте таблицу и отправьте её команде в чат. В ней имя, которое вы написали, время, ваши ответы и верные цепочки. До конца замера не пересылайте её другим участникам."),
+      h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: download }, "Скачать таблицу")),
+      h("div", { class: "pair after" }, person.done.map(one => h("div", { class: "box" }, one.tool === "excel" ? "В Excel" : "На сайте", h("b", null, `${one.found} из ${ALL}`), h("span", { class: "mute" }, `цепочек, время ${clock(one.ms)}`))))];
+  const name = h("input", { class: "field", name: "name", maxlength: 40, autocomplete: "off", placeholder: `Участник ${NUMBER}` });
+  return [h("h1", null, "Вручную против Outflow"),
+    h("p", { class: "lead" }, "Вы проверите переводы за две смены: одну в Excel, другую на сайте. На каждую есть до 10 минут. Данные учебные, настоящих клиентов в них нет."),
+    h("section", null, h("form", { class: "box", onsubmit: event => {
+      event.preventDefault();
+      people.push({ name: name.value.trim() || name.placeholder, trial: false, order: (NUMBER - 1) % ORDERS.length, done: [] });
+      save(); render();
+    } }, h("label", null, "Имя, можно только номер", name), h("div", { class: "row" }, h("button", { class: "btn" }, "Начать")))),
+    h("section", null, h("h2", null, "Перед началом"), h("ul", null, ["Нужен компьютер, где открываются файлы Excel.", "Покажите ведущему свой экран.", "Проверяем сайт, а не вас: не нашли цепочку, это тоже результат.", "До конца не закрывайте эту страницу."].map(text => h("li", null, text))))];
+}
+
 function start() {
+  if (NUMBER) return personal();
   const name = h("input", { class: "field", name: "name", maxlength: 40, autocomplete: "off", placeholder: `Участник ${people.length + 1}` });
   const choice = (value, text, checked) => h("label", null, h("input", { type: "radio", name: "kind", value, checked }), text);
   const form = h("form", { class: "box", onsubmit: event => {
@@ -135,14 +220,14 @@ function start() {
     h("div", { class: "row" }, h("button", { class: "btn" }, "Начать с этим участником")));
   return [h("h1", null, "Вручную против Outflow"),
     h("p", { class: "lead" }, "Каждый участник проверяет переводы за две смены: одну в Excel, другую на сайте. За 10 минут нужно найти как можно больше подозрительных цепочек. Страница сама решает, что будет первым, засекает время и считает найденное."),
-    h("section", null, h("h2", null, "Новый участник"), form), results(), guide()];
+    h("section", null, h("h2", null, "Новый участник"), form), online(), results(), guide()];
 }
 
 function guide() {
   return h("section", null, h("h2", null, "Как провести"), h("ol", null, [
     "Позовите 3–5 человек не из команды, лучше 4: тогда порядок и смены распределятся поровну. Они не должны видеть чужие попытки и знать ответы.",
     "Сначала пройдите замер сами с отметкой «Проба», чтобы всё проверить.",
-    "Проводите весь замер на одном ноутбуке и в одном браузере: записи хранятся только здесь. На сайте должен быть открыт пример, а не свой файл. Кнопки «Ваш вывод» в «Делах» не нажимайте: следующий участник увидит отметку.",
+    "Если участник рядом, проводите замер на одном ноутбуке и в одном браузере: записи хранятся только здесь. Если по видеосвязи, дайте личную ссылку, а присланную таблицу добавьте сюда. На сайте должен быть открыт пример, а не свой файл. Кнопки «Ваш вывод» в «Делах» не нажимайте: следующий участник увидит отметку.",
     "Перед каждым заданием дайте участнику 2 минуты освоиться: в Excel показать фильтр и сортировку, на сайте пройти «Гид». Ответ и место, где искать, не подсказывайте.",
     "Когда участник готов, нажмите «Открыть задание». Не помогайте и не говорите, сколько всего цепочек. Это можно сказать только после второго задания.",
     "Найденные цепочки участник записывает сразу. Через 10 минут страница сама посчитает всё, что записано. Не убирайте неудобные результаты.",
@@ -188,4 +273,5 @@ function render() {
     ...(person ? task(person) : start()).flat().filter(Boolean)));
 }
 addEventListener("storage", event => { if (event.key === KEY || event.key === null) { load(); render(); } });
+if (NUMBER) document.querySelector(".nav .mute").textContent = "Замер на учебных данных";
 load(); save(); render();
