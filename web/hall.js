@@ -7,7 +7,7 @@ const HALL_SITE = "outflow-trace.vercel.app/jury";   // короткий адр�
 const HALL_START = { plan: "chain", amount: 7, people: 4, pause: 2, fee: 2 };
 const HALL_WORDS = {
   caught: { title: "Пойман", note: "Правила отметили высоким риском половину переводов или больше.", button: "Очко Outflow", side: 1 },
-  partial: { title: "Ничья", note: "Правила увидели только часть схемы. Счёт не меняется." },
+  partial: { title: "Ничья", note: "Правила увидели только часть схемы. Каждому по половине очка.", button: "Записать ничью", side: null },
   slipped: { title: "Ушёл", note: "Ни один перевод не получил высокий риск. Жюри нашло слабое место.", button: "Очко жюри", side: 0 },
 };
 
@@ -64,7 +64,7 @@ function juryPage() {
     const place = h("div", {});
     stage.replaceChildren(hallVerdict(data, DUEL_WORDS[data.verdict]),
       h("div", { class: "card hall-code" }, h("p", {}, "Код вашей схемы. Назовите его ведущему:"), h("b", {}, hallCode(setup))),
-      hallWeak(data, setup), h("button", { type: "button", class: "btn", onclick: again }, "Сыграть ещё раз"), place, ...duelDetails(data));
+      hallWeak(data, setup) || "", h("button", { type: "button", class: "btn", onclick: again }, "Сыграть ещё раз"), place, ...duelDetails(data));
     scrollTo(0, 0);
     try {   // ход сделан, теперь карту можно показать
       const map = await duelPost("duel/map", hallPack(setup)), row = setup.plan === "spread" ? map.across.indexOf(setup.people) : setup.fee;
@@ -87,18 +87,19 @@ function hallScores(next) {   // помним все шаги, поэтому о
   if (next) { steps = next(steps); try { localStorage.setItem("outflow-hall", JSON.stringify(steps.slice(-50))); } catch (error) { /* запоминать негде */ } }
   return steps;
 }
+const half = value => String(value).replace(".", ",");   // ничья даёт по половине очка
 function hallPage() {
   const page = h("section", { class: "page hall big-screen" }), stage = h("div", { class: "hall-stage" }), score = h("div", { class: "hall-score", role: "status" });
   const undo = h("button", { type: "button", class: "linkish", onclick: () => write(steps => steps.slice(0, -1)) }, "Отменить");
   let steps = hallScores();
   function draw() {
     const [jury, ours] = steps.at(-1);
-    score.replaceChildren(h("div", {}, h("span", {}, "Жюри"), h("b", {}, String(jury))), h("i", { "aria-hidden": "true" }, ":"), h("div", {}, h("span", {}, "Outflow"), h("b", {}, String(ours))));
+    score.replaceChildren(h("div", {}, h("span", {}, "Жюри"), h("b", {}, half(jury))), h("i", { "aria-hidden": "true" }, ":"), h("div", {}, h("span", {}, "Outflow"), h("b", {}, half(ours))));
     undo.disabled = steps.length < 2;
   }
   // Без памяти браузера счёт живёт, пока открыта страница
   function write(next) { steps = next(steps); hallScores(() => steps); draw(); }
-  const point = side => write(steps => [...steps, steps.at(-1).map((value, i) => value + (i === side ? 1 : 0))]);
+  const point = side => write(steps => [...steps, steps.at(-1).map((value, i) => value + (side === null ? 0.5 : i === side ? 1 : 0))]);
   const turn = (name, ...nodes) => { page.dataset.stage = name; stage.replaceChildren(...nodes); scrollTo(0, 0); };
 
   function result(setup, data) {
