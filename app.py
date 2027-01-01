@@ -61,6 +61,7 @@ MAX_FILE = 50 * 1024 * 1024
 PACK_FROM = 1024  # ответы крупнее сжимаем: Vercel не отдаёт больше 4,5 МБ, а таблица операций сжимается примерно в 10 раз
 AI_PER_VISITOR = (10, 60)      # запросов к ИИ с одного адреса за столько секунд
 AI_FOR_ALL = (300, 24 * 3600)  # и со всех вместе за сутки, чтобы никто не сжёг бесплатный лимит
+HEAVY_PER_VISITOR = (60, 60)     # загрузок файлов и отчётов PDF с одного адреса: человек столько не успеет, а скрипт упрётся
 LONG_LIVED = ("/three.js", "/fonts/")  # меняются редко, браузер может не спрашивать о них каждый раз
 MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
@@ -259,6 +260,7 @@ def get_file():
 
 @app.post("/api/file")
 def upload():
+    not_too_often()
     try:
         return as_json(open_file(unpack(request.files["csv"].read() if "csv" in request.files else request.get_data())))
     except NeedColumns as error:   # страница спросит человека, какая колонка что значит
@@ -349,9 +351,20 @@ _asked_ai = defaultdict(deque)  # когда спрашивали ИИ: отде
 
 
 def ai_allowed() -> bool:
-    """Считаем в памяти сервера: на Vercel серверов несколько, поэтому это защита от случайного потока, а не точный счётчик."""
     visitor = request.headers.get("X-Real-IP") or request.remote_addr or ""
-    now, limits = time.monotonic(), ((visitor, AI_PER_VISITOR), ("все", AI_FOR_ALL))
+    return within((visitor, AI_PER_VISITOR), ("все", AI_FOR_ALL))
+
+
+def not_too_often() -> None:
+    """Загрузка и PDF считаются долго. Адрес посетителя ставит Vercel, а у себя на компьютере ограничения нет."""
+    visitor = request.headers.get("X-Real-IP")
+    if visitor and not within((f"файлы {visitor}", HEAVY_PER_VISITOR)):
+        abort(429, "Слишком много запросов подряд. Подождите минуту и попробуйте ещё раз.")
+
+
+def within(*limits) -> bool:
+    """Считаем в памяти сервера: на Vercel серверов несколько, поэтому это защита от случайного потока, а не точный счётчик."""
+    now = time.monotonic()
     with _lock:
         if len(_asked_ai) > 5000:
             for name in [name for name, times in _asked_ai.items() if name != "все" and now - times[-1] > AI_PER_VISITOR[1]]:
@@ -469,6 +482,7 @@ def crypto_example():
 
 @app.post("/api/report")
 def report():
+    not_too_often()
     asked = question()
     work = current(asked.get("file"))
     note = str(asked.get("note") or "")[:MAX_NOTE]
@@ -506,6 +520,7 @@ def known_decisions(sent, cases) -> dict[str, tuple[str, str]]:
 @app.route("/api/summary.pdf", methods=["GET", "POST"])
 def get_summary():
     """Общий отчёт. Выводы аналитика хранит только браузер, поэтому страница присылает их вместе с запросом."""
+    not_too_often()
     asked = question() if request.is_json or "asked" in request.form else request.args
     work = current(asked.get("file") or request.args.get("file"))
     name = str(asked.get("name") or request.args.get("name") or "")[:120]
@@ -568,6 +583,7 @@ def get_outside():
 @app.errorhandler(405)
 @app.errorhandler(410)
 @app.errorhandler(413)
+@app.errorhandler(429)
 @app.errorhandler(500)
 def show_error(error):
     texts = {413: "Файл больше 50 МБ. Разделите его на части.", 500: "Ошибка на сервере. Попробуйте ещё раз.",
@@ -580,7 +596,7 @@ def show_error(error):
 def protect(response):
     """Страница загружает только свои файлы: чужой код из имени счёта не запустится."""
     response.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
-                                                   "base-uri 'none'; frame-ancestors 'self'")
+                                                   "base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "public, max-age=86400" if request.path.startswith(LONG_LIVED) and response.status_code < 400 else "no-cache"
