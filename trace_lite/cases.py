@@ -63,6 +63,16 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
     if kind == "Ночная серия":
         return (f"{first.sender_account} ночью за {spent} сделал {count} разным людям, "
                 f"всего {money(total)}. Возможно, счётом управляет кто-то другой."), total
+    if kind == "Сеть посредников":
+        given = rows[rows["receiver_account"] == accounts[0]]
+        out = rows[rows["sender_account"] == accounts[0]]
+        story = (f"{plural(given['sender_account'].nunique(), 'счёт', 'счёта', 'счетов')} за {spent} передали на {accounts[0]} {money(given['amount'].sum())}. "
+                 "Каждый сначала получал деньги от других людей и за сутки отправлял почти всё туда же.")
+        return story + (f" Потом {money(out['amount'].sum())} ушли дальше: {plural(len(out), 'перевод', 'перевода', 'переводов')}." if len(out) else ""), given["amount"].sum()
+    if kind == "Накопил и вывел":
+        came, out = rows[rows["receiver_account"] == accounts[0]], rows[rows["sender_account"] == accounts[0]]
+        return (f"{accounts[1]} прислал на {accounts[0]} {plural(len(came), 'похожую сумму', 'похожие суммы', 'похожих сумм')}, всего {money(came['amount'].sum())}. "
+                f"Потом {money(out['amount'].sum())} ушли крупными частями: {plural(len(out), 'перевод', 'перевода', 'переводов')}."), came["amount"].sum()
     people = rows["receiver_account"].nunique()
     if kind == "Раздача":
         return (f"{first.sender_account} за {spent} сделал {count} новым получателям, всего {money(total)}. "

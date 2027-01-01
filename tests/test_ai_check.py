@@ -157,6 +157,12 @@ def test_old_score_is_kept(demo):
     assert ai_check.build(data)["past"] == data["past"]
 
 
+def test_every_scheme_is_known_to_ai_check():
+    """Добавили новую схему: её название должна знать и проверка ответов ИИ, и указание для казахского."""
+    assert set(assistant.SCHEMES) == set(search.KINDS) - {"Необычная сумма"}   # это признак, так говорят и обычными словами
+    assert all(f"{name} «{kazakh}»" in assistant.KAZAKH for name, (kazakh, _, _) in assistant.SCHEMES.items())
+
+
 def test_new_hints_do_not_drop_questions(demo):
     """Поменяли указания для справок: справки спросим заново, а ответы на вопросы остаются."""
     old = {"date": "2027-01-01", "round": ai_check.ROUND, "rules": "старые", "drafts": {"ACC0027": {"status": "good", "text": "С 5 по 24 ноября ACC0027 совершил 7 переводов (T000507)."}},

@@ -17,15 +17,17 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
-from trace_lite.advice import advice_lines, advise, first_signal, live
+from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
 from trace_lite.ai_check import FILE as AI_CHECK, lessons
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
+from trace_lite.compare import compare
 from trace_lite.crypto import study
 from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
+from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.quality import check, check_honest
 from trace_lite.lang import kazakh
@@ -33,6 +35,7 @@ from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.search import MAX_QUESTION, answer
+from trace_lite.second import second_look
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
@@ -87,11 +90,16 @@ class Workspace:
         return {**describe(graph, layout_flow(graph), self.accounts), "steps": money_steps(rows)}
 
     def case_advice(self, case) -> dict:
-        """Факты к делу. Когда пришёл бы сигнал, считаем только для открытого дела и один раз."""
+        """Факты к делу. Когда пришёл бы сигнал и какой ответ клиента снял бы подозрение, считаем только для открытого дела и один раз."""
         advice = self.advice[case.key]
         if "signal" not in advice:
             advice["signal"] = first_signal(self.tx, self.context, case)
+            advice["answers"] = what_clears(self.tx, self.context, case)
         return advice
+
+    @cached_property
+    def second(self) -> list[dict]:
+        return second_look(self.tx)
 
     @cached_property
     def live(self) -> dict:
@@ -235,6 +243,24 @@ def get_case():
 @app.route("/api/live", methods=["GET", "POST"])
 def get_live():
     return jsonify(current(request.args.get("file")).live)
+
+
+@app.route("/api/second", methods=["GET", "POST"])
+def get_second():
+    """Необычные операции, которые правила не сделали красными. На баллы не влияет."""
+    return jsonify(current(request.args.get("file")).second)
+
+
+@app.post("/api/compare")
+def compare_answers():
+    """Второй CSV: ответы к открытому файлу. Только сравниваем и нигде не храним."""
+    work, sent = current(request.form.get("file")), request.files.get("answers")
+    if not sent:
+        abort(400, "Выберите файл с ответами.")
+    try:
+        return jsonify(compare(work.tx, unpack(sent.read())))
+    except DataError as error:
+        abort(400, str(error))
 
 
 @app.route("/api/paths", methods=["GET", "POST"])
@@ -465,7 +491,14 @@ def quality() -> dict:
     return {**{name: float(value) for name, value in totals.items()},
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
                         for kind, found, planted in table.itertuples(index=False)],
-            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()]}
+            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()],
+            "hard": hard_check(int(totals["hits"]))}
+
+
+def hard_check(hits: int) -> dict:
+    """То же вместе с честными переводами, похожими на схемы. Ложные тревоги посчитаны заранее: python -m trace_lite.proof"""
+    false = json.loads(PROOF.read_text(encoding="utf-8"))["false"]
+    return {"false": false, "precision": hits / (hits + false)}
 
 
 @app.get("/api/check")
@@ -483,6 +516,12 @@ def get_signs():
 def get_ai_check():
     """Насколько можно верить ИИ. Посчитано заранее: python -m trace_lite.ai_check"""
     return Response(AI_CHECK.read_bytes(), mimetype="application/json")
+
+
+@app.get("/api/outside")
+def get_outside():
+    """Проверка на чужих наборах данных. Посчитано заранее: python -m trace_lite.outside"""
+    return Response(OUTSIDE.read_bytes(), mimetype="application/json")
 
 
 @app.errorhandler(400)

@@ -6,6 +6,7 @@ from __future__ import annotations  # чтобы запись «str | None» п�
 from collections import Counter
 from time import monotonic
 
+from .answers import clearing_answers
 from .cases import Case
 from .rules import NIGHT_END_HOUR, SCHEME_MIN_AMOUNT, YOUNG_ACCOUNT_DAYS, Context, duration, money, run_rules
 from .scoring import combine
@@ -26,6 +27,8 @@ ASK = {
     "Ночная серия": "Позвоните владельцу счёта: он ли делал переводы этой ночью. Если нет, счётом управлял кто-то другой.",
     "Дробление": "Спросите отправителя, почему он платил частями и за что. Попросите чек или договор.",
     "Раздача": "Спросите отправителя, кто эти люди. Для зарплаты попросите список работников.",
+    "Сеть посредников": "Спросите владельцев счетов-посредников, за что им пришли деньги и кто попросил отправить их дальше. Часто это люди, которых наняли через интернет.",
+    "Накопил и вывел": "Спросите владельца счёта, за что ему столько раз присылали похожие суммы. Попросите договор или чеки.",
     "Карта в двух городах": "Спросите, у кого сейчас карта и есть ли вторая у родственника.",
     "Необычная сумма": "Спросите отправителя, знает ли он получателя лично и кто попросил сделать перевод.",
 }
@@ -183,6 +186,11 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
             "saved": float(saved) if later else 0.0, "text": text}
 
 
+def what_clears(df, ctx: Context, case: Case) -> list[dict]:
+    """Какие ответы клиента опустят дело ниже 70 баллов, если подтвердятся."""
+    return clearing_answers(_near(df, set(case.accounts)), ctx, case)
+
+
 def advise(ctx: Context, case: Case) -> dict:
     inside = set(case.tx_ids)
     rows = [row for row in ctx.rows if row.transaction_id in inside]
@@ -200,4 +208,5 @@ def advice_lines(advice: dict) -> list[str]:
         lines.append("Деньги по файлу ещё на счетах: " + ", ".join(f"{one['account']} {money(one['amount'])}" for one in left[:3])
                      + ". Это не остаток в банке, его нужно проверить.")
     lines += [f"Настораживает: {text}" for text in advice["bad"]] + [f"В пользу клиента: {text}" for text in advice["good"]]
-    return lines + [f"Что спросить: {advice['ask']}"]
+    lines.append(f"Что спросить: {advice['ask']}")
+    return lines + [f"Если подтвердится, станет {one['score']} баллов: {one['text']}. Документ: {one['paper']}" for one in advice["answers"] if one["score"] < HIGH]

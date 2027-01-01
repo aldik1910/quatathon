@@ -16,8 +16,9 @@ PAIRS = [line.split(" => ", 1) for line in DICTIONARY.read_text(encoding="utf-8"
 PLACE = re.compile(r"\{n?\}")
 # Слова, которые человек не видит: названия колонок, ключи и части регулярных выражений
 HIDDEN = {"Операция-", "Карта:", "Схема", "Нашли", "Подбросили", "все", "Одиночный транзит", "Медленная цепочка", "кошелек", "счет", "ТЕНГЕ", "валюта",
-          "время", "дата", "крипто-", "а", "ов", "ом", "кошельком", "к началу:"}
-PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring")
+          "время", "дата", "крипто-", "а", "ов", "ом", "кошельком", "к началу:",
+          "~покупатель", "~получатель", "~знакомый", "~близкий", "операция", "ответ", "подозрительно", "риск", "да", "нет", "высокий", "низкий", "средний", "обычный", "В файле только номера"}
+PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second")
 
 
 def test_places_match():
@@ -105,6 +106,7 @@ def test_case_file_has_no_russian_left():
         advice = work.case_advice(case)
         texts |= {advice["ask"], advice["signal"]["text"], *advice["bad"], *advice["good"], *advice_lines(advice)}
     texts |= set(phrases(json.loads((ROOT / "data" / "proof.json").read_text(encoding="utf-8"))))
+    texts |= {words for one in work.second for words in one["words"]} | set(phrases([one["what"] and one["name"] for one in json.loads((ROOT / "data" / "outside.json").read_text(encoding="utf-8"))["sets"]]))
     assert not [text for text in texts if not known(text)]
 
 
