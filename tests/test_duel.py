@@ -209,7 +209,7 @@ def test_model_can_fix_its_mistake(work, monkeypatch):
 
 
 def test_ai_limit_gives_rules_not_error(client, monkeypatch):
-    monkeypatch.setattr(app_module, "explain", lambda facts: assistant.Draft("ИИ", True, ""))
+    monkeypatch.setattr(app_module, "explain", lambda facts, **say: assistant.Draft("ИИ", True, ""))
     monkeypatch.setattr(app_module.demo(), "drafts", {})
     accounts = [row["account"] for row in client.get("/api/file").get_json()["accounts"][:12]]
     answers = [client.post("/api/explain", json={"account": account}).get_json() for account in accounts]

@@ -56,7 +56,7 @@ def test_every_case_has_graph_and_report(client, demo):
 def test_outcome_gets_into_report(client, demo, monkeypatch):
     """Вывод аналитика доходит до отчёта, а чужое значение отбрасываем."""
     seen = []
-    monkeypatch.setattr(app_module, "make_report", lambda *args: seen.append(args[-1]) or b"%PDF")
+    monkeypatch.setattr(app_module, "make_report", lambda *args, **say: seen.append(args[-1]) or b"%PDF")
     for outcome in (*demo["outcomes"], "<b>что угодно</b>", ["Подозрительно"], None):
         assert client.post("/api/report", json={"case": demo["cases"][0]["key"], "outcome": outcome}).status_code == 200
     assert seen == ["Подозрительно", "Всё в порядке", "Нужны документы", "", "", ""]
@@ -151,7 +151,7 @@ def test_decisions_get_into_summary(client, demo, monkeypatch):
     pdf = client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": sent})
     assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
     seen = []
-    monkeypatch.setattr(app_module, "make_file_report", lambda *args: seen.append(args[-1]) or b"%PDF")
+    monkeypatch.setattr(app_module, "make_file_report", lambda *args, **say: seen.append(args[-1]) or b"%PDF")
     client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": sent})
     client.post("/api/summary.pdf", json={"file": demo["file"], "decisions": ["не словарь"]})
     client.get("/api/summary.pdf")

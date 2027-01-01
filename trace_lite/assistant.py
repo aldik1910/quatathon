@@ -33,16 +33,17 @@ RETRY_BEFORE = 10     # исправить ответ просим, только
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
-ACCUSING = re.compile(r"винов|мошенник|преступник|заблокир|заморо[зж]|арест", re.IGNORECASE)
+ACCUSING = re.compile(r"винов|мошенник|преступник|заблокир|заморо[зж]|арест|кінәлі|алаяқ|қылмыс|ұры\b|бұғатта|қамауға", re.IGNORECASE)
 # В признаках новым бывает только получатель. Если модель назвала новым отправителя, она перепутала стороны
 NEW_SENDER = re.compile(r"отправител\w*(?:\s+(?:является|был|была|оказался|оказалась|тоже|также|[-–—]))*\s+нов\w*\b(?!\s+получател)"
-                      r"|\bнов\w*\s+отправител", re.IGNORECASE)
+                      r"|\bнов\w*\s+отправител|\bжаңа\s+жіберуші|\bжіберуші\w*\s+(?:де\s+)?жаңа\b(?!\s+алушы)", re.IGNORECASE)
 CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
-TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
+TIMES = re.compile(r"(?:\bв\s+(?=\d+\s+раз)|\b(?=\d+\s+есе))(\d+)")
 USUAL = re.compile(r"обычн\w*(?:\s+(?!на\b)\w+){0,3}\s+(\[С\d+\])", re.IGNORECASE)  # чья это обычная сумма
-RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
+USUAL_KAZAKH = re.compile(r"(\[С\d+\])\s+(?:шотындағы|шотының|үшін)\s+(?:\w+\s+)?әдеттегі", re.IGNORECASE)
+RECEIVER = re.compile(r"(?:получател|алушы)\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
 
@@ -60,6 +61,16 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 - «Получатель новый» значит, что отправитель раньше не переводил деньги этому получателю. Отправителя новым не называй.
 - Никого не обвиняй и не предлагай ограничивать счёт. Решение принимает аналитик.
 - Не больше 120 слов."""
+
+# Казахская справка: правила те же, но слова для проверки ответа другие
+KAZAKH = """
+
+Жауапты тек қазақ тілінде жаз: сауатты, қысқа, қарапайым сөздермен. Напиши ответ только на грамотном казахском языке. Дополнительные правила:
+- Слова: перевод это «аударым», счёт «шот», отправитель «жіберуші», получатель «алушы», риск «тәуекел», схема «схема».
+- Падеж ставь у слова «шот», а не у кода: «[С1] шотынан», «[С2] шотына», «[О1] операциясында».
+- «В N раз выше обычной» пиши как «әдеттегіден N есе көп».
+- Названия схем: Цепочка посредников «Делдалдар тізбегі», Кольцо «Шеңбер», Разделили и собрали «Бөліп, қайта жинау», Сбор и вывод «Жинап, шығарып алу», Ночная серия «Түнгі серия», Дробление «Бөлшектеу», Раздача «Тарату», Карта в двух городах «Екі қаладағы карта», Необычная сумма «Әдеттен тыс сома»."""
+ONLY_KAZAKH = re.compile(r"[әғқңөұүһі]", re.IGNORECASE)
 
 
 @dataclass
@@ -172,7 +183,7 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     for sentence in SENTENCE.split(answer):
         named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
         senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
-        if set(USUAL.findall(sentence)) - senders:
+        if {*USUAL.findall(sentence), *USUAL_KAZAKH.findall(sentence)} - senders:
             return "обычная сумма приписана не отправителю"
         if not named:
             continue
@@ -259,19 +270,27 @@ def has_key() -> bool:
     return bool(os.environ.get(KEY, "").strip())
 
 
-def explain(facts: dict, ask=ask_model) -> Draft:
+def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
     draft = by_rules(facts)
     if not has_key():
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
+    if lang == "kk" and ask is ask_model:
+        def ask(text):
+            return ask_model(text, RULES.replace(" на русском языке", "") + KAZAKH)
     codes = Codes()
     text = _facts(facts, codes)
+
+    def check(answer: str) -> str:
+        if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
+            return "ответ не на казахском"
+        return problem(answer, text, codes) or mixed_up(answer, facts, codes)
     started = time.monotonic()
     try:
         answer = ask(text)
-        wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
+        wrong = check(answer)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
             answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
-            wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
+            wrong = check(answer)
     except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")
         reason = REFUSALS.get(getattr(error, "code", None), "ИИ сейчас не отвечает")
