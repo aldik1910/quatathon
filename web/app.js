@@ -125,6 +125,10 @@ function recall() {
 }
 
 /* Общие части */
+const onPhone = () => matchMedia("(max-width: 860px)").matches;
+// Часть дела: на телефоне свёрнута под заголовком, на большом экране открыта целиком
+const fold = (title, ...inside) => onPhone() ? h("details", { class: "fold" }, h("summary", {}, h("h3", {}, title)), inside) : h("div", {}, h("h3", {}, title), inside);
+const more = (title, ...inside) => h("details", { class: "glossary more" }, h("summary", {}, title), h("div", { class: "stack" }, inside));
 function scoreView(score) {
   const name = levelOf(score);
   return h("div", {}, h("div", { class: `big ${LEVELS[name]}` }, h("b", {}, String(score)), h("span", {}, `из 100, ${name} риск`)),
@@ -149,7 +153,7 @@ const signalLine = signal => signal.steps > 1 && signal.steps <= 24 ? h("ol", { 
 // Ответы клиента: сервер добавил в данные один факт и посчитал дело заново
 function answersView(answers, risk) {
   const clears = answers.filter(one => one.score < 70), rest = answers.filter(one => one.score >= 70);
-  return h("div", {}, h("h3", {}, "Какой ответ снимет подозрение"),
+  return fold("Какой ответ снимет подозрение",
     h("p", { class: "small-text mute" }, "Представили, что клиент это подтвердил документом, и посчитали дело заново. Без документа баллы остаются прежними."),
     clears.length ? h("ul", { class: "answers-list" }, clears.map(one => h("li", {}, h("span", { class: "was-now" }, badge(risk, true), h("span", { "aria-hidden": "true" }, "→"), badge(one.score, true)),
       h("div", {}, h("b", {}, one.text), h("small", {}, `Документ: ${one.paper}`)))))
@@ -186,7 +190,7 @@ function adviceView(advice, risk) {
   const dots = signalLine(signal);
   const total = left.reduce((sum, one) => sum + one.amount, 0);
   return h("section", { class: "advice", "aria-label": "Помощь аналитику" },
-    h("div", {}, h("h3", {}, "Успели бы остановить?"), dots, h("p", {}, signal.text)),
+    fold("Успели бы остановить?", dots, h("p", {}, signal.text)),
     left.length ? h("div", {}, h("h3", {}, "Где деньги сейчас"), h("p", {}, `По файлу ${money(total)} ещё не ушли дальше. Больше всего на счёте `, accountLink(left[0].account), `: ${money(left[0].amount)}. Начните с него.`), h("p", { class: "small-text mute" }, "Мы видим только операции из файла. Настоящий остаток посмотрите в системе банка.")) : null,
     h("div", { class: "sides" }, side("Настораживает", bad, "Кроме самого признака, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
     calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
@@ -393,8 +397,10 @@ function casesPage(key) {
   fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), h("div", { style: "margin-top:12px" }, legend(true))] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; });
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
+  const noteBox = h("div", { class: "work", hidden: onPhone() && !note.value.trim() },   // на телефоне поле открывает кнопка «Написать заметку»
+    h("div", {}, h("label", { class: "label", for: "note" }, "Заметка: почему вы так решили"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу.")));
   // Вывод и «почему» рядом: из полосы вывода кнопка ведёт прямо в поле заметки
-  const toNote = h("button", { type: "button", class: "btn to-note", onclick: () => { note.focus({ preventScroll: true }); note.scrollIntoView({ block: "center", behavior: calmMotion.matches ? "auto" : "smooth" }); } });
+  const toNote = h("button", { type: "button", class: "btn to-note", onclick: () => { noteBox.hidden = false; note.focus({ preventScroll: true }); note.scrollIntoView({ block: "center", behavior: calmMotion.matches ? "auto" : "smooth" }); } });
   function noteLink() { toNote.textContent = tr(note.value.trim() ? "Заметка записана" : "Написать заметку"); toNote.classList.toggle("written", !!note.value.trim()); }
   noteLink();
   const status = (one = item) => work.statuses[one.key] || state.statuses[0];
@@ -422,10 +428,9 @@ function casesPage(key) {
       dossier, about,
       links, graph,
       outcomeBox,
-      h("div", { class: "work" },
-        h("div", {}, h("label", { class: "label", for: "note" }, "Заметка: почему вы так решили"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
+      noteBox,
       h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value }))),
-      h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
+      fold("Операции по порядку времени", h("div", { style: "margin-top:8px" }, rowsTable(item.tx_ids)))))));
   page.addEventListener("shown", () => {
     const now = list.querySelector("[aria-current]");
     if (now) list.scrollTop = now.offsetTop - list.offsetTop - 60;
@@ -758,13 +763,14 @@ function signCard(sign, opened) {
 function outsideView(data) {
   const share = (part, all) => `${Math.round(part / all * 100)}%`;
   return h("div", { class: "stack", id: "why-outside" }, h("h2", {}, "Проверка на чужих данных"),
-    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли открытые данные, где их спрятали другие люди. Самая честная строка первая: эту часть отложили и правила по ней не настраивали."), h("p", { class: "note-line" }, "Это не точность на настоящих банках: все переводы вымышленные. Оба банка сделал один автор, а правила настраивали на кредитном союзе. Обе части сети дропов взяты из одного набора."),
+    h("p", { class: "lead" }, "В своих файлах мы сами прячем схемы, поэтому взяли открытые данные, где их спрятали другие люди. Самая честная строка первая: эту часть отложили и правила по ней не настраивали."), h("p", { class: "note-line" }, "Это не точность на настоящих банках: все переводы вымышленные."),
     h("div", { class: "card outside" }, data.sets.map(one => h("div", { class: "outside-row" },
       h("div", {}, h("h3", {}, one.name), h("p", { class: "mute small-text" }, `${number(one.operations)} переводов. ${one.tuned ? "По этой части настраивали правила" : "По этой части правила не настраивали"}`)),
-      h("div", {}, h("span", { class: "label" }, one.what === "счетов" ? "Нашли подозрительных счетов" : "Нашли подозрительных операций"), ["before", "now"].map(when => h("div", { class: "bar" }, h("span", {}, when === "now" ? "Сейчас" : "Раньше"),
-        h("div", { class: "progress" + (when === "now" ? "" : " old") }, h("i", { style: `width:${one[when].hits / one[when].bad * 100}%` })), h("span", {}, share(one[when].hits, one[when].bad))))),
-      h("dl", {}, h("div", {}, h("dt", {}, "Верных среди отмеченных"), h("dd", {}, `${share(one.before.hits, one.before.flagged)} → `, h("b", {}, share(one.now.hits, one.now.flagged)))), h("div", {}, h("dt", {}, "Нашли"), h("dd", {}, `${number(one.now.hits)} из ${number(one.now.bad)}`)))))),
-    h("details", { class: "glossary" }, h("summary", {}, "Чего мы не находим и откуда данные"),
+      h("div", {}, h("span", { class: "label" }, one.what === "счетов" ? "Нашли подозрительных счетов" : "Нашли подозрительных операций"), h("div", { class: "bar" }, h("span", {}, `${number(one.now.hits)} из ${number(one.now.bad)}`), h("div", { class: "progress" }, h("i", { style: `width:${one.now.hits / one.now.bad * 100}%` })), h("span", {}, share(one.now.hits, one.now.bad)))),
+      h("dl", {}, h("div", {}, h("dt", {}, "Верных среди отмеченных"), h("dd", {}, h("b", {}, share(one.now.hits, one.now.flagged)))))))),
+    h("details", { class: "glossary" }, h("summary", {}, "Подробнее: чего мы не находим, что было раньше и откуда данные"),
+      h("p", { class: "small-text" }, "Оба банка сделал один автор, а правила настраивали на кредитном союзе. Обе части сети дропов взяты из одного набора."),
+      h("ul", { class: "small-text" }, data.sets.map(one => h("li", {}, one.name, ": ", `раньше нашли ${share(one.before.hits, one.before.bad)}, верных среди отмеченных ${share(one.before.hits, one.before.flagged)}`))),
       h("ul", { class: "reasons" }, data.cannot.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why))),
       h("p", { class: "small-text mute" }, "Настоящих клиентов в наборах нет. Суммы перевели в тенге по примерному курсу. Общий результат финтех-банка мы видели дважды, поэтому он мог немного повлиять на правила."),
       h("ul", { class: "small-text" }, [...new Map(data.sets.map(one => [one.source, one.license]))].map(([source, license]) => h("li", {}, h("a", { href: "https://huggingface.co/datasets/" + source, target: "_blank", rel: "noopener" }, source), `, ${license}`)))));
@@ -805,14 +811,14 @@ function signsView(data, chosen) {
     h("div", {}, h("h2", { id: "why-points" }, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
     h("dl", { class: "card points" }, data.points.map(step => h("div", {}, h("dt", {}, step.points), h("dd", {}, h("b", {}, step.name), h("p", { class: "mute" }, step.why))))),
     h("div", {}, h("h2", { id: "why-signs" }, "Зачем нужен каждый признак"), h("p", { class: "lead" }, "Мы выключали признаки по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
-    h("div", { class: "card stack" }, h("h3", {}, "Помощь внутри дела"),
+    data.signs.map(sign => signCard(sign, sign.name === chosen)),
+    more("Подробнее: помощь внутри дела и что мы убрали", h("div", { class: "card stack" }, h("h3", {}, "Помощь внутри дела"),
       h("ul", { class: "reasons" },
         h("li", {}, h("b", {}, "Успели бы остановить. "), `Мы проиграли файл кейса по порядку времени, без знания будущего. В ${data.advice.demo.early} из ${data.advice.demo.schemes} схем сигнал пришёл бы раньше последнего перевода.`),
         h("li", {}, h("b", {}, "Возможно, обычный перевод. "), `Из ${data.advice.honest[1]} честных дел, которые система подняла зря, отметку получили ${data.advice.honest[0]}. Из ${data.advice.schemes[1]} дел со схемами её ошибочно получили ${data.advice.schemes[0]}. Это наши придуманные файлы: если мошенник купит старый счёт с историей, отметка может ошибиться, поэтому баллы она не снижает.`),
         h("li", {}, h("b", {}, "Второе мнение. "), `Отдельная модель показывает по 10 необычных операций на файл из тех, что не стали красными. В ${data.second.files} файлах правила пропустили ${number(data.second.missed)} операций схем, модель подсказала ${data.second.model} из них, а простой список самых крупных сумм ${data.second.biggest}. Остальные её подсказки обычные переводы, поэтому на баллы она не влияет.`))),
-    data.signs.map(sign => signCard(sign, sign.name === chosen)),
     h("div", { class: "card stack" }, h("h3", { id: "why-removed" }, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
-      h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
+      h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why))))));
 }
 /* Можно ли верить ИИ: вписанные ошибки, вопросы с известными ответами и настоящие справки Gemini */
 /* Первый замер показываем и после исправлений: видно, что в нём было не так */
@@ -833,9 +839,15 @@ function aiCheckView(data) {
   const wrong = ["questions", "questions_kk"].flatMap(name => Object.entries(ai && ai[name] || {}).filter(([, one]) => one.status !== "silent" && !one.right).map(([text]) => text));
   return h("div", { class: "stack ai-check" },
     h("div", {}, h("h2", { id: "why-ai" }, "Можно ли верить ИИ"), h("p", { class: "lead" }, "ИИ не ставит баллы. Он пишет справку о счёте и помогает понять вопрос. Каждый его ответ программа сверяет с файлом, и эту сверку мы тоже проверили.")),
+    h("div", { class: "card" }, bar("Поймано вписанных ошибок", sum(guard.kinds, "caught") + sum(guardKk.kinds, "caught"), sum(guard.kinds, "total") + sum(guardKk.kinds, "total")),
+      answers.length ? bar("Верно понятых вопросов", [...answers, ...answersKk].filter(one => one.right).length, answers.length + answersKk.length) : null,
+      got ? bar("Справок прошли проверку", passed + draftsKk.filter(one => one.text).length, got + draftsKk.length) : null,
+      missed.length ? h("p", { class: "small-text", style: "margin-top:12px;max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${missed.length}: ${missed.join(", ")}.`) : null,
+      h("p", { class: "small-text mute", style: "margin-top:12px;max-width:52em" }, "Ошибки для проверки придумали мы сами, поэтому на новых фразах ИИ результат может быть ниже."), h("a", { class: "btn quiet", href: "#ai", style: "margin-top:14px" }, "Посмотреть пример в разделе «ИИ»")),
+    more("Подробнее: каждый вид ошибок, вопросы и прошлые замеры",
     h("div", { class: "card" }, h("h3", {}, "Ловит ли программа ошибки ИИ"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `Взяли ${data.accounts.length} счетов из файла кейса и сами вписали ${plural(sum(guard.kinds, "total"), "ошибку", "ошибки", "ошибок")} в верные предложения. ${caughtOf(guard)} Верные предложения программа пропустила: ${guard.honest[0]} из ${guard.honest[1]}. Слабые места находили и мы, и те, кто проверял сайт: например, чужую дату программа сначала пропускала. Найденное мы исправили и добавили в набор, поэтому на новых фразах ИИ результат может быть ниже.`),
       h("p", { class: "mute", style: "margin:0 0 14px" }, `То же проверили на казахском: вписали ${plural(sum(guardKk.kinds, "total"), "ошибку", "ошибки", "ошибок")}. ${caughtOf(guardKk)}`),
-      guard.kinds.map(kind => bar(kind.name, kind.caught, kind.total)), h("a", { class: "btn quiet", href: "#ai", style: "margin-top:14px" }, "Посмотреть пример в разделе «ИИ»")),
+      guard.kinds.map(kind => bar(kind.name, kind.caught, kind.total))),
     h("div", { class: "card" }, h("h3", {}, "Понимает ли вопросы своими словами"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `${questions.length} вопросов на русском и казахском, ответы на которые мы знаем заранее. Ответ верный, если на экране те же операции и та же сумма, что в таблице.`),
       bar("Без ИИ, только программа", questions.filter(one => one.alone).length, questions.length),
       answers.length ? bar("Вместе с Gemini", answers.filter(one => one.right).length, answers.length) : null,
@@ -843,17 +855,16 @@ function aiCheckView(data) {
       bar("Без ИИ, только программа", questionsKk.filter(one => one.alone).length, questionsKk.length),
       answersKk.length ? bar("Вместе с Gemini", answersKk.filter(one => one.right).length, answersKk.length) : null,
       wrong.length ? h("p", { class: "small-text mute" }, "С Gemini неверно: " + wrong.map(text => `«${text}»`).join(", ") + ".") : null,
-      past.map(one => h("p", { class: "small-text mute" }, `Прошлый замер с Gemini, ${day(one.date)}: верно ${one.right} из ${one.asked}. После него программа изменилась, поэтому вопросы задаём заново.`)),
       answers.length ? null : h("p", { class: "small-text mute" }, "Новый замер вопросов с Gemini ещё не запускали.")),
     h("div", { class: "card" }, h("h3", {}, "Верны ли справки Gemini"), got
       ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${day(ai.date)}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
         bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed),
-        missed.length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${missed.length}: ${missed.join(", ")}.`) : null,
         draftsKk.length ? [h("p", { class: "mute", style: "margin:14px 0" }, "Справки на казахском:"), bar("Прошли проверку", draftsKk.filter(one => one.text).length, draftsKk.length)] : null]
-      : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),
-      [...pastRu.map(one => ["русском", one]), ...pastKk.map(one => ["казахском", one])].map(([language, one]) => h("p", { class: "small-text mute", style: "max-width:52em" },
-        `Прошлый замер на ${language}, ${day(one.date)}: проверку прошли ${one.passed} из ${one.asked} справок. После него мы исправили указания для ИИ и проверку.${one.missed ? ` Справок с ошибкой, которую программа тогда пропустила: ${one.missed}. Теперь она такие ошибки ловит.` : ""}`)),
-      first ? firstRun(first) : null),
+      : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),),
+    past.length + pastRu.length + pastKk.length || first ? h("div", { class: "card" }, h("h3", {}, "Прошлые замеры"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "После каждого замера мы исправляли указания для ИИ и проверку, поэтому спрашивали заново. Ошибки, которые программа тогда пропустила, теперь она ловит."),
+      h("ul", { class: "reasons" }, past.map(one => h("li", {}, `Вопросы, ${day(one.date)}: верно ${one.right} из ${one.asked}`)),
+        [...pastRu.map(one => ["русском", one]), ...pastKk.map(one => ["казахском", one])].map(([language, one]) => h("li", {}, `Справки на ${language}, ${day(one.date)}: прошли ${one.passed} из ${one.asked}${one.missed ? `, пропущено ошибочных ${one.missed}` : ""}`))),
+      first ? firstRun(first) : null) : null),
     silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
     h("p", { class: "small-text mute", style: "max-width:52em" }, "Ошибки и вопросы придумали мы сами. Программа сверяет операции, счета и числа, но не смысл каждой фразы, поэтому справка остаётся черновиком."));
 }
@@ -877,24 +888,28 @@ function checkPage(chosen) {
   }
   function show() {
     const data = state.check, percent = value => `${Math.round(value * 100)}%`;
+    const honest = [...data.honest].sort((a, b) => b.wrong / b.total - a.wrong / a.total);   // худшие сверху, их не прячем
+    const wrongBar = one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`));
     result.replaceChildren(h("section", { class: "card quality", "aria-labelledby": "quality" }, h("h2", { id: "quality" }, "Качество проверки"),
       h("p", { class: "mute" }, `Придумали 20 файлов, в них ${plural(data.operations, "операция", "операции", "операций")}. Мы знаем, какие из них подозрительные, поэтому можем посчитать ошибки.`),
       h("div", { class: "quality-row" }, [["Найдено", `${number(data.hits)} из ${number(data.planted)}`, "подозрительных операций"], ["Ложные тревоги", number(data.false), "обычных операций отметили зря"],
         ["Точность", percent(data.precision), "отмеченных операций и правда были из схем"], ["Полнота", percent(data.recall), "спрятанных подозрительных операций нашли"]]
         .map(([name, value, text]) => h("div", { class: "stat" }, h("h3", {}, name), h("b", {}, value), h("span", { class: "mute" }, text)))),
       h("p", { class: "quality-hard" }, h("b", {}, "Проверка труднее. "), `Если добавить честные переводы, похожие на схемы, ложных тревог станет ${number(data.hard.false)}, а точность ${percent(data.hard.precision)}.`)),
-    h("div", { class: "card bare", style: "margin-top:32px" }, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
-      h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary()),
-    h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Сколько таких случаев система отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
-      data.honest.map(one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`)))),
+    h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Здесь система ошибается чаще всего: сколько таких случаев она отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
+      honest.slice(0, 5).map(wrongBar)),
+    more("Подробнее: каждый вид схем и остальные честные переводы",
+      h("div", {}, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
+        h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary()),
+      h("div", {}, h("h3", { style: "margin-bottom:10px" }, "Остальные честные переводы, отмечены зря"), honest.slice(5).map(wrongBar))),
     h("p", { class: "mute small-text", style: "margin-top:22px;max-width:52em" }, "Схема найдена, если высокий риск получила хотя бы половина её операций. Данные придумали мы сами, поэтому это не точность на реальных переводах и не оценка жюри."));
     rollNumbers(result);
   }
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
-    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()),
+    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Главные цифры сверху, всё остальное под словом «Подробнее»."), sieveScene()),
     h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Можно ли верить ИИ", () => document.getElementById("why-ai")], ["Чужие данные", () => outside], ["Сверка с ответами", () => compareCard], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
-      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, trust, outside, compareCard, signs));
+      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => { const spot = place(), closed = spot?.closest("details"); if (closed) closed.open = true; spot?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }); } }, name))), result, trust, outside, compareCard, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
 

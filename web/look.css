@@ -224,3 +224,11 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .band-live:not(:empty) { margin-top: 56px; } .band-live h3 { font-size: clamp(24px, 2.4vw, 34px); letter-spacing: -.03em; } .band-live dl { display: grid; grid-template-columns: auto auto 1fr; gap: 20px 72px; margin: 22px 0 18px; } .band-live dt { max-width: 19em; font-size: 17px; font-weight: 600; } .band-live dd { margin: 12px 0 0; font: 900 clamp(64px, 7.4vw, 120px)/.84 var(--poster); white-space: nowrap; } .band-live p { font-size: 17px; font-weight: 500; }
 .band-live dl > div { display: flex; flex-direction: column; justify-content: space-between; }
 @media (max-width: 860px) { .band-live dl { grid-template-columns: 1fr; } .band-live dd { font-size: 17vw; } }
+/* Сначала главное, остальное под «Подробнее» */
+.more > .stack { margin-top: 14px; } .more > summary { padding: 10px 0; } .more .card .card { padding: 0; }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; } .fold > summary::-webkit-details-marker { display: none; } .fold > summary::after { content: "+"; font-size: 26px; font-weight: 400; line-height: 1; } .fold[open] > summary::after { content: "−"; }
+.work[hidden] { display: none; }
+@media (max-width: 860px) {
+  .head-score .big b { font-size: 112px; } .decision .seg { grid-template-columns: repeat(3, 1fr); } .decision .seg button { padding: 8px 4px; font-size: 14px; white-space: normal; line-height: 1.2; }
+  .detail > .fold { padding-top: 6px; border-top: 1px solid var(--line); } .advice > .fold { margin-block: -8px; }
+}
