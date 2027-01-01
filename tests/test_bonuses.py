@@ -122,11 +122,65 @@ def test_second_model_does_not_wait_for_first(work, monkeypatch):
     first_may_end.set()
 
 
+def test_busy_gemini_is_asked_again(work, monkeypatch):
+    """Обе модели отказали: через секунду спрашиваем ещё раз, а не сдаёмся."""
+    monkeypatch.setattr(assistant, "PAUSE", 0.01)
+    asked = fake_gemini(monkeypatch, 503, TimeoutError(), 503, reply("Операция [О1] со счётом [С1]."))
+    assert assistant.explain(facts_of(work, "ACC0188")).by_ai and len(asked) == 4
+
+
+def test_many_drafts_at_once(work, monkeypatch):
+    """Пять справок сразу, а Gemini берёт только две: лишним отказывает, один запрос зависает. Все пять справок всё равно от ИИ."""
+    monkeypatch.setenv("GEMINI_API_KEY", "secret")
+    monkeypatch.setattr(assistant, "SECOND_AFTER", 0.1)
+    monkeypatch.setattr(assistant, "PAUSE", 0.1)
+    lock, busy, calls, free = threading.Lock(), [0], [0], threading.Event()
+
+    def urlopen(request, timeout):
+        with lock:
+            calls[0] += 1
+            first, full = calls[0] == 1, busy[0] >= 2
+            busy[0] += not first and not full
+        if first:
+            free.wait(10)
+            raise TimeoutError
+        if full:
+            raise HTTPError(request.full_url, 503, "занято", {}, None)
+        time.sleep(0.05)
+        with lock:
+            busy[0] -= 1
+        return io.BytesIO(json.dumps(reply("Операция [О1] со счётом [С1].")).encode())
+
+    monkeypatch.setattr(assistant, "urlopen", urlopen)
+    facts, drafts = facts_of(work, "ACC0188"), []
+    threads = [threading.Thread(target=lambda: drafts.append(assistant.explain(facts))) for _ in range(5)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    free.set()
+    assert [draft.by_ai for draft in drafts] == [True] * 5
+
+
+def test_gemini_silence_has_an_end(work, monkeypatch):
+    """Молчат все: отдаём справку по правилам, а не ждём без конца."""
+    for name, seconds in (("SECOND_AFTER", 0.02), ("PATIENCE", 0.2)):
+        monkeypatch.setattr(assistant, name, seconds)
+    monkeypatch.setenv("GEMINI_API_KEY", "secret")
+    free = threading.Event()
+    monkeypatch.setattr(assistant, "urlopen", lambda request, timeout: free.wait(10))
+    started = time.monotonic()
+    draft = assistant.explain(facts_of(work, "ACC0188"))
+    free.set()
+    assert not draft.by_ai and "не отвечает" in draft.note and time.monotonic() - started < 3
+
+
 @pytest.mark.parametrize("answers, calls, note", [
-    ([TimeoutError(), TimeoutError()], 2, "не отвечает"),
+    ([TimeoutError()] * 4, 4, "не отвечает"),
     ([403], 1, "не принял ключ"), ([429, 429], 2, "лимит"), ([reply("Операция [О1]", "MAX_TOKENS")], 1, "не отвечает"),
     ([{"promptFeedback": {"blockReason": "SAFETY"}}], 1, "не отвечает")])
 def test_gemini_failure_gives_rules(work, monkeypatch, answers, calls, note):
+    monkeypatch.setattr(assistant, "PAUSE", 0.01)
     asked = fake_gemini(monkeypatch, *answers)
     draft = assistant.explain(facts_of(work, "ACC0188"))
     assert not draft.by_ai and note in draft.note and len(asked) == calls

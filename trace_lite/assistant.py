@@ -30,7 +30,9 @@ MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")  # у обеих есть
 TRY_NEXT = (404, 429, 500, 503)  # модель убрали, лимит кончился, сервер занят
 REFUSALS = {**dict.fromkeys((400, 401, 403), "Gemini не принял ключ или запрос"), 429: "Бесплатный лимит Gemini пока исчерпан"}
 TIMEOUT = 12          # секунд на одну модель
-SECOND_AFTER = 5      # если первая модель молчит столько секунд, спрашиваем и вторую: берём ответ, который придёт раньше
+SECOND_AFTER = 5      # если модель молчит столько секунд, спрашиваем и следующую: берём ответ, который придёт раньше
+PAUSE = 1             # модель отказала: столько секунд ждём перед вторым кругом
+PATIENCE = 24         # дольше этого ответа не ждём, показываем справку по правилам
 RETRY_BEFORE = 10     # исправить ответ просим, только если первый пришёл быстрее: аналитик не должен ждать долго
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
@@ -500,7 +502,10 @@ def compared(answer: str) -> str:
 
 
 def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
-    """Запрос к Gemini. Если первая модель занята, молчит или бесплатный лимит кончился, пробуем вторую."""
+    """Запрос к Gemini. Если первая модель занята, молчит или бесплатный лимит кончился, пробуем вторую, потом ещё раз обе.
+
+    Без второго круга сайт сдавался, когда справки просили сразу несколько человек: одна модель зависала, другая отказывала.
+    """
     body = json.dumps({"system_instruction": {"parts": [{"text": rules}]},
                        "contents": [{"role": "user", "parts": [{"text": text}]}],
                        "generationConfig": {"maxOutputTokens": MAX_TOKENS, **({"responseMimeType": "application/json"} if as_json else {}),
@@ -511,28 +516,35 @@ def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
         request = Request(URL.format(model), body, {"Content-Type": "application/json", "x-goog-api-key": key})
         try:
             with urlopen(request, timeout=TIMEOUT) as response:
-                answers.put((_answer(json.load(response)), None))
+                answers.put((model, _answer(json.load(response)), None))
         except Exception as error:  # ошибку разбираем ниже, в основном потоке
-            answers.put((None, error))
+            answers.put((model, None, error))
 
-    waiting, left = 0, list(MODELS)
-    while True:
-        if left:
+    now = time.monotonic()
+    until, start_at, waiting, left, tried = now + PATIENCE, now, 0, list(MODELS) * 2, set()
+    failed = TimeoutError("модели молчат")
+    while now < until and (waiting or left):
+        if left and now >= start_at:
+            tried.add(left[0])
             threading.Thread(target=call, args=(left.pop(0),), daemon=True).start()
-            waiting += 1
+            waiting, start_at = waiting + 1, now + SECOND_AFTER
         try:
-            answer, error = answers.get(timeout=SECOND_AFTER if left else TIMEOUT + 1)
+            model, answer, error = answers.get(timeout=max(0.001, (min(start_at, until) if left else until) - now))
         except queue.Empty:
-            if left:
-                continue
-            raise TimeoutError("модели молчат") from None
-        waiting -= 1
+            now = time.monotonic()
+            continue
         if error is None:
             return answer
-        # OSError это и ответ с ошибкой, и слишком долгое ожидание. При них есть смысл спросить другую модель
-        refused = not isinstance(error, OSError) or isinstance(error, HTTPError) and error.code not in TRY_NEXT
-        if not waiting and (refused or not left):
-            raise error
+        now, waiting, failed = time.monotonic(), waiting - 1, error
+        code = getattr(error, "code", None)
+        logging.warning("Gemini %s: %s %s", model, type(error).__name__, code or "")
+        # OSError это и ответ с ошибкой, и слишком долгое ожидание. При них есть смысл спросить ещё
+        if not isinstance(error, OSError) or isinstance(error, HTTPError) and code not in TRY_NEXT:
+            left = []
+        elif code in (404, 429):   # модели нет или лимит кончился: ту же самую повторять незачем
+            left = [one for one in left if one != model]
+        start_at = now if left and left[0] not in tried else now + PAUSE
+    raise failed
 
 
 def _answer(data: dict) -> str:
