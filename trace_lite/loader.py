@@ -8,6 +8,7 @@ import io
 
 import pandas as pd
 
+from .columns import MAX_COLUMNS, NEEDED, describe, mistake, rename, split_choice
 from .rules import CITIES
 
 REQUIRED = [
@@ -21,6 +22,14 @@ MAX_NAME = 100
 
 class DataError(ValueError):
     """Файл нельзя обработать. Текст ошибки показываем пользователю."""
+
+
+class NeedColumns(DataError):
+    """Таблица есть, но колонки названы иначе. Страница покажет их и попросит человека сопоставить."""
+
+    def __init__(self, text: str, raw: pd.DataFrame):
+        super().__init__(text)
+        self.found = describe(raw)
 
 
 def _decode(content: bytes) -> str:
@@ -158,14 +167,27 @@ def repeated_numbers(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 
 def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
+    content, choice = split_choice(content)
     raw, broken = read_text_table(content)
+    warnings = []
+    if choice is not None:
+        wrong = mistake(raw, choice)
+        if wrong:
+            raise NeedColumns(wrong, raw)
+        raw = rename(raw, choice)
+        if choice.get("transaction_id") is None:
+            warnings.append("В файле нет номеров операций. Мы пронумеровали строки сами: N1, N2 и так далее. Одинаковые строки считаем разными переводами.")
+        if choice.get("channel") is None or choice.get("city") is None:
+            warnings.append("Без колонок канала и города правило «Карта в двух городах» не работает.")
     missing = [column for column in REQUIRED if column not in raw.columns]
     if "sender_account" in missing and {"to_wallet", "wallet"} & set(raw.columns):
         raise DataError("Вы выбрали файл с криптопереводами. Загрузите его в разделе «Крипта».")
-    if len(missing) == len(REQUIRED):
-        raise DataError("Это не таблица с транзакциями. В первой строке нужны колонки: " + ", ".join(REQUIRED))
     if missing:
-        raise DataError("В файле не хватает колонок: " + ", ".join(missing))
+        text = ("Это не таблица с транзакциями. В первой строке нужны колонки: " + ", ".join(REQUIRED) if len(missing) == len(REQUIRED)
+                else "В файле не хватает колонок: " + ", ".join(missing))
+        if len(NEEDED) <= raw.shape[1] <= MAX_COLUMNS and len(raw):
+            raise NeedColumns(text, raw)
+        raise DataError(text)
     twice = [c for c in REQUIRED if list(raw.columns).count(c) > 1 or f"{c}.1" in raw.columns]
     if twice:
         raise DataError("Колонка встречается дважды: " + ", ".join(twice) + ". Оставьте одну.")
@@ -193,7 +215,6 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
         reason = f" Причины: {'; '.join(details)}." if details else ""
         raise DataError("В файле нет ни одной корректной транзакции." + reason)
 
-    warnings = []
     fixed = _same_spelling(df)
     if fixed:
         warnings.append(f"Один и тот же счёт записан большими и маленькими буквами. Считаем его одним счётом, исправлено мест: {fixed}.")
