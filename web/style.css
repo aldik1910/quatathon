@@ -50,7 +50,15 @@ button { cursor: pointer; }
 .tabs a { flex: none; display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: var(--r-s); color: var(--ink); font-size: var(--control); font-weight: 500; letter-spacing: -.01em; text-decoration: none; transition: background .15s; }
 .tabs a:hover { background: var(--alt); } .tabs a[aria-current=page] { background: var(--blue-soft); font-weight: 600; }
 .tab-split { flex: none; align-self: center; width: 1px; height: 20px; margin: 0 10px; background: var(--edge); font-size: 0; } .tabs a.extra:not([aria-current]) { color: var(--mute); }
-.guide-button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r-s); background: none; color: inherit; font-size: var(--control); font-weight: 600; text-align: left; } .guide-button:hover { background: var(--alt); }
+/* Гид: тёмная пилюля с компасом, чтобы её не приняли за раздел. Волна зовёт нажать, у новичка не останавливается */
+.guide-button { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px 0 11px; border: 0; border-radius: 99px; background: var(--btn); color: var(--btn-text); font-size: var(--control); font-weight: 650; white-space: nowrap; }
+.guide-button .long, :root[data-page=work] .guide-button .short { display: none; } :root[data-page=work] .guide-button .long { display: inline; }
+.guide-button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--wave, var(--btn)); opacity: 0; pointer-events: none; animation: wave 2.4s ease-out 3; } .guide-button.new::after { animation-iteration-count: infinite; } .guide-button:hover svg { transform: rotate(45deg); } .guide-button svg { transition: transform .25s; }
+@keyframes wave { 0% { opacity: .8; transform: none; } 60%, 100% { opacity: 0; transform: scale(1.14, 1.5); } }
+.under-night .guide-button { --btn: #eef2f4; --btn-text: #0b0d10; }
+.guide-tip { position: fixed; z-index: 13; max-width: min(270px, calc(100vw - 24px)); padding: 12px 16px; border: 0; border-radius: 14px; background: #0f1316; color: #fff; font-size: 15px; font-weight: 550; line-height: 1.35; text-align: left; box-shadow: 0 0 0 1px #6f7c84, 0 14px 34px rgb(8 10 13 / .34); animation: nod 1.6s ease-in-out 4; }
+.guide-tip::after { content: ""; position: absolute; left: var(--arrow-x); top: -6px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); box-shadow: -1px -1px 0 #6f7c84; } .guide-tip.above::after { top: auto; bottom: -6px; box-shadow: 1px 1px 0 #6f7c84; }
+@keyframes nod { 50% { transform: translateY(6px); } }
 .menu-button[aria-expanded=true] .lines, .menu-button[aria-expanded=false] .cross { display: none; }
 .right { display: flex; align-items: center; gap: 8px; }
 .theme { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: var(--r-s); background: var(--alt); color: inherit; } .menu-button { display: none; }
@@ -367,7 +375,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 860px) {
   .menu-button { display: grid; } .tabs { display: none; } .tab-mark { display: none; }
   .tabs.open { position: absolute; left: 0; right: 0; top: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: calc(100svh - 61px); padding: 14px 18px 20px; overflow-y: auto; background: var(--nav-bg); border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px rgb(8 10 13 / .3); }
-  .tabs a { min-height: 50px; background: var(--card); } .guide-button { min-height: 50px; } .tabs a.extra:not([aria-current]) { color: var(--ink); } .tabs a[aria-current=page] { background: var(--blue-soft); }
+  .tabs a { min-height: 50px; background: var(--card); } .tabs a.extra:not([aria-current]) { color: var(--ink); } .tabs a[aria-current=page] { background: var(--blue-soft); }
   .tab-split { grid-column: 1 / -1; width: auto; height: auto; margin: 10px 0 0; background: none; color: var(--mute); font-size: 15px; font-weight: 550; }
   .under-night .tabs.open { background: #0b0d10; border-color: #2e363c; } .under-night .nav .tabs a { background: #1b2025; } .under-night .nav .tabs a[aria-current] { background: #2a3238; } .under-night .nav .tabs a.extra:not([aria-current]) { color: #eef2f4; } .under-night .nav .tab-split { color: #a3afb5; }
   .ops > .card:first-child { padding: 0; } .ops .opened .side { padding: 16px 14px; margin-top: 8px; } .ops .scroll { margin-inline: 0; } .ops table, .ops tbody, .ops thead { display: block; }
@@ -434,7 +442,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 1240px) { .lang button[aria-pressed=true] { display: none; } }
 @media (min-width: 1241px) and (max-width: 1560px) { :root[data-page=home] .lang button[aria-pressed=true] { display: none; } }
 /* Вся строка меню с кнопкой «Гид» должна помещаться */
-@media (min-width: 1241px) { :root[data-page=home] .tabs { min-width: max-content; } :root[data-page=home] .top { gap: 10px; } :root[data-page=home] .tabs :is(a, button) { padding-inline: 6.5px; } :root[data-page=home] .tab-split { margin-inline: 4px; } }
+@media (min-width: 1241px) { :root[data-page=home] .tabs { min-width: max-content; } :root[data-page=home] .top { gap: 10px; } :root[data-page=home] .tabs a { padding-inline: 6.5px; } :root[data-page=home] .tab-split { margin-inline: 4px; } }
 
 /* Какой ответ клиента снимет подозрение */
 .answers-list { list-style: none; margin: 12px 0 0; padding: 0; } .answers-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .answers-list b { font-weight: 600; } .answers-list small { display: block; margin-top: 2px; font-size: 14px; color: var(--mute); }
@@ -447,3 +455,9 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 1080px) { .outside-row { grid-template-columns: 1fr; } .outside-row dl { grid-template-columns: auto auto; justify-content: start; gap: 10px 32px; } .compare-stats { grid-template-columns: 1fr 1fr; } }
 .outside { margin-top: 10px; } .compare-stats + .scroll { margin-top: 12px; }
 @media (max-width: 860px) { .outside-row .bar { grid-template-columns: 1fr auto; } .compare-stats .stat b { font-size: 32px; } }
+/* Гид в колонке меню стоит во всю ширину, а на телефоне держится в углу под большим пальцем */
+@media (min-width: 1241px) { :root[data-page=work] .guide-button { flex: 1 0 100%; } }
+@media (max-width: 860px) {
+  .guide-button { --wave: #0f1316; position: fixed; right: 14px; bottom: 14px; min-height: 48px; padding: 0 18px 0 13px; background: #0f1316; color: #fff; box-shadow: 0 0 0 2px #fcfdfd, 0 10px 26px rgb(8 10 13 / .36); }
+  :root .guide-button .short { display: none; } :root .guide-button .long { display: inline; } footer { padding-bottom: 80px; }
+}
