@@ -1,5 +1,5 @@
 // Показ за минуту: проводит по одному делу из открытого файла, от находки до решения. Сам ничего не меняет и не отправляет.
-// Гид: показывает новому человеку сам сайт, куда нажимать и в каком порядке. Открывается при первом заходе и кнопкой «Гид» в меню.
+// Гид: показывает новому человеку сам сайт, куда нажимать и в каком порядке. Открывается при первом заходе и кнопкой «Гид».
 "use strict";
 
 let tour = null;   // { steps, now, box, light }, light есть только у гида
@@ -23,6 +23,7 @@ function tourSteps() {
 function startTour() { openTour("Показ за минуту", tourSteps()); }
 function openTour(name, steps, now = 0, light = null) {
   endTour();
+  hideTip();
   const box = h("section", { class: "tour", role: "dialog", "aria-label": name });
   document.body.append(...[light, box].filter(Boolean));
   tour = { steps, now, box, light };
@@ -30,6 +31,7 @@ function openTour(name, steps, now = 0, light = null) {
 }
 
 /* Гид */
+const guideButton = document.getElementById("guide");
 const firstVisit = () => { try { return !localStorage.getItem("outflow-guide"); } catch (error) { return false; } };
 // item это дело, которое человек открыл сам. Пока не открыл, показываем такое, где виден путь денег
 function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.cases[0]) {
@@ -60,6 +62,25 @@ function startGuide(now = 0) {
     requestAnimationFrame(follow);
   })();
 }
+// Облачко со стрелкой: показывает новичку, где кнопка гида
+let guideTip = null;
+function hideTip() { if (guideTip) guideTip.remove(); guideTip = null; }
+function showTip(text, onclick = hideTip) {
+  hideTip();
+  const tip = guideTip = h("button", { type: "button", class: "guide-tip", onclick }, text);
+  document.body.append(tip);
+  setTimeout(() => { if (guideTip === tip) hideTip(); }, 12000);
+  (function follow() {   // меню на главной и в разделах стоит по-разному, поэтому облачко держится за кнопку
+    if (!tip.isConnected) return;
+    const place = guideButton.getBoundingClientRect(), middle = place.left + place.width / 2, above = place.top > innerHeight / 2;
+    const left = clamp(middle - tip.offsetWidth / 2, 12, document.documentElement.clientWidth - tip.offsetWidth - 12);
+    tip.classList.toggle("above", above);
+    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : place.bottom + 14) + "px";
+    tip.style.setProperty("--arrow-x", middle - left + "px");
+    requestAnimationFrame(follow);
+  })();
+}
+guideButton.classList.toggle("new", firstVisit());
 // Человек нажал на дело, как просит гид: дальше рассказываем про это дело
 document.addEventListener("click", event => {
   const link = tour && tour.light && tour.steps[tour.now].page === "cases" && event.target.closest(".queue .case");
@@ -68,13 +89,15 @@ document.addEventListener("click", event => {
   tour.steps = guideSteps(state.cases.find(c => link.hash === "#cases/" + encodeURIComponent(c.key)));
   tourStep(tour.now + 1);
 });
-document.getElementById("guide").addEventListener("click", () => { if (state) { openMenu(false); startGuide(); } });
+guideButton.addEventListener("click", () => { if (state) { openMenu(false); startGuide(); } });
 
 function endTour() {
   document.querySelectorAll(".tour-target").forEach(node => node.classList.remove("tour-target"));
   if (tour) tour.box.remove();
   if (tour && tour.light) {
     tour.light.remove();
+    if (firstVisit()) showTip("Запутаетесь? Гид всегда здесь.");
+    guideButton.classList.remove("new");
     try { localStorage.setItem("outflow-guide", "seen"); } catch (error) { /* запоминать негде */ }
   }
   tour = null;

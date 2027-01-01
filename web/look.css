@@ -28,16 +28,15 @@ h1, h2, h3, .brand { font-kerning: normal; } p { text-wrap: pretty; }
 .tab-icon { display: none; flex: none; } .brand { letter-spacing: .005em; }
 @media (min-width: 1241px) {
   :root[data-page=work] .tab-icon { display: block; opacity: .62; transition: opacity .18s; }
-  :root[data-page=work] .tabs { gap: 3px; } :root[data-page=work] .tabs :is(a, .guide-button) { position: relative; display: flex; align-items: center; gap: 12px; padding-inline: 12px; }
-  :root[data-page=work] .tabs :is(a, .guide-button):hover .tab-icon, :root[data-page=work] [aria-current] .tab-icon { opacity: 1; }
+  :root[data-page=work] .tabs { gap: 3px; } :root[data-page=work] .tabs a { position: relative; display: flex; align-items: center; gap: 12px; padding-inline: 12px; }
+  :root[data-page=work] .tabs a:hover .tab-icon, :root[data-page=work] [aria-current] .tab-icon { opacity: 1; }
   :root[data-page=work] .tabs a:hover { background: #171c20; } :root[data-page=work] .tabs a[aria-current=page] { background: #232a2f; }
   :root[data-page=work] .tabs a[aria-current=page]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: #ff3a1d; }
-  :root[data-page=work] .guide-button { border-color: transparent; font-weight: 500; } :root[data-page=work] .guide-button:hover { background: #171c20; }
   :root[data-page=work] .tab-split { font-size: 13.5px; letter-spacing: -.005em; }
   :root[data-page=work] .right { padding-top: 16px; border-top: 1px solid var(--line); }
 }
 /* На ночной сцене кнопка языка была белой на белом */
-.under-night .nav .lang { background: #20272d; } .under-night .nav .lang button[aria-pressed=true] { background: #eef2f4; color: #0b0d10; } .under-night .nav .guide-button { border-color: #6b7880; } .under-night .nav .guide-button:hover { background: #20272d; }
+.under-night .nav .lang { background: #20272d; } .under-night .nav .lang button[aria-pressed=true] { background: #eef2f4; color: #0b0d10; }
 
 /* Шапка раздела: свет от картинки и крупный заголовок */
 .page-head { --under: #f0f3f5; padding-block: 34px 56px; isolation: isolate; } :root[data-theme=dark] .page-head { --under: #0f1316; }
@@ -129,7 +128,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (min-width: 861px) and (max-width: 1240px), (min-width: 861px) and (max-height: 840px) { .city-hero p { font-size: 16.5px; } .city-hero .row { grid-template-columns: auto 1fr; margin-top: 4px; } .city-hero .row .btn:first-child { grid-column: auto; min-height: 48px; padding-inline: 20px; font-size: 16px; } .city-hero .row button { display: none; } }
 @media (max-width: 860px) {
   .page-head { padding-block: 22px 42px; } .page-head h1 { font-size: 40px; } .page-head .lead { margin-top: 10px; } .page-head .living, .page-head.low .living { height: 128px; } .page > .wrap > .page-head + * { margin-top: 4px; }
-  .tab-icon { display: block; opacity: .7; } .tabs a, .guide-button { gap: 10px; border-radius: 12px; } .guide-button { display: flex; align-items: center; }
+  .tab-icon { display: block; opacity: .7; } .tabs a { gap: 10px; border-radius: 12px; }
   .detail .head { grid-template-columns: 1fr; gap: 18px; } .head .story { font-size: 17.5px; } .head-score .big b { font-size: 64px; } .advice { padding: 20px 18px; } .head-score { padding: 18px; }
   .decision { padding: 16px; } .decision .seg { width: 100%; display: grid; } .decision .row { width: 100%; }
   .answers { padding: 4px 18px; } .answers > div { padding: 14px 0; } .answers > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
