@@ -238,3 +238,8 @@ def test_two_people_open_one_case_at_once(monkeypatch):
     monkeypatch.setattr(app_module, "what_clears", slow)
     work.case_advice(case)
     assert {"signal", "answers", "questions"} <= set(seen[1])
+
+
+def test_check_page_numbers_are_fresh(client):
+    """Раздел «Проверка» открывается сразу, но числа в нём те же, что даёт настоящий расчёт."""
+    assert client.get("/api/check").json == json.loads(json.dumps(app_module.quality())), "Запустите python make_check.py"

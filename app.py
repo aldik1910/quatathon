@@ -27,7 +27,7 @@ from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_aren
 from trace_lite.field import field_test
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
-from trace_lite.loader import DataError, load_csv
+from trace_lite.loader import DataError, NeedColumns, load_csv
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
@@ -41,6 +41,7 @@ from trace_lite.second import second_look
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
+CHECK = ROOT / "data" / "check.json"
 MAX_FILES = 5     # столько последних файлов держим в памяти
 MAX_PATHS = 300   # столько крупных переводов показываем в списке путей
 MAX_NOTE = 2000
@@ -248,6 +249,8 @@ def get_file():
 def upload():
     try:
         return as_json(open_file(unpack(request.files["csv"].read() if "csv" in request.files else request.get_data())))
+    except NeedColumns as error:   # страница спросит человека, какая колонка что значит
+        return jsonify(error=str(error), **error.found), 400
     except DataError as error:
         abort(400, str(error))
 
@@ -526,7 +529,8 @@ def hard_check(hits: int) -> dict:
 
 @app.get("/api/check")
 def get_check():
-    return jsonify(quality())
+    """Как часто система ошибается. Посчитано заранее: python make_check.py"""
+    return Response(CHECK.read_bytes(), mimetype="application/json")
 
 
 @app.get("/api/signs")

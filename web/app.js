@@ -95,7 +95,7 @@ async function ask(url, options = {}) {
   if (answer.status === 413) throw new Error("Файл слишком большой для сервера. Разделите его на части.");
   if (!answer.ok) {
     const body = await answer.json().catch(() => ({}));
-    throw new Error(body.error || "Ошибка на сервере. Попробуйте ещё раз.");
+    throw Object.assign(new Error(body.error || "Ошибка на сервере. Попробуйте ещё раз."), { found: body.columns ? body : null });
   }
   return answer;
 }
@@ -448,7 +448,7 @@ function casesPage(key) {
   }
   drawDecision(); drawHistory();
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
+    pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar), shiftButton())), drawerScene(), true),
     h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
       dossier, ...(many ? [graph, about] : [about, links, graph]),   // путь денег сразу под досье; пояснение потом встаёт под граф
       outcomeBox,
@@ -901,9 +901,9 @@ function checkPage(chosen) {
     const card = chosen && document.getElementById("sign-" + chosen);
     if (card) card.scrollIntoView({ block: "center" });
   }).catch(error => signs.replaceChildren(h("p", {}, error.message)));
-  // Проверка запускается сама: результат нужен сразу, а считается она несколько секунд
+  // Числа посчитаны заранее, см. make_check.py
   async function run() {
-    result.replaceChildren(h("p", { class: "loading", role: "status" }, "Прячем схемы в 20 файлов и ищем их. Это займёт несколько секунд."));
+    result.replaceChildren(h("p", { class: "loading", role: "status" }, "Открываем результат проверки…"));
     state.checking = true;
     try { state.check = await api("check"); show(); } catch (error) {
       result.replaceChildren(h("div", { class: "stack", style: "justify-items:start" }, h("p", {}, error.message), h("button", { type: "button", class: "btn", onclick: run }, "Попробовать ещё раз")));
@@ -994,7 +994,7 @@ const FILE_COLUMNS = [["transaction_id", "номер перевода", "T000001
   ["city", "город, можно не заполнять", "Астана"], ["sender_account_age_days", "сколько дней счёту отправителя, можно не заполнять", "254"]];
 const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help-title" },
   h("h2", { id: "file-help-title", tabindex: "-1", autofocus: "" }, "Какой нужен файл"),
-  h("p", {}, "Таблица переводов в формате CSV. Из Excel её можно сохранить через «Сохранить как». В первой строке должны быть названия всех восьми колонок:"),
+  h("p", {}, "Таблица переводов в формате CSV. Из Excel её можно сохранить через «Сохранить как». Если колонки названы иначе, мы покажем их и спросим, что где. Нужны дата и время, два счёта и сумма, остальное по возможности:"),
   h("dl", {}, FILE_COLUMNS.map(([name, about, example]) => h("div", {}, h("dt", {}, name), h("dd", {}, about), h("dd", { class: "mute" }, example)))),
   h("p", { class: "small-text mute" }, "В примере 913 вымышленных переводов, его можно сразу загрузить. Ваш файл сервер держит только в памяти и не сохраняет на диск."),
   h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { fileHelp.close(); document.getElementById("file").click(); } }, "Выбрать файл"),
@@ -1003,13 +1003,15 @@ const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help
 fileHelp.addEventListener("click", event => { if (event.target === fileHelp) fileHelp.close(); });   // нажатие мимо окна
 document.body.append(fileHelp);
 const chooseFile = () => { if (tour && !tour.light) endTour(); if (!fileHelp.open) fileHelp.showModal(); };
-async function upload(file) {
+async function upload(file, choice, columns) {
   if (!file) return;
+  if (/\.json$/i.test(file.name)) { openShift(file); return; }   // перетащили файл с решениями, а не с переводами
   fileHelp.close();
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
-    const csv = new Blob([await file.arrayBuffer()]);  // копия: файл на диске могут изменить или удалить
+    const copy = new Blob([await file.arrayBuffer()]), csv = choice ? withColumns(copy, choice) : copy;  // копия: файл на диске могут изменить или удалить
     const data = await (await ask("/api/file", { method: "POST", body: await packed(csv) })).json();
+    if (choice) rememberColumns(columns, choice);
     ownFile = { id: data.file, name: file.name, csv };
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
     const guided = tour && tour.light;
@@ -1018,7 +1020,7 @@ async function upload(file) {
     const next = data.cases.length ? "home" : "risks";   // сначала анимация по новому файлу, к делам ведёт кнопка «Разобрать дела»
     if (location.hash === `#${next}`) show(); else go(next);
     if (guided) { if (next === "home") showTip("Файл открыт. Гид покажет, что делать дальше.", () => startGuide(1)); else startGuide(1); }   // гид не закрывает анимацию
-  } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
+  } catch (error) { messages.replaceChildren(); if (error.found) askColumns(file, error.found); else say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
 }
 
