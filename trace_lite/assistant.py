@@ -83,7 +83,7 @@ FIRST_DID = re.compile(r"перв\w+\s+отправител\w+(?P<who>\s+\[С\d+
 LIVED = re.compile(r"полугод|\b(?:обычн|стар)\w*\s+сч[её]т|жарты жыл|алты ай|\b(?:кәдімгі|қарапайым|ескі)\s+шот", re.IGNORECASE)   # факт «обычный счёт» в пользу клиента
 FIRST = re.compile(r"\bперв|\bалғашқы|\bбірінші", re.IGNORECASE)
 # «Получил средства, которые позже участвовали в схеме»: верно для посредника, но не для того, с кого схема началась
-PASSED_ON = re.compile(r"(?:(?P<who>\[С\d+\])[^.;\[]{0,40}?)?\bполучи\w*\s+(?:\w+\s+){0,2}?(?:средств|деньг|сумм|перевод)\w*[^.;]{0,20}?\bкотор\w+[^.;]*?\b(?:схем|участв|дальше|транзит|цепочк|раздел)"
+PASSED_ON = re.compile(r"(?:(?P<who>\[С\d+\])[^.;\[]{0,40}?)?\b(?:получ[аи]\w*|поступ[аи]\w*|приш\w+|приход\w+|зачисл\w+)\s+(?:\w+\s+){0,2}?(?:средств|ден[ье]г|сумм|перевод)\w*[^.;]{0,20}?\bкотор\w+[^.;]*?\b(?:схем|участв|дальше|транзит|цепочк|раздел)"
                        r"|(?:(?P<owner>\[С\d+\])\s+(?:шотына\s+)?)?\b(?:алған|түскен)\s+(?:ақша|қаражат)\w*[^.;]*?\b(?:схема|әрі қарай|тізбе)", re.IGNORECASE)
 # По-казахски сторону показывает окончание: «[С1] шотынан» это с него, «[С2] шотына» на него
 KAZAKH_SIDE = re.compile(r"(\[С\d+\])\s+шот(ынан|ына|ы)\b")
@@ -470,7 +470,7 @@ def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
     # Схема началась с этого счёта, и рискованных поступлений на него нет: чужие деньги он дальше не передавал
     if advice and firsts == {owner} and not any(codes.code["С", row.receiver_account] == owner and row.risk_score >= 40 for row in rows.values()):
         if any((found["who"] or found["owner"] or owner) == owner for found in PASSED_ON.finditer(sentence)):
-            return "схема началась с денег самого счёта, а не с поступлений"
+            return "деньги схемы были у самого счёта, на него они не поступали"
     if owner not in firsts and not used & firsts and not FIRST.search(sentence):
         for one in advice:
             for cities in (found.groups() for found in map(CITIES.search, one["bad"]) if found):
