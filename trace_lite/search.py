@@ -42,6 +42,15 @@ FILLER = re.compile(r"\b(?:покажи\w*|показать|найди\w*|най
                     r"перевод\w*|операци\w*|транзакци\w*|покуп\w*|платеж\w*|оплат\w*|деньг\w*|денег|сумм\w*|тенге|тг|счет\w*|и|а|в|во|на|с|со|из|за|по|от|к|ко|у|для|о|об|через|где|когда|"
                     r"котор\w+|файл\w*|сделан\w*|дел[аоу]?|схем\w*|посредник\w*|человек|люд\w+|город\w*|числа|года?|час\w*|шт|пришедш\w*|ушедш\w*|риск\w*|аударым\w*|көрсет\w*|барлық|ақша\w*|бар|ма|ба|не бол(?:ды|ған)|қандай|қайсы\w*|қанша|шот\w*|теңге\w*|жасалған|болған|операциялар\w*|бойынша|туралы|үшін|дан|ден|нан|нен|да|де|та|те|ғы|гі|ақшаның|көбін)\b|[^\w\s]")
 
+# Кто получил, а не кто отправил. Между «кто» и глаголом бывают слова: «кто из них больше получил», «кім ең көп ақша алды»
+WHO_GOT = (r"\bкто\b(?=(?: (?!отправ|перев|присл)\w+){0,4} получ)|\bкім\b(?=(?: (?!жібер|аудар)\w+){0,4} (?:алды|алған|алатын)\b)|"
+           r"\bкімнің\b(?=(?: \w+){0,4} түс(?:ті|кен)\b)")
+# Возраст счёта в вопросе: «моложе месяца», «старше 2 лет», «бір айдан жас»
+DAYS = (("дн|ден|день|сут|күн", 1), ("недел|апта", 7), ("полгода|жарты жыл", 182), ("месяц|ай", 30), ("год|лет|жыл", 365))
+NEW_ACCOUNT = 30     # «новый счёт» в вопросе: моложе стольких дней, как и в правилах риска
+AGE = r"(?:(\d+) |бір |один |одного )?(дн\w*|ден\w+|день|сут\w*|недел\w*|полгода|месяц\w*|год\w*|лет)\b"
+AGE_KAZAKH = r"(?:(\d+) |бір )?(күн|апта|жарты жыл|ай|жыл)(?:дан|ден|нан|нен|тан|тен) (?:{})\w*"
+
 RULES = """Ты переводишь вопрос аналитика банка о таблице переводов в условия поиска. Вопрос может быть на русском или казахском, с опечатками.
 Ответь только JSON с полями. Чего в вопросе нет, ставь null:
 - account и partner: коды счетов из вопроса, например "[С1]" и "[С2]". side: "sent", если отправлял account, "received", если получал.
@@ -68,6 +77,8 @@ class Query:
     channel: str | None = None
     risk: str | None = None
     kind: str | None = None
+    max_age: int | None = None   # возраст счёта отправителя в днях, модель этих полей не знает: их читает только программа
+    min_age: int | None = None
     show: str = "list"
     sort: str | None = None
     limit: int | None = None
@@ -92,7 +103,7 @@ class Reader:
     def take(self, pattern: str):
         found = re.search(pattern, self.text)
         if found:
-            self.text = self.text[:found.start()] + " " + self.text[found.end():]
+            self.text = re.sub(r" +", " ", self.text[:found.start()] + " " + self.text[found.end():])   # соседние слова снова рядом
         return found
 
     def named(self):
@@ -126,6 +137,21 @@ class Reader:
             elif after := re.match(r" шот(ынан|ына)\b", self.text[found.end():]):
                 self.query.side = "sent" if after[1] == "ынан" else "received"
             self.text = self.text[:found.start()] + " " * len(found.group()) + self.text[found.end():]
+
+    def ages(self):
+        """Возраст счёта. Читаем до дат и сумм, чтобы «меньше 30 дней» не стало суммой."""
+        q, asked = self.query, self.text
+        days = lambda found: int(found[1] or 1) * next(size for words, size in DAYS if re.match(words, found[2]))
+        if found := self.take(r"\b(?:моложе|младше|меньше|менее|до)(?: чем)? " + AGE) or self.take(r"\b" + AGE_KAZAKH.format("жас|кіші|аз|кем")):
+            q.max_age = days(found)
+        elif found := self.take(r"\b(?:старше|больше|более)(?: чем)? " + AGE) or self.take(r"\b" + AGE_KAZAKH.format("үлкен|ескі|көп|асқан|артық")):
+            q.min_age = days(found)
+        elif self.take(r"\b(?:нов|молод|свеж|недавн)\w+ (?:открыт\w+ )?счет\w*|\bсчет\w* (?:котор\w+ )?(?:недавно открыт\w*|открыт\w* недавно)|\bжаңа (?:ашылған )?шот\w*"):
+            q.max_age = NEW_ACCOUNT
+        if (q.max_age or q.min_age) and re.search(r"\bсчет(?:а|ов)\b|\bшоттар", asked):
+            q.show = "senders"   # спросили про счета, а не про переводы
+        if q.max_age or q.min_age:
+            self.take(r"\bвозраст\w*"), self.take(r"\bоткрыт\w*(?: назад)?"), self.take(r"\bназад\b")
 
     def dates(self):
         days = self.tx["timestamp"]
@@ -219,7 +245,7 @@ class Reader:
             q.sort = "old"
         sent = r"\b(?:отправ\w*|перевел\w*|переводил\w*|переве\w*|ушл\w*|уход\w*|исходящ\w*|потратил\w*|платил\w*|жібер\w*|аударды|аударған)"
         got = r"\b(?:получ\w*|пришл\w*|приход\w*|прислал\w*|входящ\w*|поступ\w*|скинул\w*|скидывал\w*|присыла\w*|перечисл\w*|алды|алған|түс(?:ті|кен)|келген)"
-        if self.take(r"\bкто\b(?= (?:больше \w+ )?получ)|\bкому\b|\bкуда\b|\bполучател\w*|\bкімге"):
+        if self.take(WHO_GOT + r"|\bкому\b|\bкуда\b|\bполучател\w*|\bкімге"):
             q.show, q.side = "receivers", q.side or ("sent" if q.account else None)
             self.take(sent), self.take(got)
         elif self.take(r"\bот кого\b|\bс как\w+ счет\w*|\bкто\b|\bоткуда\b|\bотправител\w*|\bкім(?:нен)?\b"):
@@ -232,7 +258,7 @@ class Reader:
             q.side = "sent" if verbs[0] else "received"
 
     def read(self) -> tuple[Query, str]:
-        for step in (self.accounts, self.dates, self.hours, self.signs, self.amounts, self.places, self.shape):
+        for step in (self.accounts, self.ages, self.dates, self.hours, self.signs, self.amounts, self.places, self.shape):
             step()
         return self.query, re.sub(r"\s+", " ", FILLER.sub(" ", self.text)).strip()
 
@@ -241,7 +267,7 @@ def _checked(raw: dict, tx: pd.DataFrame, real: dict) -> Query:
     """Условия от модели. Всё, чего нет в файле или в наших списках, выбрасывает ошибку: гадать нельзя."""
     if not isinstance(raw, dict):
         raise ValueError("не словарь")
-    q = Query(**{field.name: raw[field.name] for field in fields(Query) if raw.get(field.name) is not None})
+    q = Query(**{field.name: raw[field.name] for field in fields(Query) if field.name not in ("max_age", "min_age") and raw.get(field.name) is not None})
     if q.account is not None:
         q.account = real[q.account]
     if q.partner is not None:
@@ -274,10 +300,12 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
     first, last = tx["timestamp"].min(), tx["timestamp"].max()
     lists = {"city": sorted(tx["city"].dropna().unique()), "channel": sorted(tx["channel"].dropna().unique()), "risk": list(RISKS), "kind": list(KINDS)}
     answer = ask(f"Даты в таблице: с {first:%Y-%m-%d} по {last:%Y-%m-%d}.\nСписки: {json.dumps(lists, ensure_ascii=False)}\nВопрос: {text.strip()}", RULES, True)
-    raw = json.loads(answer)
+    raw, sure = json.loads(answer), Reader(question, tx).read()[0]
     if isinstance(raw, dict) and raw.get("impossible") is True:
+        if sure.max_age or sure.min_age:
+            raise ValueError("возраст счёта в таблице есть")
         return None
-    q, sure = _checked(raw, tx, real), Reader(question, tx).read()[0]
+    q = _checked(raw, tx, real)
     if q.partner and not q.account:   # один счёт в вопросе это account, как бы его ни назвала модель
         q.account, q.partner = q.partner, None
     # Счёт и направление, которые программа прочитала сама, модель потерять не может
@@ -288,6 +316,9 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
     for name in ("risk", "kind", "city", "channel"):   # и слова из наших списков тоже
         if getattr(q, name) is None:
             setattr(q, name, getattr(sure, name))
+    q.max_age, q.min_age = sure.max_age, sure.min_age
+    if (q.max_age or q.min_age) and q.show == "list":
+        q.show = sure.show
     if q.sort == "risk" and not q.risk and not q.kind:   # «рискованные сначала» это не весь файл, а высокий риск
         q.risk = "высокий"
     if q.date_from and q.date_to and q.date_from <= f"{first:%Y-%m-%d}" and q.date_to >= f"{last:%Y-%m-%d}":
@@ -307,6 +338,10 @@ def understood(q: Query) -> list[str]:
         parts.append(f"схема «{q.kind}»")
     if q.risk:
         parts.append(RISKS[q.risk])
+    if q.max_age:
+        parts.append(f"счёт отправителя моложе {plural(q.max_age, 'дня', 'дней', 'дней')}")
+    if q.min_age:
+        parts.append(f"счёт отправителя старше {plural(q.min_age, 'дня', 'дней', 'дней')}")
     if q.min_amount is not None:
         parts.append(f"от {money(q.min_amount)}")
     if q.max_amount is not None:
@@ -339,6 +374,10 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
         rows = rows[rows["transaction_id"].isin({i for case in cases if case.kind == q.kind for i in case.tx_ids})]
     if q.risk:
         rows = rows[rows["risk_level"] == q.risk]
+    if q.max_age:   # возраст на день перевода
+        rows = rows[rows["sender_account_age_days"] < q.max_age]
+    if q.min_age:
+        rows = rows[rows["sender_account_age_days"] > q.min_age]
     if q.min_amount is not None:
         rows = rows[rows["amount"] >= q.min_amount]
     if q.max_amount is not None:
@@ -364,10 +403,10 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
     if q.show in ("receivers", "senders"):
         side = "receiver_account" if q.show == "receivers" else "sender_account"
         sums = rows.groupby(side)["amount"].agg(["sum", "count"]).sort_values("sum", ascending=False)
-        shown = int(q.limit or 5)
+        shown = int(q.limit or (20 if q.max_age or q.min_age else 5))
         answer["people"] = [{"account": name, "amount": float(line["sum"]), "count": int(line["count"])} for name, line in sums.head(min(shown, 20)).iterrows()]
-        who = "Получателей" if q.show == "receivers" else "Отправителей"
-        return {**answer, "text": f"{who}: {len(sums)}, всего {total}. Больше всего денег у {sums.index[0]}: {money(sums['sum'].iloc[0])}.",
+        who, did = ("Получателей", "получил") if q.show == "receivers" else ("Отправителей", "отправил")
+        return {**answer, "text": f"{who}: {len(sums)}, всего {total}. Больше всего {did} {sums.index[0]}: {money(sums['sum'].iloc[0])}.",
                 "tx_ids": rows[rows[side] == sums.index[0]]["transaction_id"].head(MAX_SHOWN).tolist()}
     top = rows.iloc[0]
     if q.limit and q.limit < len(rows):
@@ -407,7 +446,7 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
     query, left = Reader(question, tx).read()
     base = {"understood": [], "people": [], "tx_ids": [], "found": 0, "by_ai": False, "explain": None, "note": ""}
     if NOT_IN_FILE.search(text):
-        return {**base, "text": "В файле этого нет. Там только счета, суммы, время, город и способ оплаты."}
+        return {**base, "text": "В файле этого нет. Там только счета, суммы, время, город, способ оплаты и возраст счёта."}
     if BLAME.search(text):
         found = run(Query(account=query.account, risk="высокий"), tx, cases)
         return {**base, **found, "text": "Виноват ли человек, решает не система. Вот операции с высоким риском, их стоит проверить. " + found["text"]}
@@ -439,7 +478,7 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
                 except (ValueError, KeyError, TypeError):   # ответ оборвался или не из наших списков: спросим ещё раз
                     better = _by_model(question, tx, ask)
                 if better is None:
-                    return {**base, "by_ai": True, "text": "В файле этого нет. Там только счета, суммы, время, город и способ оплаты."}
+                    return {**base, "by_ai": True, "text": "В файле этого нет. Там только счета, суммы, время, город, способ оплаты и возраст счёта."}
                 query, by_ai, left = better, True, ""
             except Exception:   # ответ модели не подошёл: остаёмся с тем, что поняли сами
                 logging.exception("ИИ не понял вопрос")

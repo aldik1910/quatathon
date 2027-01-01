@@ -48,6 +48,17 @@ def read(question, tx):
     ("күндіз 100 мыңнан асатын аударымдар", dict(hour_from=12, hour_to=18, min_amount=100_000)),
     ("ACC0188 шотынан кімге ақша жіберілді", dict(account="ACC0188", side="sent", show="receivers")),
     ("3 последних перевода ACC0188", dict(account="ACC0188", limit=3, sort="new")),
+    ("кто больше всех получил денег", dict(show="receivers", sort="amount")),
+    ("кто больше всех отправил денег", dict(show="senders", sort="amount")),
+    ("Кім ең көп ақша алды?", dict(show="receivers", sort="amount")),
+    ("Кім ең көп ақша жіберді?", dict(show="senders", sort="amount")),
+    ("кто получил деньги от ACC0217", dict(account="ACC0217", side="sent", show="receivers")),
+    ("кто прислал деньги на ACC0137", dict(account="ACC0137", side="received", show="senders")),
+    ("какие счета моложе месяца с высоким риском", dict(show="senders", max_age=30, risk="высокий")),
+    ("новые счета с высоким риском", dict(show="senders", max_age=30, risk="высокий")),
+    ("переводы со счетов младше 10 дней больше 50 тысяч", dict(show="senders", max_age=10, min_amount=50_000)),
+    ("счета старше 2 лет", dict(show="senders", min_age=730)),
+    ("бір айдан жас күдікті шоттар", dict(show="senders", max_age=30, risk="высокий")),
 ])
 def test_program_reads_simple_questions(demo, question, expected):
     assert read(question, demo[0]) == (expected, "")
@@ -61,6 +72,26 @@ def test_numbers_come_from_the_file(demo):
     night = search.answer("ночные переводы больше 50 тысяч", tx, cases)
     right = tx[(tx["timestamp"].dt.hour < 6) & (tx["amount"] >= 50_000)]
     assert set(night["tx_ids"]) == set(right["transaction_id"]) and night["found"] == len(right)
+
+
+@pytest.mark.parametrize("question, side", [("кто больше всех получил денег", "receiver"), ("Кім ең көп ақша алды?", "receiver"), ("кто больше всех отправил денег", "sender")])
+def test_who_got_is_not_who_sent(demo, question, side):
+    result = search.answer(question, *demo)
+    sums = demo[0].groupby(f"{side}_account")["amount"].sum()
+    assert result["people"][0]["account"] == sums.idxmax() and sums.idxmax() in result["text"]
+
+
+def test_young_accounts(demo, monkeypatch):
+    """Возраст счёта в файле есть: отвечает программа, а отказ модели его не отменяет."""
+    tx, cases = demo
+    right = tx[(tx["sender_account_age_days"] < 30) & (tx["risk_level"] == "высокий")]
+    result = search.answer("какие счета моложе месяца с высоким риском", tx, cases)
+    assert result["found"] == len(right) > 0 and {one["account"] for one in result["people"]} == set(right["sender_account"])
+    assert "счёт отправителя моложе 30 дней" in result["understood"]
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    for reply in ({"impossible": True}, {"risk": "высокий", "max_age": 5}):
+        again = search.answer("какие счета моложе месяца с высоким риском, глянь-ка", tx, cases, ask=lambda *rest: json.dumps(reply))
+        assert again["found"] == len(right)
 
 
 @pytest.mark.parametrize("question, words", [
