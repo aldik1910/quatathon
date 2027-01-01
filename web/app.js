@@ -101,6 +101,10 @@ async function ask(url, options = {}) {
 }
 const api = (name, params = {}) => ask(`/api/${name}?` + new URLSearchParams({ file: state.file, ...params })).then(a => a.json());
 
+// Заголовок главной: слово «деньги» красное на обоих языках
+const heroTitle = () => h("h1", {}, tr("Куда ушли деньги").split(" ").map((word, i) => [i ? " " : null, /^(деньги|ақша)$/i.test(word) ? h("em", {}, word) : word]));
+const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", number(state.transactions.length)], ["С высоким риском", number(state.transactions.filter(row => row.risk_score >= 70).length)], ["Дел", number(state.cases.length)], ["Общая сумма", money(state.transactions.reduce((sum, row) => sum + row.amount, 0))]]
+  .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
 // Первое, что читает новый человек: что сделать и что он получит
 const heroText = () => [ownFile
   ? "Открыт ваш файл. Outflow оценил риск каждого перевода, объяснил причины и показал на графе, куда ушли деньги. Решение принимает человек."
@@ -327,15 +331,28 @@ function casesPage(key) {
     list.replaceChildren(...cases.map(c => caseCard(c, c === item)));
     list.scrollTop = place;
     bar.style.width = `${closed / cases.length * 100}%`;
+    dossier.classList.toggle("done", work.statuses[item.key] === "Закрыто");   // красное досье гаснет, когда дело закрыто
     const [bad, fine] = state.outcomes.map(name => cases.filter(c => work.outcomes[c.key] === name).length);
     counter.textContent = `Закрыто ${closed} из ${cases.length}${bad + fine ? `: подозрительно ${bad}, в порядке ${fine}` : ""}`;
   }
+  const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
+  const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
+  // Досье: что случилось, риск и главные числа крупно, чтобы их было видно с последнего ряда
+  const dossier = h("div", { class: "head" }, h("div", {}, h("p", { class: "small-text head-time" }, time), h("h2", {}, item.kind, ownMark(item.kind)), h("p", { class: "story" }, item.story)),
+    h("div", { class: "head-score" }, scoreView(item.risk)),
+    h("dl", { class: "head-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
+  const about = h("div", { class: "head-about" }, KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
+    h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null));
   refresh();
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
   fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), h("div", { style: "margin-top:12px" }, legend(true))] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; });
-  const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: клиент подтвердил покупку", oninput: () => { work.notes[item.key] = note.value; remember(); } });
+  const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
+  // Вывод и «почему» рядом: из полосы вывода кнопка ведёт прямо в поле заметки
+  const toNote = h("button", { type: "button", class: "btn to-note", onclick: () => { note.focus({ preventScroll: true }); note.scrollIntoView({ block: "center", behavior: calmMotion.matches ? "auto" : "smooth" }); } });
+  function noteLink() { toNote.textContent = tr(note.value.trim() ? "Заметка записана" : "Написать заметку"); toNote.classList.toggle("written", !!note.value.trim()); }
+  noteLink();
   const status = (one = item) => work.statuses[one.key] || state.statuses[0];
   // Статус отдельно не выбирают: ясный вывод закрывает дело, а с «Нужны документы» оно остаётся в работе
   const outcomeBox = h("div", { class: "decision" });
@@ -349,23 +366,20 @@ function casesPage(key) {
   function drawDecision() {
     const outcome = work.outcomes[item.key], inside = outcomeBox.contains(document.activeElement), pressed = inside && document.activeElement.textContent;
     const next = cases.find(c => c !== item && status(c) !== "Закрыто");
-    outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)),
+    outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)), toNote,
       h("p", { class: "small-text mute hint" + (outcome ? "" : " first"), role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в отчёт PDF.") : "Дело закроется само, а с «Нужны документы» останется в работе."),
       outcome || status() !== state.statuses[0] ? h("div", { class: "row" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
     if (inside) [...outcomeBox.querySelectorAll("button")].find(b => tr(b.textContent) === pressed)?.focus({ preventScroll: true });
   }
   drawDecision();
-  const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
-  const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
     h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
-      h("div", { class: "head" }, h("div", {}, h("p", { class: "mute small-text head-time" }, time), h("h2", {}, item.kind, ownMark(item.kind)), h("p", { class: "story" }, item.story), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
-        h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null)), h("div", { class: "card head-score" }, scoreView(item.risk))),
+      dossier, about,
       links, graph,
       outcomeBox,
       h("div", { class: "work" },
-        h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
+        h("div", {}, h("label", { class: "label", for: "note" }, "Заметка: почему вы так решили"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
       h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
   page.addEventListener("shown", () => {

@@ -60,7 +60,7 @@ function placeScene(scene, left, width, height, thick, spread = 1) {
 }
 function flowStory(items) {
   const scenes = items.map(flowScene), canvas = h("canvas", { "aria-hidden": "true" }), pen = canvas.getContext("2d");
-  const title = h("h1", {}, "Куда ушли деньги");
+  const title = heroTitle();
   const intro = h("div", { class: "flow-intro" }, h("p", {}, heroText()),
     h("div", { class: "row" }, h("a", { class: "btn", href: "#cases" }, "Разобрать дела"), h("a", { class: "btn quiet", href: "#live" }, "Эфир: месяц за минуту"), h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV")));
   const captions = scenes.map(({ item }) => h("article", { class: "flow-caption" }, h("h2", {}, item.kind), h("div", {}, h("p", {}, item.story),
