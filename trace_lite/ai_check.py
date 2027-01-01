@@ -7,6 +7,7 @@
 from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 import hashlib
 import json
+import logging
 import os
 import re
 import sys
@@ -234,14 +235,35 @@ def ask_gemini(data: dict, pause: float = PAUSE, ask=assistant.ask_model):
             time.sleep(pause)
 
 
+def enter_key(read=getpass, ask=assistant.ask_model) -> bool:
+    """Просим ключ и сразу проверяем его одним запросом. Сам ключ не показываем, только сколько знаков дошло."""
+    for _ in range(3):
+        key = re.sub(r"[^!-~]", "", read("Вставьте ключ Gemini правой кнопкой мыши и нажмите Enter. Он не будет виден. Без ключа просто Enter: "))
+        if not key:
+            print("Ключ не вставился: программа не получила ни одного знака.")
+            return False
+        os.environ[assistant.KEY] = key
+        try:
+            ask("Ответь одним словом: да", "Отвечай коротко.")
+        except Exception as error:   # занятый сервер или лимит не значат, что ключ плохой
+            if getattr(error, "code", None) in (400, 401, 403):
+                del os.environ[assistant.KEY]
+                print(f"Gemini не принял ключ (ошибка {error.code}). Получено знаков: {len(key)}. Сравните с длиной вашего ключа и вставьте ещё раз.")
+                continue
+        print("Ключ принят.")
+        return True
+    return False
+
+
 def main():
+    logging.disable(logging.CRITICAL)   # ошибки сети считаем сами, длинные технические сообщения не нужны
     data = build(json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else None)
     save(data)
     caught, total = (sum(kind[name] for kind in data["guard"]["kinds"]) for name in ("caught", "total"))
     print(f"Вписали ошибок: {total}, программа поймала {caught}. Верных предложений пропустила {data['guard']['honest'][0]} из {data['guard']['honest'][1]}.")
     print(f"Вопросов без ИИ поняла верно: {sum(one['alone'] for one in data['questions'])} из {len(QUESTIONS)}.")
     if not assistant.has_key() and sys.stdin.isatty() and sys.stdout.isatty():
-        os.environ[assistant.KEY] = getpass("Вставьте ключ Gemini и нажмите Enter, он не будет виден. Без ключа просто Enter: ")
+        enter_key()
     if not assistant.has_key():
         print("Ключа нет, поэтому ответы Gemini не проверяли.")
         return

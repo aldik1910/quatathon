@@ -1,5 +1,6 @@
 """Проверка самого ИИ: программа ловит его ошибки, вопросы сверены с таблицей, подсказка доходит до модели."""
 import json
+from urllib.error import HTTPError
 
 import pytest
 
@@ -94,3 +95,17 @@ def test_trap_api():
     assert client.post("/api/trap", json={"account": "нет"}).status_code == 404
     for account in app_module.demo().scores:   # пример должен открываться у любого счёта
         assert client.post("/api/trap", json={"account": account}).status_code == 200
+
+
+def test_key_is_tried_before_measure(monkeypatch, capsys):
+    """Плохой ключ не принимаем и не печатаем, лишние знаки от вставки убираем."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    typed = iter(["\x16", "bad-key", " good-key\n"])
+
+    def model(*args):
+        if ai_check.os.environ["GEMINI_API_KEY"] == "bad-key":
+            raise HTTPError("", 401, "", None, None)
+    assert not ai_check.enter_key(lambda text: next(typed), model)
+    assert ai_check.enter_key(lambda text: next(typed), model) and ai_check.os.environ["GEMINI_API_KEY"] == "good-key"
+    printed = capsys.readouterr().out
+    assert "Получено знаков: 7" in printed and "bad-key" not in printed and "good-key" not in printed
