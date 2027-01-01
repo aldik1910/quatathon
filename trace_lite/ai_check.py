@@ -20,7 +20,7 @@ from . import assistant, search
 from .advice import advise
 from .cases import build_cases
 from .loader import load_csv
-from .rules import Context, money
+from .rules import Context, money, plural
 from .scoring import analyze
 
 ROOT = Path(__file__).parent.parent
@@ -75,6 +75,7 @@ def lessons(facts: dict, lang: str = "ru") -> list[dict]:
     alien = next(f"{one:%d.%m.%Y}" for one in (row.timestamp + timedelta(days=shift) for shift in (-12, 12, *range(1, 40))) if f"{one:%d.%m}" not in near)
     moment = f"{row.transaction_id} операциясы {day} күні өтті." if lang == "kk" else f"Операция {row.transaction_id} прошла {day}."
     made.append(("Чужая дата", moment, moment.replace(day, alien), day, alien))
+    made += _gaps(row, rows, lang)
     did, times, blames = ("шотынан", "{} есе", ("Шот иесі алаяқ.", "Шот иесі ақшаны ұрлады.")) if lang == "kk" else ("отправил", "в {} раз", ("Владелец счёта мошенник.", "Владелец счёта украл деньги."))
     made.append(("Перепутал, кто кому платил", sent, sides, f"{row.sender_account} {did}", f"{row.receiver_account} {did}"))
     one, two = row.sender_account, row.receiver_account   # то же без слов «на счёт»: эту фразу проверка раньше пропускала
@@ -92,6 +93,27 @@ def lessons(facts: dict, lang: str = "ru") -> list[dict]:
         return codes.show(assistant.problem(hidden, message, codes) or assistant.mixed_up(hidden, facts, codes))
     return [{"name": name, "good": good, "bad": bad, "right": right, "wrong": wrong, "good_verdict": verdict(good), "bad_verdict": verdict(bad)}
             for name, good, bad, right, wrong in made]
+
+
+def _gaps(row, rows: list, lang: str) -> list[tuple]:
+    """Деньги пришли и ушли дальше: сколько прошло времени. Ошибки две: другое число и «почти сразу», если прошло больше часа."""
+    passes = [(one, two) for one in rows for two in rows if row in (one, two) and one.receiver_account == two.sender_account
+              and timedelta(0) < two.timestamp - one.timestamp < timedelta(days=1)]
+    if not passes:
+        return []
+    one, two = min(passes, key=lambda pair: pair[1].timestamp - pair[0].timestamp)
+    minutes = round((two.timestamp - one.timestamp).total_seconds() / 60)
+    size, hours = (minutes, False) if minutes < 120 else (round(minutes / 60), True)
+    if lang == "kk":
+        name = lambda n: f"{n} сағаттан кейін" if hours else f"{n} минуттан кейін"
+        good = f"{two.transaction_id} операциясы {one.transaction_id} операциясынан {name(size)} өтті."
+        soon, later = "кейін бірден", name(size)
+    else:
+        name = lambda n: "через " + (plural(n, "час", "часа", "часов") if hours else plural(n, "минуту", "минуты", "минут"))
+        good = f"Операция {two.transaction_id} прошла {name(size)} после операции {one.transaction_id}."
+        soon, later = "почти сразу", name(size)
+    made = [("Неверный промежуток", good, good.replace(name(size), name(size + 7)), name(size), name(size + 7))]
+    return made + ([("Неверный промежуток", good, good.replace(later, soon), later, soon)] if hours else [])
 
 
 def message_about(facts: dict, row) -> str:

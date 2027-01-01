@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 from .cases import Case
+from .gaps import without_minutes, wrong_gap
 from .lang import CITY_IN_KAZAKH
 from .rules import money, plural
 from .scoring import NO_SIGNS, level
@@ -49,11 +50,11 @@ TIMES = re.compile(r"(?:\bв\s+(?=\d+\s+раз)|\b(?=\d+\s+есе))(\d+)")
 # Чья это обычная сумма. «Обычный счёт [С1]» и «обычно [С1] платит из Астаны» это о другом
 USUAL = re.compile(r"(?:обычн(?!о\b|\w*\s+сч[её]т)\w*(?:\s+(?!на\b)\w+){0,3}|обычно\s+(?:у|для)(?:\s+\w+)?)\s+(\[С\d+\])", re.IGNORECASE)
 USUAL_KAZAKH = re.compile(r"(\[С\d+\])\s+(?:шотындағы|шотының|үшін)\s+(?:\w+\s+)?әдеттегі", re.IGNORECASE)
-SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
+SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил|прислал|направил|послал|передал|скинул)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
 GOT_FROM = re.compile(r"(\[С\d+\])\s+получил\w*[^.;]*?\sот\s+(?:счёта\s+|счета\s+)?(\[С\d+\])", re.IGNORECASE)
 # То же без слов «на счёт»: «[С1] сразу перевёл 5 000 ₸ [С2]», «от [С1] к [С2]», «[С1] → [С2]», «[С1] [С2] шотына жіберді», «[С1]-дан [С2]-ға»
 GAVE = [re.compile(pattern, re.IGNORECASE) for pattern in (
-    r"(?<!\bот )(?<!\bна )(?<!\bдля )(\[С\d+\])\s+(?:(?:сразу|затем|потом|тут же|дальше|далее|уже|сам|также|ночью)\s+)*(?:отправил|перев[её]л|перечислил|передал|послал|скинул|(?:о|за)платил|пополнил|вернул|(?:сделал|совершил)\w*\s+перевод)\w*"
+    r"(?<!\bот )(?<!\bна )(?<!\bдля )(\[С\d+\])\s+(?:(?:сразу|затем|потом|тут же|дальше|далее|уже|сам|также|ночью)\s+)*(?:отправил|перев[её]л|перечислил|передал|послал|прислал|направил|скинул|(?:о|за)платил|пополнил|вернул|(?:сделал|совершил)\w*\s+перевод)\w*"
     r"(?:\s+(?:\d[\d\s]*₸|деньги|средства|сумму|их|сразу|затем|потом|клиенту|получателю|владельцу|сч[её]т|в адрес|в пользу|на имя))*\s+(\[С\d+\])",
     r"\b(?:перевод|плат[её]ж)\w*\s+(?:от\s+)?(\[С\d+\])\s+(?:в адрес|в пользу|на имя|на|для)\s+(?:сч[её]т[а]?\s+)?(\[С\d+\])",
     r"\bот\s+(?:сч[её]та\s+)?(\[С\d+\])\s+(?:\w+\s+){0,2}?(?:получил|поступил|приш[её]?л)\w*\s+(?:на\s+)?(?:сч[её]т\w*\s+)?(\[С\d+\])",
@@ -120,6 +121,12 @@ KAZAKH_OPERATION = re.compile(r"(\[О\d+\])\s+операция\w*(?:\s+(?:бой
 IDLE_RECEIVER = re.compile(r"\bалушы(?:сы)?\b[^.;]{0,30}?\bбұрын\S*\s+(?:\w+\s+){0,2}аударым жасама", re.IGNORECASE)
 # «[С2] новый получатель для [С1]»: платил [С1], а не наоборот
 NEW_FOR = re.compile(r"(\[С\d+\])\s*(?:[-–—]|это|является)?\s*нов\w+\s+получател\w+\s+для\s+(?:отправител\w+\s+|сч[её]та\s+)?(\[С\d+\])", re.IGNORECASE)
+# «Новым получателем стал [С2]», «[С2] оказался новым получателем», «получатель [С2] новый»
+IS_NEW = [re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"\bнов\w+\s+получател\w+\s+(?:(?:стал|является|оказался|был|это|[-–—])\s+)?(?:сч[её]т\s+)?(\[С\d+\])",
+    r"(\[С\d+\])\s+(?:(?:стал|является|оказался|был|это|[-–—])\s+)?нов\w+\s+получател", r"\bполучател\w+\s+(?:сч[её]т\s+)?(\[С\d+\])\s+(?:(?:является|оказался|был|[-–—])\s+)?нов(?:ый|ым)\b",
+    r"\bжаңа\s+алушы\w*\s+(?:[-–—]\s+)?(\[С\d+\])", r"(\[С\d+\])\s+(?:шоты\s+)?(?:[-–—]\s+)?жаңа\s+алушы")]
+CITY_NAMES = "Астана Алматы Шымкент Караганда Актобе Тараз Павлодар Уральск Атырау Костанай Актау Кызылорда Кокшетау Туркестан Талдыкорган Петропавловск Жезказган Экибастуз".split()
 CITIES = re.compile(r"из города (\w+), а обычно .* из города (\w+)\.")
 RECEIVER = re.compile(r"(?:получател|алушы)\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
@@ -311,6 +318,7 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     totals = _numbers(f"{money(info.sent_sum)}; {money(info.received_sum)}")
     rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
     pairs = {(codes.code["С", row.sender_account], codes.code["С", row.receiver_account]) for row in facts["rows"]}
+    message = _facts(facts, codes)
     for sentence in SENTENCE.split(answer):
         if _wrong_period(sentence, facts, rows):
             return "период переводов указан неверно"
@@ -347,8 +355,12 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
             return codes.hide(" ".join([_operation(rows[code]) for code in some] + stories))
         # Часто назван номер одной операции, а вторую видно только по сумме. Если не видно ничего, дата должна быть хотя бы у этого счёта
         meant = named + [code for code, row in rows.items() if code not in named and _numbers(money(row.amount)) <= _numbers(sentence)]
-        if other := _wrong_moment(sentence, known(meant) if meant else _facts(facts, codes)):
+        if other := _wrong_moment(sentence, known(meant) if meant else message):
             return f"{other} не от операции {' и '.join(meant)}" if meant else f"{other} не от переводов этого счёта"
+        if wrong_gap(sentence, rows, meant, lambda name: codes.code["С", name], known(meant) if meant else message, message):
+            return "промежуток времени указан неверно"
+        if {code for pattern in IS_NEW for code in pattern.findall(sentence)} & ({sender for sender, _ in pairs} - {receiver for _, receiver in pairs}):
+            return "новым назван не тот счёт"
         if not named:
             continue
         about = known(named)
@@ -460,6 +472,13 @@ def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
     return ""
 
 
+def _cities(text: str) -> set[str]:
+    """Города в любом падеже, на русском и казахском."""
+    # С большой буквы и только с окончаниями городов: «Оралдан» это Уральск, а «оралды» значит «вернулся»
+    return {city for city in CITY_NAMES for name in {city.removesuffix("а"), CITY_IN_KAZAKH.get(city, city).capitalize()}
+            if re.search(rf"\b{name}(?:а|ы|е|у|ой|[дт][ае](?:н|ғы|гі)?|[ғгқк][ае]|[нд][ыі]ң)?\b", text)}
+
+
 def _codes(answer: str) -> str:
     """Буквы в кодах делаем русскими: по виду латинские такие же."""
     return LATIN_CODE.sub(lambda code: f"[{'С' if code[1] in 'CС' else 'О'}{code[2]}]", answer)
@@ -474,10 +493,12 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
         return "ответ ссылается на операцию или счёт, которых нет в данных"
     if not any(code.startswith("[О") for code in used) and any(code.startswith("[О") for code in codes.real):
         return "в ответе нет ссылок на операции"
-    if {n for n in _numbers(answer) if len(n) >= 3} - _numbers(facts):
+    if {n for n in _numbers(without_minutes(answer)) if len(n) >= 3} - _numbers(facts):
         return "в ответе есть число, которого нет в данных"
     if set(CLOCK.findall(answer)) - set(CLOCK.findall(facts)):
         return "в ответе есть время, которого нет в данных"
+    if _cities(answer) - _cities(facts):
+        return "в ответе есть город, которого нет в данных"
     if VICTIM.search(answer) and not VICTIM.search(facts):
         return "пострадавшим назван тот, о ком это не известно"
     if NO_GOOD.search(answer) and "В пользу клиента" in facts:
@@ -501,10 +522,11 @@ def compared(answer: str) -> str:
     return ", ".join(plural(*part) for part in parts if part[0])
 
 
-def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
+def ask_model(text: str, rules: str = RULES, as_json: bool = False, until: float | None = None) -> str:
     """Запрос к Gemini. Если первая модель занята, молчит или бесплатный лимит кончился, пробуем вторую, потом ещё раз обе.
 
     Без второго круга сайт сдавался, когда справки просили сразу несколько человек: одна модель зависала, другая отказывала.
+    until - когда перестать ждать. Если ответ просим исправить, время у обеих попыток общее.
     """
     body = json.dumps({"system_instruction": {"parts": [{"text": rules}]},
                        "contents": [{"role": "user", "parts": [{"text": text}]}],
@@ -521,7 +543,7 @@ def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
             answers.put((model, None, error))
 
     now = time.monotonic()
-    until, start_at, waiting, left, tried = now + PATIENCE, now, 0, list(MODELS) * 2, set()
+    until, start_at, waiting, left, tried = until or now + PATIENCE, now, 0, list(MODELS) * 2, set()
     failed = TimeoutError("модели молчат")
     while now < until and (waiting or left):
         if left and now >= start_at:
@@ -564,9 +586,10 @@ def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
     draft = by_rules(facts)
     if not has_key():
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
-    if lang == "kk" and ask is ask_model:
+    started = time.monotonic()
+    if ask is ask_model:
         def ask(text):
-            return ask_model(text, RULES.replace(" на русском языке", "") + KAZAKH)
+            return ask_model(text, RULES.replace(" на русском языке", "") + KAZAKH if lang == "kk" else RULES, until=started + PATIENCE)
     codes = Codes()
     text = _facts(facts, codes)
 
@@ -574,7 +597,7 @@ def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
         if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
             return "ответ не на казахском"
         return problem(answer, text, codes) or mixed_up(answer, facts, codes)
-    started, first, refused = time.monotonic(), "", ""
+    first, refused = "", ""
     try:
         answer = _codes(ask(text))
         wrong = check(answer)
