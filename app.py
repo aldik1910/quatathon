@@ -449,7 +449,14 @@ def quality() -> dict:
     return {**{name: float(value) for name, value in totals.items()},
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
                         for kind, found, planted in table.itertuples(index=False)],
-            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()]}
+            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()],
+            "hard": hard_check(int(totals["hits"]))}
+
+
+def hard_check(hits: int) -> dict:
+    """То же вместе с честными переводами, похожими на схемы. Ложные тревоги посчитаны заранее: python -m trace_lite.proof"""
+    false = json.loads(PROOF.read_text(encoding="utf-8"))["false"]
+    return {"false": false, "precision": hits / (hits + false)}
 
 
 @app.get("/api/check")

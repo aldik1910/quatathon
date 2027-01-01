@@ -10,6 +10,7 @@ from app import app
 from trace_lite.cases import decision_text
 from trace_lite.graph import MAX_NODES, build_graph, layout_account, layout_flow, neighborhood
 from trace_lite.loader import REQUIRED, load_csv
+from trace_lite.quality import FRESH, HONEST, make_world
 from trace_lite.scoring import analyze
 
 ROOT = Path(__file__).parent.parent
@@ -209,3 +210,15 @@ def test_self_check_shows_the_same_signs_as_the_proof(client):
     """Медленная цепочка это часть «Цепочки посредников»: на странице «Проверка» названия в двух списках совпадают."""
     shown = {line["kind"]: line["planted"] for line in client.get("/api/check").get_json()["schemes"]}
     assert set(shown) == {sign["name"] for sign in client.get("/api/signs").get_json()["signs"]} and shown["Цепочка посредников"] == 80
+
+
+def test_quality_panel_counts_real_mistakes(client):
+    """Числа панели «Качество проверки» сходятся между собой, а трудная проверка совпадает с пересчётом."""
+    data = client.get("/api/check").get_json()
+    assert data["precision"] == data["hits"] / (data["hits"] + data["false"]) and data["recall"] == data["hits"] / data["planted"]
+    wrong = 0
+    for seed in range(FRESH, FRESH + 20):
+        honest = make_world(seed, HONEST)
+        wrong += int((analyze(honest.drop(columns="label")).transactions["risk_score"] >= 70).sum())
+    assert data["hard"]["false"] == data["false"] + wrong
+    assert data["hard"]["precision"] == data["hits"] / (data["hits"] + data["hard"]["false"])
