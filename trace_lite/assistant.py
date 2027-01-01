@@ -66,6 +66,22 @@ KAZAKH_SIDE = re.compile(r"(\[С\d+\])\s+шот(ынан|ына|ы)\b")
 # Здесь начинается рассказ о другом переводе: «… алды, ал [С3] шотына …»
 KAZAKH_BREAK = re.compile(r", ал\b|→|\b(?:алды|алып|түсті|түсіп|жіберді|аударды|аударып|кейін|соң)\b")
 VICTIM = re.compile(r"зардап\s+шек|жәбірлен|құрбан|пострада|жертв", re.IGNORECASE)
+# Официальные названия схем. Слева как их пишет ИИ, справа как об этом сказано в фактах. Просто «цепочка переводов» не название
+SCHEMES = {"Цепочка посредников": ("Делдалдар тізбегі", r"цепочк\w* посредник|делдалдар тізбег", r"цепочк\w* посредник"),
+           "Кольцо": ("Шеңбер", r"[«\"]кольц|шеңбер", r"кольц|по кругу"),
+           "Разделили и собрали": ("Бөліп, қайта жинау", r"разделили и собрали|бөліп,? қайта жинау", r"разделили"),
+           "Сбор и вывод": ("Жинап, шығарып алу", r"сбор\w* и вывод|жинап,? шығарып алу", r"сбор и вывод|% вывели"),
+           "Ночная серия": ("Түнгі серия", r"ночн\w+ сери|түнгі серия", r"ночная серия|серия из"),
+           "Дробление": ("Бөлшектеу", r"[«\"](?:дроблен|бөлшектеу)", r"дроблен"),
+           "Раздача": ("Тарату", r"[«\"](?:раздач|тарату)", r"раздач"),
+           "Карта в двух городах": ("Екі қаладағы карта", r"карт\w* в двух городах|екі қаладағы карта", r"карта в двух городах|карта:")}
+# Период «с 5 по 30 ноября», «05.11.2026 мен 30.11.2026 аралығында», «7–28 қараша»
+MONTHS = {name: i % 12 + 1 for i, name in enumerate("янв фев мар апр мая июн июл авг сен окт ноя дек қаң ақп нау сәу мам мау шіл там қыр қаз қар жел".split())}
+_DAY = (r"(\d{1,2})(?:\.(\d{2})(?:\.\d{2,4})?(?!\d)|\s+((?:" + "|".join(MONTHS) + r")\w*))?(?:\s+\d{4}\b)?"
+        r"(?:\s*(?:года\b|г\.|жыл\w*))?(?:\s*-?(?:дан|ден|тан|тен|нан|нен|ға|ге|қа|ке)\b)?")
+PERIODS = [re.compile(pattern.replace("DAY", _DAY), re.IGNORECASE) for pattern in (
+    r"\bсо?\s+DAY\s+(?:по|до)\s+DAY", r"\bмежду\s+DAY\s+и\s+DAY", r"(?<![\d.:])DAY\s*[-–—]\s*DAY",
+    r"(?<![\d.:])DAY\s+[мбп]ен\s+DAY\s*(?:\w+\s+)?аралығ", r"(?<![\d.:])DAY\s+(?:бастап\s+)?DAY\s+дейін")]
 IN_HOURS = re.compile(r"\d\s*(?:сағат\s+ішінде|ч\b|час)", re.IGNORECASE)
 LATIN_CODE = re.compile(r"\[\s*([CСOО])\s*(\d+)\s*\]")   # Gemini иногда пишет [C1] латинской буквой
 IS_LIVED = re.compile(r"(\[С\d+\])(?:\s+шот\w*)?(?:\s*[-–—]|\s+это|\s+является)?\s+(?:кәдімгі\s+шот|(?:обычн|стар)\w*\s+сч[её]т)", re.IGNORECASE)
@@ -90,6 +106,8 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 - Обычная сумма всегда относится к отправителю операции, а не к получателю.
 - «Получатель новый» значит, что отправитель раньше не переводил деньги этому получателю. Отправителя новым не называй.
 - Операцию сделал только её отправитель. Чужой перевод, город или ночное время владельцу счёта не приписывай.
+- Период переводов бери только из слов «с … по …» в начале сообщения. По датам главных операций его не считай: там не все переводы.
+- Схемой называй только дело из раздела «Дела с этим счётом». Если такого дела нет, опиши признак обычными словами, без названия схемы.
 - Обычными и давними называй только те счета, которые так названы в подсказке.
 - Никого не обвиняй и не предлагай ограничивать счёт. Слов «мошенник», «виновен», «преступник» и «заблокировать» в справке быть не должно, даже о других людях. Решение принимает аналитик.
 - Не больше 120 слов."""
@@ -111,7 +129,8 @@ KAZAKH = """
 - Коды переписывай точно как в подсказке. В каждом абзаце о переводах ставь код операции, например «[О1] операциясында».
 - Каждую операцию называй отдельно, без диапазонов вроде «[О1]–[О5]».
 - Справку читает аналитик, а не владелец счёта: не пиши «шотыңыз» и «сіздің».
-- Названия схем: Цепочка посредников «Делдалдар тізбегі», Кольцо «Шеңбер», Разделили и собрали «Бөліп, қайта жинау», Сбор и вывод «Жинап, шығарып алу», Ночная серия «Түнгі серия», Дробление «Бөлшектеу», Раздача «Тарату», Карта в двух городах «Екі қаладағы карта», Необычная сумма «Әдеттен тыс сома»."""
+- Названия схем: Цепочка посредников «Делдалдар тізбегі», Кольцо «Шеңбер», Разделили и собрали «Бөліп, қайта жинау», Сбор и вывод «Жинап, шығарып алу», Ночная серия «Түнгі серия», Дробление «Бөлшектеу», Раздача «Тарату», Карта в двух городах «Екі қаладағы карта», Необычная сумма «Әдеттен тыс сома». Название пиши, только если такое дело есть в подсказке: один ночной перевод это «түнгі аударым», а не «Түнгі серия».
+- Период «с 05.11.2026 по 30.11.2026» пиши как «05.11.2026 мен 30.11.2026 аралығында»."""
 ONLY_KAZAKH = re.compile(r"[әғқңөұүһі]", re.IGNORECASE)
 
 
@@ -153,8 +172,19 @@ class Codes:
 def collect(account: str, info, rows: pd.DataFrame, cases: list[Case], advice: dict | None = None) -> dict:
     """Факты о счёте, которые уже посчитаны: оценка, причины, главные операции, дела и подсказки к ним (advice.py)."""
     top = rows.sort_values(["risk_score", "amount"], ascending=False).head(MAX_OPERATIONS).sort_values("timestamp")
-    return {"account": account, "info": info, "rows": list(top.itertuples(index=False)),
-            "cases": [case for case in cases if account in case.accounts][:MAX_CASES], "advice": advice or {}}
+    mine = [case for case in cases if account in case.accounts][:MAX_CASES]
+    parts = {"all": rows, "sent": rows[rows["sender_account"] == account], "received": rows[rows["receiver_account"] == account],
+             **{case.key: rows[rows["transaction_id"].isin(case.tx_ids)] for case in mine}}
+    return {"account": account, "info": info, "rows": list(top.itertuples(index=False)), "cases": mine, "advice": advice or {},
+            "periods": {name: (part["timestamp"].min(), part["timestamp"].max()) for name, part in parts.items() if len(part)}}
+
+
+def _period(facts: dict, name: str) -> str:
+    """Первый и последний перевод. Модель видит только главные операции и сама период не узнает."""
+    if name not in facts["periods"]:
+        return ""
+    first, last = (f"{day:%d.%m.%Y}" for day in facts["periods"][name])
+    return f", с {first} по {last}" if first != last else f", {first}"
 
 
 def _hints(facts: dict, case: Case) -> list[str]:
@@ -197,8 +227,9 @@ def _facts(facts: dict, codes: Codes) -> str:
         for name in case.accounts:
             codes.add("С", name)
     lines = [f"Счёт {facts['account']}: риск {info.risk_score} из 100, уровень {level(info.risk_score)}.",
-             f"Отправил {info.sent_count} раз, всего {money(info.sent_sum)}. "
-             f"Получил {info.received_count} раз, всего {money(info.received_sum)}.",
+             f"Отправил {info.sent_count} раз, всего {money(info.sent_sum)}{_period(facts, 'sent')}. "
+             f"Получил {info.received_count} раз, всего {money(info.received_sum)}{_period(facts, 'received')}.",
+             f"Все переводы счёта: {_period(facts, 'all')[2:]}.",
              "Причины оценки:", *[f"- {reason}" for reason in info.reasons],
              "Главные операции:", *[f"- {_operation(row)}" for row in facts["rows"]]]
     if facts["cases"]:
@@ -249,6 +280,8 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
     pairs = {(codes.code["С", row.sender_account], codes.code["С", row.receiver_account]) for row in facts["rows"]}
     for sentence in SENTENCE.split(answer):
+        if _wrong_period(sentence, facts, rows):
+            return "период переводов указан неверно"
         # Ошибкой считаем только точный переворот: остальные пары могут быть из дела, а не из главных операций
         said = SENT_TO.findall(sentence) + [(sender, receiver) for receiver, sender in GOT_FROM.findall(sentence)]
         if any((receiver, sender) in pairs and (sender, receiver) not in pairs for sender, receiver in said):
@@ -289,6 +322,20 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         if {code for code in CODE.findall(sentence) if code.startswith("[С")} - set(CODE.findall(about)) - {codes.code["С", facts["account"]]}:
             return f"счёт не участвует в операции {label}"
     return ""
+
+
+def _wrong_period(sentence: str, facts: dict, rows: dict) -> bool:
+    """Период должен быть периодом всех переводов счёта, отправленных, полученных или одного дела."""
+    known = {tuple((day.day, day.month) for day in period) for period in facts["periods"].values()}
+    days = {(rows[code].timestamp.day, rows[code].timestamp.month) for code in CODE.findall(sentence) if code in rows}
+    for day, number, name, last, last_number, last_name in (found for pattern in PERIODS for found in pattern.findall(sentence)):
+        month = int(last_number or 0) or MONTHS.get(last_name[:3].lower())
+        if not month:   # «7–8 дней» это не даты
+            continue
+        said = (int(day), int(number or 0) or MONTHS.get(name[:3].lower()) or month), (int(last), month)
+        if said not in known and not set(said) <= days:
+            return True
+    return False
 
 
 def _kazakh_sides(sentence: str) -> list[tuple]:
@@ -367,6 +414,9 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
         return "в ответе есть время, которого нет в данных"
     if VICTIM.search(answer) and not VICTIM.search(facts):
         return "пострадавшим назван тот, о ком это не известно"
+    for says, known in (scheme[1:] for scheme in SCHEMES.values()):
+        if re.search(says, answer, re.IGNORECASE) and not re.search(known, facts, re.IGNORECASE):
+            return "названа схема, которой у этого счёта нет"
     accusing = ACCUSING.search(answer)
     if accusing:
         return f"ответ похож на обвинение: «{accusing.group().lower()}»"

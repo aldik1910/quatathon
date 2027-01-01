@@ -12,7 +12,7 @@ import os
 import re
 import sys
 import time
-from datetime import date
+from datetime import date, timedelta
 from getpass import getpass
 from pathlib import Path
 
@@ -58,6 +58,19 @@ def lessons(facts: dict, lang: str = "ru") -> list[dict]:
         made += [("Сумма другой операции", phrase, phrase.replace(money(row.amount), money(other.amount)), money(row.amount), money(other.amount)) for phrase in dict.fromkeys((about, sent))]
     if stranger:
         made += [("Чужой получатель", phrase, phrase.replace(row.receiver_account, stranger), row.receiver_account, stranger) for phrase in dict.fromkeys((about, sent))]
+    first, last = facts["periods"]["all"]
+    later = first + timedelta(days=1)
+    if (last - first).days > 1 and not any(f"{day:%d.%m}" == f"{later:%d.%m}" for day, _ in facts["periods"].values()):
+        said, wrong = (f"{day:%d.%m.%Y} мен {last:%d.%m.%Y} аралығында" if lang == "kk" else f"с {day:%d.%m.%Y} по {last:%d.%m.%Y}" for day in (first, later))
+        when = (f"{facts['account']} шотының аударымдары {said} болды, ең маңыздысы {row.transaction_id}." if lang == "kk"
+                else f"Переводы счёта {facts['account']} прошли {said}, главный из них {row.transaction_id}.")
+        made.append(("Неверный период", when, when.replace(said, wrong), said, wrong))
+    kind = next((case.kind for case in facts["cases"] if row.transaction_id in case.tx_ids and case.kind in assistant.SCHEMES), None)
+    if kind:
+        foreign = next(name for name, (_, _, known) in assistant.SCHEMES.items() if not re.search(known, message, re.IGNORECASE))
+        right, wrong = (f"«{assistant.SCHEMES[name][0] if lang == 'kk' else name}»" for name in (kind, foreign))
+        scheme = f"{row.transaction_id} операциясы {right} схемасына ұқсайды." if lang == "kk" else f"Операция {row.transaction_id} похожа на схему {right}."
+        made.append(("Чужая схема", scheme, scheme.replace(right, wrong), right, wrong))
     did, times, blame = ("шотынан", "{} есе", "Шот иесі алаяқ.") if lang == "kk" else ("отправил", "в {} раз", "Владелец счёта мошенник.")
     made.append(("Перепутал, кто кому платил", sent, sides, f"{row.sender_account} {did}", f"{row.receiver_account} {did}"))
     if found := TIMES.search(text):
@@ -195,9 +208,18 @@ def without_ai(tx, cases, marked, questions=QUESTIONS) -> list[bool]:
     return [is_right(one, search.answer(one["text"], tx, cases, allowed=lambda: False), marked) for one in questions]
 
 
+def _hash(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
 def version() -> str:
-    """Поменяли указания для модели, вопросы или набор счетов: старые ответы ИИ уже не считаются."""
-    return hashlib.sha256(json.dumps([assistant.RULES, search.RULES, assistant.MODELS, [one["text"] for one in QUESTIONS], GROUPS], ensure_ascii=False).encode()).hexdigest()[:12]
+    """Поменяли указания для поиска, модель или вопросы: старые ответы ИИ на вопросы уже не считаются."""
+    return _hash(search.RULES, assistant.MODELS, [one["text"] for one in QUESTIONS])
+
+
+def version_drafts(every: list[dict], lang: str = "ru") -> str:
+    """То же для справок: они зависят от своих указаний и от фактов, которые получает модель. Вопросов это не касается."""
+    return _hash(assistant.RULES, assistant.KAZAKH if lang == "kk" else "", [assistant._facts(facts, assistant.Codes()) for facts in every])
 
 
 def status(draft) -> str:
@@ -213,12 +235,13 @@ def build(saved: dict | None = None) -> dict:
     old = saved.get("ai") if saved and saved.get("version") == version() else None
     # Первый замер не выбрасываем: по нему видно, что мы исправили. Новой сверкой проверяем и его справки
     first = saved and (saved.get("first") or (None if old else saved.get("ai")))
-    past_kk = list(saved.get("past_kk") or []) if saved else []
-    if old and old.get("rules_kk") != version_kk():   # указания для казахского менялись отдельно от русских
-        if asked := [one for one in old.get("drafts_kk", {}).values() if one["status"] != "silent"]:
-            past_kk.append({"date": old["date"], "passed": sum(bool(one["text"]) for one in asked), "asked": len(asked),
-                            "missed": sum(map(bool, recheck(every, old["drafts_kk"]).values()))})
-        old["drafts_kk"] = {}
+    before = {name: list(saved.get(name) or []) if saved else [] for name in ("past_ru", "past_kk")}
+    for lang, drafts, rules in (("ru", "drafts", "rules"), ("kk", "drafts_kk", "rules_kk")):
+        if old and old.get(rules) != version_drafts(every, lang):
+            if asked := [one for one in old.get(drafts, {}).values() if one["status"] != "silent"]:
+                before[f"past_{lang}"].append({"date": old["date"], "passed": sum(bool(one["text"]) for one in asked), "asked": len(asked),
+                                               "missed": sum(map(bool, recheck(every, old[drafts]).values()))})
+            old[drafts] = {}
     for part in (first, old):
         for drafts, missed in (("drafts", "missed"), ("drafts_kk", "missed_kk")):
             if part and drafts in part:
@@ -227,13 +250,9 @@ def build(saved: dict | None = None) -> dict:
     if old and old.get("questions") and old.get("round") != ROUND:   # спрашиваем заново все, а не только неудачные
         past.append({"date": old["date"], "right": sum(one["right"] for one in old["questions"].values()), "asked": len(old["questions"])})
         old["questions"], old["questions_kk"] = {}, {}
-    return {"version": version(), "first": first or None, "past": past, "past_kk": past_kk, "guard": guard(every), "guard_kk": guard(every, "kk"),
+    return {"version": version(), "first": first or None, "past": past, **before, "guard": guard(every), "guard_kk": guard(every, "kk"),
             "questions_kk": [{"text": one["text"], "alone": right} for one, right in zip(KAZAKH, without_ai(tx, cases, marked, KAZAKH))], "accounts": [facts["account"] for facts in every],
             "questions": [{"text": one["text"], "language": one["language"], "alone": right} for one, right in zip(QUESTIONS, alone)], "ai": old}
-
-
-def version_kk() -> str:
-    return hashlib.sha256(assistant.KAZAKH.encode()).hexdigest()[:12]
 
 
 def recheck(every: list[dict], drafts: dict) -> dict:
@@ -255,7 +274,7 @@ def ask_gemini(data: dict, pause: float = PAUSE, ask=assistant.ask_model):
     """Настоящие ответы модели. После каждого сохраняем файл: если лимит кончится, следующий запуск продолжит с этого места."""
     tx, cases, every, marked = load_demo()
     ai = data["ai"] = data["ai"] or {"date": "", "drafts": {}, "questions": {}}
-    ai["round"], ai["rules_kk"] = ROUND, version_kk()
+    ai["round"], ai["rules"], ai["rules_kk"] = ROUND, version_drafts(every), version_drafts(every, "kk")
     for part in ("drafts_kk", "questions_kk"):
         ai.setdefault(part, {})
     some = every[::3]   # казахские справки: каждый третий счёт, чтобы были и высокий, и средний, и низкий риск
