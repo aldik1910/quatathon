@@ -58,6 +58,7 @@ button { cursor: pointer; }
 .under-night .guide-button { --btn: #eef2f4; --btn-text: #0b0d10; }
 .guide-tip { position: fixed; z-index: 13; max-width: min(270px, calc(100vw - 24px)); padding: 12px 16px; border: 0; border-radius: 14px; background: #0f1316; color: #fff; font-size: 15px; font-weight: 550; line-height: 1.35; text-align: left; box-shadow: 0 0 0 1px #6f7c84, 0 14px 34px rgb(8 10 13 / .34); animation: nod 1.6s ease-in-out 4; }
 .guide-tip::after { content: ""; position: absolute; left: var(--arrow-x); top: -6px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); box-shadow: -1px -1px 0 #6f7c84; } .guide-tip.above::after { top: auto; bottom: -6px; box-shadow: 1px 1px 0 #6f7c84; }
+.guide-tip.above { max-width: 176px; } .guide-tip.down::after { display: none; }
 @keyframes nod { 50% { transform: translateY(6px); } }
 .menu-button[aria-expanded=true] .lines, .menu-button[aria-expanded=false] .cross { display: none; }
 .right { display: flex; align-items: center; gap: 8px; }

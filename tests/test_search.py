@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from trace_lite import search
@@ -59,6 +60,14 @@ def read(question, tx):
     ("переводы со счетов младше 10 дней больше 50 тысяч", dict(show="senders", max_age=10, min_amount=50_000)),
     ("счета старше 2 лет", dict(show="senders", min_age=730)),
     ("бір айдан жас күдікті шоттар", dict(show="senders", max_age=30, risk="высокий")),
+    ("счета, которым прислали деньги больше трёх отправителей", dict(show="receivers", min_people=4)),
+    ("какие счета получили деньги от пяти разных людей за день", dict(show="receivers", min_people=5, within=1)),
+    ("кто получил деньги от 5 и более человек", dict(show="receivers", min_people=5)),
+    ("кто отправил деньги больше чем 4 получателям за неделю", dict(show="senders", min_people=5, within=7)),
+    ("счета, которые ночью отправили деньги четырём разным людям", dict(show="senders", min_people=4, hour_from=0, hour_to=6)),
+    ("кому прислали деньги больше 5 человек", dict(show="receivers", min_people=6)),
+    ("бір күнде бес адамнан ақша алған шоттар", dict(show="receivers", min_people=5, within=1)),
+    ("үш адамнан көп ақша алған шоттар", dict(show="receivers", min_people=4)),
 ])
 def test_program_reads_simple_questions(demo, question, expected):
     assert read(question, demo[0]) == (expected, "")
@@ -118,6 +127,28 @@ def test_one_operation_by_its_number(demo):
 def test_first_with_a_city_keeps_the_city(demo):
     result = search.answer("самые подозрительные переводы в Алматы", *demo)
     assert {"город Алматы", "высокий риск"} <= set(result["understood"])
+
+
+def test_many_senders(demo):
+    """Считаем разных отправителей, а за сутки берём любые 24 часа подряд, не календарный день."""
+    tx, cases = demo
+    people = tx.groupby("receiver_account")["sender_account"].nunique()
+    result = search.answer("счета, которым прислали деньги больше трёх отправителей", tx, cases)
+    assert f"Получателей: {(people > 3).sum()}," in result["text"] and 0 < result["found"] < len(tx)
+    assert result["understood"] == ["получил от 4 и более отправителей"]
+    right = set()
+    for name, group in tx.groupby("receiver_account"):
+        if any(group[(group["timestamp"] >= at) & (group["timestamp"] <= at + pd.Timedelta(days=1))]["sender_account"].nunique() >= 5 for at in group["timestamp"]):
+            right.add(name)
+    day = search.answer("какие счета получили деньги от пяти разных людей за день", tx, cases)
+    assert {one["account"] for one in day["people"]} == right and "ACC0089" in right
+
+
+def test_lost_condition_is_not_hidden(demo, monkeypatch):
+    """Модель вернула условия без того, о чём спросили: человек видит, какие слова не учтены."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    result = search.answer("счета, которые тратили деньги попусту", *demo, ask=lambda *a: json.dumps({"show": "receivers"}))
+    assert result["by_ai"] and "попусту" in result["note"]
 
 
 def test_model_risk_order_does_not_return_the_whole_file(demo, monkeypatch):
