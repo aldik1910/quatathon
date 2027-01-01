@@ -334,7 +334,24 @@ function numbersBand() {
     h("h2", {}, cases.length ? `${plural(risky, "рискованная операция", "рискованные операции", "рискованных операций")}, а разобрать нужно ${plural(cases.length, "дело", "дела", "дел")}` : "Что в файле"),
     h("dl", { class: "facts" }, [["Всего операций", number(tx.length)], ["Счетов", number(accounts.length)], ["Общая сумма", money(tx.reduce((sum, t) => sum + t.amount, 0))], ["Период", `${day(tx[0].timestamp).slice(0, 5)} – ${day(tx[tx.length - 1].timestamp)}`]]
       .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
-    h("div", { class: "row", style: "margin-top:32px" }, summaryButton("btn"))));
+    liveBand(), h("div", { class: "row", style: "margin-top:32px" }, summaryButton("btn"))));
+}
+// Польза в цифрах: что показал «Эфир». Считаем, только когда человек долистал, и только если успели проверить весь файл
+function liveBand() {
+  const box = h("div", { class: "band-live" }), { cases } = state, all = cases.reduce((sum, c) => sum + c.amount, 0);
+  if (!cases.length) return box;
+  const watcher = new IntersectionObserver(async ([entry]) => {
+    if (!entry.isIntersecting) return;
+    watcher.disconnect();
+    const data = await api("live").catch(() => null), early = data ? data.signals.filter(one => one.early) : [];
+    if (!data || !data.complete || !early.length) return;
+    box.append(h("h3", {}, "Если бы Outflow работал в те дни"),
+      h("dl", {}, h("div", {}, h("dt", {}, "Дел, где сигнал пришёл бы ещё по ходу схемы"), h("dd", {}, `${early.length} из ${cases.length}`)),
+        h("div", {}, h("dt", {}, `Можно было успеть остановить, всего в делах ${money(all)}`), h("dd", {}, money(early.reduce((sum, one) => sum + one.saved, 0))))),
+      h("p", {}, ownFile ? "Посчитано по вашему файлу." : "Это учебные данные кейса, а не настоящий банк.", " ", h("a", { class: "linkish", href: "#live" }, "Посмотреть в «Эфире»")));
+  }, { rootMargin: "600px" });
+  watcher.observe(box);
+  return box;
 }
 
 /* Дела */
@@ -368,6 +385,8 @@ function casesPage(key) {
     h("dl", { class: "head-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
   const about = h("div", { class: "head-about" }, KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
     h("div", { class: "row head-links" }, whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null));
+  // Полоса «Ваш вывод» прилипает к низу экрана, только когда числа дела уже видны целиком, и не закрывает их
+  new IntersectionObserver(([entry]) => outcomeBox.classList.toggle("wait", entry.intersectionRatio < 1 && entry.boundingClientRect.top > 0), { rootMargin: "0px 0px -100px", threshold: 1 }).observe(dossier.lastChild);
   refresh();
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
@@ -966,12 +985,12 @@ async function upload(file) {
 
 document.querySelectorAll("[data-upload]").forEach(b => b.addEventListener("click", chooseFile));
 document.getElementById("file").addEventListener("change", event => { upload(event.target.files[0]); event.target.value = ""; });
-document.getElementById("theme").addEventListener("click", () => {
+document.querySelectorAll("[data-theme-switch]").forEach(button => button.addEventListener("click", () => {
   const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
   dispatchEvent(new Event("recolor"));   // картинки и 3D берут новые цвета
   try { localStorage.setItem("trace-theme", theme); } catch (error) { /* запоминать негде */ }
-});
+}));
 const motionButton = document.getElementById("motion"), motionText = () => { motionButton.textContent = calmMotion.matches ? "Включить анимацию" : "Выключить анимацию"; document.documentElement.classList.toggle("calm", calmMotion.matches); };
 motionButton.addEventListener("click", () => {
   try { localStorage.setItem("outflow-motion", calmMotion.matches ? "on" : "off"); } catch (error) { /* запоминать негде */ }
