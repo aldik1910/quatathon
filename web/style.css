@@ -50,6 +50,7 @@ button { cursor: pointer; }
 .tabs a { flex: none; display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: var(--r-s); color: var(--ink); font-size: var(--control); font-weight: 500; letter-spacing: -.01em; text-decoration: none; transition: background .15s; }
 .tabs a:hover { background: var(--alt); } .tabs a[aria-current=page] { background: var(--blue-soft); font-weight: 600; }
 .tab-split { flex: none; align-self: center; width: 1px; height: 20px; margin: 0 10px; background: var(--edge); font-size: 0; } .tabs a.extra:not([aria-current]) { color: var(--mute); }
+.guide-button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r-s); background: none; color: inherit; font-size: var(--control); font-weight: 600; text-align: left; } .guide-button:hover { background: var(--alt); }
 .menu-button[aria-expanded=true] .lines, .menu-button[aria-expanded=false] .cross { display: none; }
 .right { display: flex; align-items: center; gap: 8px; }
 .theme { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: var(--r-s); background: var(--alt); color: inherit; } .menu-button { display: none; }
@@ -178,6 +179,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 32px; justify-content: s
 /* Показ за минуту */
 .tour { position: fixed; z-index: 15; right: 24px; bottom: 24px; width: min(400px, calc(100vw - 24px)); padding: 18px 20px; border-radius: var(--r); background: var(--sheet); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgb(11 13 16 / .34); }
 .tour h2 { margin-top: 4px; font-size: 18px; letter-spacing: -.02em; } .tour-link { padding-block: 8px; margin-block: -8px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } .tour h2 + p { margin-top: 6px; } .tour .row { margin-top: 14px; }
+.tour-light { position: fixed; z-index: 14; border: 3px solid var(--red); border-radius: var(--r-s); box-shadow: 0 0 0 200vmax rgb(8 10 13 / .55); pointer-events: none; }
 .tour-target { outline: 3px solid var(--ink); outline-offset: 6px; border-radius: var(--r-s); }
 .glossary { margin-top: 18px; } .glossary summary { display: inline-block; min-height: 44px; padding: 10px 0; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .glossary dl { margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px 32px; } .glossary dt { font-weight: 600; } .glossary dd { margin: 2px 0 0; max-width: 44em; }
@@ -365,7 +367,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (max-width: 860px) {
   .menu-button { display: grid; } .tabs { display: none; } .tab-mark { display: none; }
   .tabs.open { position: absolute; left: 0; right: 0; top: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: calc(100svh - 61px); padding: 14px 18px 20px; overflow-y: auto; background: var(--nav-bg); border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px rgb(8 10 13 / .3); }
-  .tabs a { min-height: 50px; background: var(--card); } .tabs a.extra:not([aria-current]) { color: var(--ink); } .tabs a[aria-current=page] { background: var(--blue-soft); }
+  .tabs a { min-height: 50px; background: var(--card); } .guide-button { min-height: 50px; } .tabs a.extra:not([aria-current]) { color: var(--ink); } .tabs a[aria-current=page] { background: var(--blue-soft); }
   .tab-split { grid-column: 1 / -1; width: auto; height: auto; margin: 10px 0 0; background: none; color: var(--mute); font-size: 15px; font-weight: 550; }
   .under-night .tabs.open { background: #0b0d10; border-color: #2e363c; } .under-night .nav .tabs a { background: #1b2025; } .under-night .nav .tabs a[aria-current] { background: #2a3238; } .under-night .nav .tabs a.extra:not([aria-current]) { color: #eef2f4; } .under-night .nav .tab-split { color: #a3afb5; }
   .ops > .card:first-child { padding: 0; } .ops .opened .side { padding: 16px 14px; margin-top: 8px; } .ops .scroll { margin-inline: 0; } .ops table, .ops tbody, .ops thead { display: block; }
@@ -430,4 +432,6 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 @media (min-width: 1241px) { :root[data-page=work] .right { flex-wrap: wrap; } :root[data-page=work] .lang { flex: 1; } :root[data-page=work] .lang button { flex: 1; } :root[data-page=work] .right .btn { flex: 1 0 100%; order: 3; } }
 /* Где в меню тесно, видна только кнопка второго языка */
 @media (max-width: 1240px) { .lang button[aria-pressed=true] { display: none; } }
-@media (min-width: 1241px) and (max-width: 1560px) { :root[data-page=home] .lang button[aria-pressed=true] { display: none; } :root[data-page=home][lang=kk] .tabs a { padding-inline: 10px; } }
+@media (min-width: 1241px) and (max-width: 1560px) { :root[data-page=home] .lang button[aria-pressed=true] { display: none; } }
+/* Вся строка меню с кнопкой «Гид» должна помещаться */
+@media (min-width: 1241px) { :root[data-page=home] .tabs { min-width: max-content; } :root[data-page=home] .top { gap: 10px; } :root[data-page=home] .tabs :is(a, button) { padding-inline: 6.5px; } :root[data-page=home] .tab-split { margin-inline: 4px; } }

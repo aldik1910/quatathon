@@ -769,7 +769,7 @@ const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help
     h("button", { type: "button", class: "linkish", onclick: () => fileHelp.close() }, "Закрыть")));
 fileHelp.addEventListener("click", event => { if (event.target === fileHelp) fileHelp.close(); });   // нажатие мимо окна
 document.body.append(fileHelp);
-const chooseFile = () => { endTour(); if (!fileHelp.open) fileHelp.showModal(); };
+const chooseFile = () => { if (tour && !tour.light) endTour(); if (!fileHelp.open) fileHelp.showModal(); };
 async function upload(file) {
   if (!file) return;
   fileHelp.close();
@@ -779,10 +779,12 @@ async function upload(file) {
     const data = await (await ask("/api/file", { method: "POST", body: await packed(csv) })).json();
     ownFile = { id: data.file, name: file.name, csv };
     await keepFile(ownFile).catch(() => { /* память браузера закрыта: файл проживёт до обновления страницы */ });
+    const guided = tour && tour.light;
     open(data, file.name);
     say(`Файл ${file.name} загружен: ${plural(data.transactions.length, "операция", "операции", "операций")}, ${plural(data.cases.length, "дело", "дела", "дел")}.`, "good", demoButton());
     const next = data.cases.length ? "cases" : "risks";   // сразу показываем результат: оценку, причины и граф
     if (location.hash === `#${next}`) show(); else go(next);
+    if (guided) startGuide(1);   // файл выбран, гид ведёт дальше
   } catch (error) { messages.replaceChildren(); say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
 }
@@ -821,5 +823,6 @@ async function start() {
   }
   open(await (await ask("/api/file")).json());
   show();
+  if (firstVisit() && /^#?(home)?$/.test(location.hash)) startGuide();   // по ссылке на дело человек пришёл за делом, его не отвлекаем
 }
 langReady.then(start).catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
