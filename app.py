@@ -14,7 +14,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, Response, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, redirect, request
 from werkzeug import serving
 
 from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
@@ -23,7 +23,7 @@ from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.compare import compare
 from trace_lite.crypto import study
-from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play
+from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play, weak_spot
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
@@ -222,6 +222,12 @@ def page():
     return app.send_static_file("index.html")
 
 
+@app.get("/jury")
+def jury():
+    """Короткий адрес игры для судьи, у которого камера не читает QR-код."""
+    return redirect("/#duel/jury")
+
+
 @app.get("/api/file")
 def get_file():
     return as_json(current(request.args.get("file")))
@@ -398,7 +404,11 @@ def duel_setup() -> tuple:
 def duel():
     """Человек собрал схему: смотрим, поймают ли её правила. В файл она не попадает."""
     asked, *setup = duel_setup()
-    return jsonify(play(*setup, whole(asked, "pause", PAUSES[0], PAUSES[-1]), whole(asked, "fee", FEES[0], FEES[-1])))
+    setup += [whole(asked, "pause", PAUSES[0], PAUSES[-1]), whole(asked, "fee", FEES[0], FEES[-1])]
+    game = play(*setup)
+    if asked.get("weak") is True and game["verdict"] != "caught":   # режим для зала: сразу показываем, какое правило усилить
+        game["weak"] = weak_spot(*setup)
+    return jsonify(game)
 
 
 @app.post("/api/duel/map")

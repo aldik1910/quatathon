@@ -126,22 +126,15 @@ function duelAdvice(map, col, row) {
   return caught ? `Ближайший вариант, который поймать уже не получится: ${found.join(" или ")}.` : `Граница правила рядом: здесь бы поймали, если ${found.join(" или ")}.`;
 }
 
-function duelPage() {
-  let map = null, asked = 0, timer = 0;
-  const setup = duelPlan, pack = () => ({ file: state.file, plan: setup.plan, amount: DUEL_AMOUNTS[setup.amount], people: setup.people });
-  const post = (name, body) => ask(`/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(answer => answer.json());
-  const spread = () => setup.plan === "spread", spot = () => ({ map, col: setup.pause, row: map ? clamp(spread() ? map.across.indexOf(setup.people) : setup.fee, 0, map.across.length - 1) : 0 });
-  const terrain = duelTerrain(spot, (i, j) => { setup.pause = i; if (spread()) setup.people = map.across[j]; else setup.fee = j; sync(); });
-  const summary = h("p", { class: "duel-sum", "aria-live": "polite" }), about = h("p", { class: "mute small-text" }), axes = h("p", { class: "small-text mute" }), result = h("div", { "aria-live": "polite" });
-  const board = h("dl", { class: "duel-board" });
-  const drawBoard = add => { const score = duelScore(add); board.replaceChildren(...[["Outflow", score.caught], ["Ничьи", score.partial], ["Вы", score.slipped]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, String(value))))); };
-
+/* План и ползунки. changed() после любого изменения, remap() когда карту слепых зон нужно пересчитать */
+function duelControls(setup, changed, remap = () => {}) {
+  const spread = () => setup.plan === "spread", about = h("p", { class: "mute small-text" });
   function slider(title, limits, read, write, show) {
     const value = h("output", {}), input = h("input", { type: "range", min: 0, max: 20, "aria-label": title }), name = h("span", {}, title);
     const box = h("label", { class: "duel-slider" }, h("span", { class: "row between" }, name, value), input);
     const [low, high] = limits();
     input.min = low; input.max = high; input.value = read();
-    const slide = softSlider(input, picked => { write(picked); sync(); });
+    const slide = softSlider(input, picked => { write(picked); changed(); });
     box.sync = () => {
       const [low, high] = limits();
       input.min = low; input.max = high; slide.set(read());
@@ -150,15 +143,44 @@ function duelPage() {
     box.rename = text => { name.textContent = text; input.setAttribute("aria-label", text); };
     return box;
   }
-  const amount = slider("Сумма", () => [0, DUEL_AMOUNTS.length - 1], () => setup.amount, value => { setup.amount = value; refresh(); }, () => money(DUEL_AMOUNTS[setup.amount]));
-  const people = slider("Людей", () => DUEL_PLANS[setup.plan].people, () => setup.people, value => { setup.people = value; if (!spread()) refresh(); }, () => String(setup.people));
+  const amount = slider("Сумма", () => [0, DUEL_AMOUNTS.length - 1], () => setup.amount, value => { setup.amount = value; remap(); }, () => money(DUEL_AMOUNTS[setup.amount]));
+  const people = slider("Людей", () => DUEL_PLANS[setup.plan].people, () => setup.people, value => { setup.people = value; if (!spread()) remap(); }, () => String(setup.people));
   const pause = slider("Пауза между переводами", () => [0, DUEL_PAUSES.length - 1], () => setup.pause, value => { setup.pause = value; }, () => pauseText(DUEL_PAUSES[setup.pause]));
   const fee = slider("Комиссия каждого дропа", () => [0, DUEL_FEES.length - 1], () => setup.fee, value => { setup.fee = value; }, () => `${DUEL_FEES[setup.fee]}%`);
-  function sync() {
+  const plans = segmented("План", Object.entries(DUEL_PLANS).map(([key, plan]) => [key, plan.name]), setup.plan, value => {
+    setup.plan = value; const [low, high] = DUEL_PLANS[value].people;
+    setup.people = clamp(setup.people, low, high); changed(); remap();
+  });
+  return { nodes: [plans, about, amount, people, pause, fee], sync() {
     const plan = DUEL_PLANS[setup.plan];
     people.rename(plan.who); about.textContent = plan.about; fee.hidden = spread();
-    axes.textContent = `Высота столбика: средний балл всех переводов схемы. Он бывает ниже 70 и у пойманной схемы: для поимки хватает высокого риска у половины переводов. Числа слева: пауза между переводами. Числа справа: ${spread() ? "сколько людей получат деньги" : "комиссия каждого дропа"}.`;
     [amount, people, pause, fee].forEach(box => box.sync());
+  } };
+}
+// Граф схемы и таблица: что правила увидели в каждом переводе
+function duelDetails(data) {
+  const row = move => h("tr", {}, h("td", {}, badge(move.risk, true)), h("td", { class: "name" }, move.from), h("td", { class: "name" }, move.to), h("td", { class: "num" }, money(move.amount)), h("td", { class: "nowrap" }, moment(move.time)), h("td", { class: "why" }, move.reasons.join(". ")));
+  return [moneyGraph(data.graph, { autoplay: true }), legend(),
+    h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Что увидели правила"), h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Переводы вашей схемы" }, h("table", {}, h("thead", {}, h("tr", {},
+      ["Риск", "От кого", "Кому"].map(text => h("th", {}, text)), h("th", { class: "num" }, "Сумма"), h("th", {}, "Когда"), h("th", {}, "Почему"))), h("tbody", {}, data.moves.map(row)))))];
+}
+const duelPost = (name, body) => ask(`/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(answer => answer.json());
+
+function duelPage(mode) {
+  if (mode === "hall") return hallPage();   // большой экран и телефон судьи, см. hall.js
+  if (mode === "jury") return juryPage();
+  let map = null, asked = 0, timer = 0;
+  const setup = duelPlan, pack = () => ({ file: state.file, plan: setup.plan, amount: DUEL_AMOUNTS[setup.amount], people: setup.people });
+  const spread = () => setup.plan === "spread", spot = () => ({ map, col: setup.pause, row: map ? clamp(spread() ? map.across.indexOf(setup.people) : setup.fee, 0, map.across.length - 1) : 0 });
+  const terrain = duelTerrain(spot, (i, j) => { setup.pause = i; if (spread()) setup.people = map.across[j]; else setup.fee = j; sync(); });
+  const summary = h("p", { class: "duel-sum", "aria-live": "polite" }), axes = h("p", { class: "small-text mute" }), result = h("div", { "aria-live": "polite" });
+  const board = h("dl", { class: "duel-board" });
+  const drawBoard = add => { const score = duelScore(add); board.replaceChildren(...[["Outflow", score.caught], ["Ничьи", score.partial], ["Вы", score.slipped]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, String(value))))); };
+
+  const controls = duelControls(setup, () => sync(), () => refresh());
+  function sync() {
+    axes.textContent = `Высота столбика: средний балл всех переводов схемы. Он бывает ниже 70 и у пойманной схемы: для поимки хватает высокого риска у половины переводов. Числа слева: пауза между переводами. Числа справа: ${spread() ? "сколько людей получат деньги" : "комиссия каждого дропа"}.`;
+    controls.sync();
     terrain.redraw();
   }
   function refresh() {   // рельеф пересчитываем, когда ползунок остановился
@@ -166,7 +188,7 @@ function duelPage() {
     timer = setTimeout(async () => {
       const mine = ++asked;
       try {
-        const data = await post("duel/map", pack());
+        const data = await duelPost("duel/map", pack());
         if (mine !== asked) return;
         map = data;
         const cells = map.cells.flat(), count = name => cells.filter(cell => cell.verdict === name).length;
@@ -181,7 +203,7 @@ function duelPage() {
     const mine = drawing;
     launch.disabled = true; launch.textContent = "Правила проверяют…";
     try {
-      const data = await post("duel", { ...pack(), pause: DUEL_PAUSES[setup.pause], fee: spread() ? 0 : DUEL_FEES[setup.fee] });
+      const data = await duelPost("duel", { ...pack(), pause: DUEL_PAUSES[setup.pause], fee: spread() ? 0 : DUEL_FEES[setup.fee] });
       if (mine !== drawing) return;
       terrain.hit(); drawBoard(data.verdict); showResult(data);
     } catch (error) { say(error.message, "bad"); }
@@ -196,25 +218,19 @@ function duelPage() {
 
   function showResult(data) {
     const words = DUEL_WORDS[data.verdict], medium = data.moves.filter(move => move.risk >= 40 && move.risk < 70).length, place = spot(), time = data.minutes < 1 ? "сразу" : `за ${data.minutes < 120 ? `${data.minutes} мин` : `${Math.round(data.minutes / 60)} ч`}`;
-    const row = move => h("tr", {}, h("td", {}, badge(move.risk, true)), h("td", { class: "name" }, move.from), h("td", { class: "name" }, move.to), h("td", { class: "num" }, money(move.amount)), h("td", { class: "nowrap" }, moment(move.time)), h("td", { class: "why" }, move.reasons.join(". ")));
     result.replaceChildren(h("article", { class: `card detail duel-result ${data.verdict}` },
       h("div", { class: "duel-verdict" }, h("h2", {}, words.title), h("p", {}, `Высокий риск, то есть 70 и больше, у ${data.caught} из ${plural(data.total, "перевода", "переводов", "переводов")}. Самый высокий балл ${data.highest}, средний по схеме ${data.average}. Деньги дошли до конца ${time}: ${money(data.arrived)}.`)),
       h("p", {}, words.note, data.verdict === "slipped" && medium ? ` Но ${plural(medium, "перевод попал", "перевода попали", "переводов попали")} в средний риск: аналитик увидит их сразу после красных.` : "", map ? ` ${duelAdvice(map, place.col, place.row)}` : ""),
-      moneyGraph(data.graph, { autoplay: true }), legend(),
-      h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Что увидели правила"), h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Переводы вашей схемы" }, h("table", {}, h("thead", {}, h("tr", {},
-        ["Риск", "От кого", "Кому"].map(text => h("th", {}, text)), h("th", { class: "num" }, "Сумма"), h("th", {}, "Когда"), h("th", {}, "Почему"))), h("tbody", {}, data.moves.map(row))))),
+      duelDetails(data),
       h("p", { class: "small-text mute" }, `Играем от имени ${data.sender}: это обычный клиент из открытого файла, и правила сравнивают суммы с его прошлым. Счета дропов новые, им 14 дней. Дуэль не меняет файл, оценки и results.csv.`)));
     setTimeout(() => result.firstChild.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth", block: "start" }), calmMotion.matches ? 0 : 750);
   }
 
   drawBoard(); sync(); refresh();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Дуэль", h("p", { class: "lead" }, "Обманите систему. Вы играете за мошенника: проводите деньги через подставные счета, их называют дропами. Настройте схему, и те же правила, что проверяют файл, попробуют её поймать. Аналитик видит, где система промолчит и смотреть нужно самому."), board),
+    pageHead("Дуэль", h("div", {}, h("p", { class: "lead" }, "Обманите систему. Вы играете за мошенника: проводите деньги через подставные счета, их называют дропами. Настройте схему, и те же правила, что проверяют файл, попробуют её поймать. Аналитик видит, где система промолчит и смотреть нужно самому."), h("a", { class: "btn quiet duel-hall", href: "#duel/hall" }, "Дуэль с жюри на большом экране")), board),
     h("div", { class: "split duel" }, h("div", { class: "card stack duel-setup" },
-      segmented("План", Object.entries(DUEL_PLANS).map(([key, plan]) => [key, plan.name]), setup.plan, value => {
-        setup.plan = value; const [low, high] = DUEL_PLANS[value].people;
-        setup.people = clamp(setup.people, low, high); sync(); refresh();
-      }), about, amount, people, pause, fee, launch, loophole),
+      controls.nodes, launch, loophole),
     h("div", { class: "card duel-map" }, h("h3", {}, "Карта слепых зон"), summary, terrain, h("div", { class: "legend" }, DUEL_LEGEND.map(([name, text]) => h("span", {}, h("i", { style: `background:var(--duel-${name})` }), text)), h("span", {}, "Нажмите на столбик, чтобы выбрать вариант")), axes)),
     result));
 }

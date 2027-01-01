@@ -273,3 +273,33 @@ def test_messages_and_headers(client):
     assert page.headers["X-Content-Type-Options"] == "nosniff" and "frame-ancestors" in page.headers["Content-Security-Policy"]
     assert "max-age" in client.get("/three.js").headers["Cache-Control"] and client.get("/app.js").headers["Cache-Control"] == "no-cache"
     assert "innerHTML" not in (ROOT / "web" / "duel.js").read_text(encoding="utf-8")
+
+
+# ---------- Дуэль с жюри ----------
+
+def test_weak_spot_is_checked_by_rules(client, work):
+    """Подсказка «поймали бы при …» не догадка: этот вариант правила и правда ловят."""
+    hidden = 0
+    for plan, people, pause, fee, amount in (("chain", 4, 2880, 50, 3000000), ("ring", 4, 2880, 40, 990000), ("split", 2, 30, 50, 900000), ("spread", 11, 480, 0, 200000), ("chain", 3, 2, 50, 50000)):
+        setup = {"plan": plan, "people": people, "pause": pause, "fee": fee, "amount": amount}
+        game = client.post("/api/duel", json={**setup, "weak": True}).get_json()
+        if game["verdict"] == "caught":
+            continue
+        hidden += 1
+        assert game["weak"]["rule"] and game["weak"]["changes"]
+        for change in game["weak"]["changes"]:
+            assert client.post("/api/duel", json={**setup, change["what"]: change["value"]}).get_json()["verdict"] == "caught"
+    assert hidden >= 3
+    assert "weak" not in client.post("/api/duel", json={**SETUP, "weak": True}).get_json()
+
+
+def test_page_and_server_have_same_sliders():
+    page = (ROOT / "web" / "duel.js").read_text(encoding="utf-8")
+    amounts = page.split("DUEL_AMOUNTS = [")[1].split("]")[0]
+    assert [int(one) * 1000 for one in amounts.split(",")] == duel.AMOUNTS
+
+
+def test_hall_files_are_served(client):
+    assert client.get("/qr-ru.svg").mimetype == client.get("/qr-kk.svg").mimetype == "image/svg+xml"
+    assert client.get("/jury").headers["Location"] == "/#duel/jury"
+    assert "innerHTML" not in (ROOT / "web" / "hall.js").read_text(encoding="utf-8")

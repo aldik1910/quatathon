@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 PAIRS = [line.split(" => ", 1) for line in DICTIONARY.read_text(encoding="utf-8").splitlines() if " => " in line and not line.startswith("#")]
 PLACE = re.compile(r"\{n?\}")
 # Слова, которые человек не видит: названия колонок, ключи и части регулярных выражений
-HIDDEN = {"Операция-", "Карта:", "Схема", "Нашли", "Подбросили", "все", "Одиночный транзит", "Медленная цепочка", "кошелек", "счет", "ТЕНГЕ", "валюта",
+HIDDEN = {"Қазақша", "Русский", "Операция-", "Карта:", "Схема", "Нашли", "Подбросили", "все", "Одиночный транзит", "Медленная цепочка", "кошелек", "счет", "ТЕНГЕ", "валюта",
           "время", "дата", "крипто-", "а", "ов", "ом", "кошельком", "к началу:",
           "~покупатель", "~получатель", "~знакомый", "~близкий", "операция", "ответ", "подозрительно", "риск", "да", "нет", "высокий", "низкий", "средний", "обычный", "В файле только номера"}
 PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second", "questions")
@@ -76,7 +76,7 @@ def pieces_of_page(path: Path):
 
 
 @pytest.mark.parametrize("path", [*(ROOT / "trace_lite" / f"{name}.py" for name in PYTHON),
-                                  *(ROOT / "web" / f"{name}.js" for name in ("app", "live", "tour", "story", "motion", "duel", "graph", "city"))], ids=lambda path: path.name)
+                                  *(ROOT / "web" / f"{name}.js" for name in ("app", "live", "tour", "story", "motion", "duel", "hall", "graph", "city"))], ids=lambda path: path.name)
 def test_every_phrase_is_translated(path):
     """Новую русскую фразу нужно добавить в web/kk.txt, иначе в казахской версии она останется русской."""
     left = "\n".join(text for text, _ in PAIRS).lower()
