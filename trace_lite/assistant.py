@@ -88,6 +88,8 @@ IS_LIVED = re.compile(r"(\[С\d+\])(?:\s+шот\w*)?(?:\s*[-–—]|\s+это|\s
 KAZAKH_OPERATION = re.compile(r"(\[О\d+\])\s+операция\w*(?:\s+(?:бойынша|арқылы))?[^,;\[]*$", re.IGNORECASE)
 # «Новый получатель» значит, что ему не платил этот отправитель, а не что он сам никому не платил
 IDLE_RECEIVER = re.compile(r"\bалушы(?:сы)?\b[^.;]{0,30}?\bбұрын\S*\s+(?:\w+\s+){0,2}аударым жасама", re.IGNORECASE)
+# «[С2] новый получатель для [С1]»: платил [С1], а не наоборот
+NEW_FOR = re.compile(r"(\[С\d+\])\s*(?:[-–—]|это|является)?\s*нов\w+\s+получател\w+\s+для\s+(?:отправител\w+\s+|сч[её]та\s+)?(\[С\d+\])", re.IGNORECASE)
 CITIES = re.compile(r"из города (\w+), а обычно .* из города (\w+)\.")
 RECEIVER = re.compile(r"(?:получател|алушы)\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
@@ -286,6 +288,8 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         said = SENT_TO.findall(sentence) + [(sender, receiver) for receiver, sender in GOT_FROM.findall(sentence)]
         if any((receiver, sender) in pairs and (sender, receiver) not in pairs for sender, receiver in said):
             return "в ответе перепутаны отправитель и получатель"
+        if any((receiver, sender) in pairs and (sender, receiver) not in pairs for receiver, sender in NEW_FOR.findall(sentence)):
+            return "новым назван не тот счёт"
         for found in (match for pattern in ITS_AMOUNT for match in pattern.finditer(sentence)):
             # Общая сумма счёта тоже есть в данных, поэтому сверяем именно с этой операцией
             if found["code"] in rows and _numbers(found["sum"]) != _numbers(money(rows[found["code"]].amount)):
