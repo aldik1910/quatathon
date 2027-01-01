@@ -29,6 +29,7 @@ from trace_lite.graph import build_graph, describe, layout_account, layout_flow,
 from trace_lite.loader import DataError, load_csv
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
+from trace_lite.questions import client_questions
 from trace_lite.quality import check, check_honest
 from trace_lite.lang import kazakh
 from trace_lite.report import make_file_report, make_report
@@ -90,11 +91,12 @@ class Workspace:
         return {**describe(graph, layout_flow(graph), self.accounts), "steps": money_steps(rows)}
 
     def case_advice(self, case) -> dict:
-        """Факты к делу. Когда пришёл бы сигнал и какой ответ клиента снял бы подозрение, считаем только для открытого дела и один раз."""
+        """Факты к делу. Когда пришёл бы сигнал, какой ответ клиента снял бы подозрение и что ему написать, считаем только для открытого дела и один раз."""
         advice = self.advice[case.key]
         if "signal" not in advice:
             advice["signal"] = first_signal(self.tx, self.context, case)
             advice["answers"] = what_clears(self.tx, self.context, case)
+            advice["questions"] = client_questions(self.context, case)
         return advice
 
     @cached_property

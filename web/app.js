@@ -156,6 +156,31 @@ function answersView(answers, risk) {
       : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется высоким. Попросите документы по каждому переводу."),
     rest.length ? h("details", { class: "glossary" }, h("summary", {}, "Что не поможет само по себе"), h("ul", { class: "reasons" }, rest.map(one => h("li", {}, `${one.text}: останется ${one.score}`)))) : null);
 }
+// Текст для клиента собирает сервер по правилам. Здесь только показываем его и кладём в буфер обмена, сами ничего не отправляем
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (error) { /* старый браузер или сайт открыт без https */ }
+  const box = h("textarea", { style: "position:fixed;opacity:0" }), before = document.activeElement;
+  box.value = text; document.body.append(box); box.select();
+  let done = false;
+  try { done = document.execCommand("copy"); } catch (error) { /* скажем, что не вышло */ }
+  box.remove(); before?.focus({ preventScroll: true });
+  return done;
+}
+function questionsView(people) {
+  let one = people[0];
+  const hello = () => `Здравствуйте! Уточняем детали по вашему счёту ${one.account}.`, ask = "Ответьте, пожалуйста, на вопросы:", bye = "Коды из SMS и пароли мы не спрашиваем, никому их не говорите.";
+  const letter = h("div", { class: "letter" }), status = h("p", { class: "small-text mute", role: "status" }), look = h("details", {}, h("summary", {}, "Посмотреть текст"), letter);
+  const draw = () => { status.textContent = ""; letter.replaceChildren(h("p", {}, hello()), ...one.facts.map(text => h("p", {}, text)), h("p", {}, ask), h("ol", {}, one.ask.map(text => h("li", {}, text))), h("p", {}, bye)); };
+  const copy = h("button", { type: "button", class: "btn", onclick: async () => {
+    const text = [tr(hello()), ...one.facts.map(text => tr(text)), "", tr(ask), ...one.ask.map((text, i) => `${i + 1}. ${tr(text)}`), "", tr(bye)].join("\n").replace(/\u00a0/g, " ");
+    const done = await copyText(text);
+    look.open = true;
+    status.textContent = done ? "Скопировано. Вставьте текст в письмо или чат с клиентом." : "Скопировать не получилось. Выделите текст ниже и скопируйте сами.";
+  } }, "Скопировать вопросы клиенту");
+  draw();
+  return h("div", { class: "to-client" }, people.length > 1 ? segmented("Кому пишем", people.map(p => [p, `${p.role} ${p.account}`]), one, value => { one = value; draw(); }) : null,
+    h("div", { class: "row" }, copy, status), look, h("p", { class: "small-text mute" }, "В тексте только операции этого клиента. Баллов риска, названия схемы и чужих переводов там нет."));
+}
 function adviceView(advice, risk) {
   const { signal, left, bad, good, ask, calm } = advice, side = (title, list, empty) => h("div", {}, h("h4", {}, title), list.length ? h("ul", { class: "reasons" }, list.map(text => h("li", {}, text))) : h("p", { class: "mute" }, empty));
   const dots = signalLine(signal);
@@ -165,7 +190,7 @@ function adviceView(advice, risk) {
     left.length ? h("div", {}, h("h3", {}, "Где деньги сейчас"), h("p", {}, `По файлу ${money(total)} ещё не ушли дальше. Больше всего на счёте `, accountLink(left[0].account), `: ${money(left[0].amount)}. Начните с него.`), h("p", { class: "small-text mute" }, "Мы видим только операции из файла. Настоящий остаток посмотрите в системе банка.")) : null,
     h("div", { class: "sides" }, side("Настораживает", bad, "Кроме самого признака, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
     calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
-    h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask)), answersView(advice.answers, risk));
+    h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask), questionsView(advice.questions)), answersView(advice.answers, risk));
 }
 function caseCard(item, current) {
   const status = work.outcomes[item.key] || work.statuses[item.key];
