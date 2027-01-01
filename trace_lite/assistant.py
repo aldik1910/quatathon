@@ -84,6 +84,8 @@ _DAY = (r"(\d{1,2})(?:\.(\d{2})(?:\.\d{2,4})?(?!\d)|\s+((?:" + "|".join(MONTHS) 
 PERIODS = [re.compile(pattern.replace("DAY", _DAY), re.IGNORECASE) for pattern in (
     r"\bсо?\s+DAY\s+(?:по|до)\s+DAY", r"\bмежду\s+DAY\s+и\s+DAY", r"(?<![\d.:])DAY\s*[-–—]\s*DAY",
     r"(?<![\d.:])DAY\s+[мбп]ен\s+DAY\s*(?:\w+\s+)?аралығ", r"(?<![\d.:])DAY\s+(?:бастап\s+)?DAY\s+дейін")]
+# «Фактов в пользу клиента нет», хотя в подсказке они есть
+NO_GOOD = re.compile(r"(?:пайдасына|пайдаға)[^.]{0,60}\bжоқ\b|\bв\s+пользу[^.]{0,60}\b(?:нет|не найдено|отсутств\w+)\b|\b(?:фактов|данных)\s+в\s+пользу", re.IGNORECASE)
 IN_HOURS = re.compile(r"\d\s*(?:сағат\s+ішінде|ч\b|час)", re.IGNORECASE)
 LATIN_CODE = re.compile(r"\[\s*([CСOО])\s*(\d+)\s*\]")   # Gemini иногда пишет [C1] латинской буквой
 IS_LIVED = re.compile(r"(\[С\d+\])(?:\s+шот\w*)?(?:\s*[-–—]|\s+это|\s+является)?\s+(?:кәдімгі\s+шот|(?:обычн|стар)\w*\s+сч[её]т)", re.IGNORECASE)
@@ -420,6 +422,8 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
         return "в ответе есть время, которого нет в данных"
     if VICTIM.search(answer) and not VICTIM.search(facts):
         return "пострадавшим назван тот, о ком это не известно"
+    if NO_GOOD.search(answer) and "В пользу клиента" in facts:
+        return "не названы факты в пользу клиента, хотя они есть"
     for says, known in (scheme[1:] for scheme in SCHEMES.values()):
         if re.search(says, answer, re.IGNORECASE) and not re.search(known, facts, re.IGNORECASE):
             return "названа схема, которой у этого счёта нет"
