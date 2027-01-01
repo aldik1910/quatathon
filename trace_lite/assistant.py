@@ -210,11 +210,11 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
     return ""
 
 
-def _ask_model(text: str) -> str:
+def ask_model(text: str, rules: str = RULES, as_json: bool = False) -> str:
     """Запрос к Gemini. Если первая модель занята, молчит или бесплатный лимит кончился, пробуем вторую."""
-    body = json.dumps({"system_instruction": {"parts": [{"text": RULES}]},
+    body = json.dumps({"system_instruction": {"parts": [{"text": rules}]},
                        "contents": [{"role": "user", "parts": [{"text": text}]}],
-                       "generationConfig": {"maxOutputTokens": MAX_TOKENS,
+                       "generationConfig": {"maxOutputTokens": MAX_TOKENS, **({"responseMimeType": "application/json"} if as_json else {}),
                                             "thinkingConfig": {"thinkingLevel": "low"}}}).encode()
     key, answers = os.environ[KEY].strip(), queue.Queue()
 
@@ -259,7 +259,7 @@ def has_key() -> bool:
     return bool(os.environ.get(KEY, "").strip())
 
 
-def explain(facts: dict, ask=_ask_model) -> Draft:
+def explain(facts: dict, ask=ask_model) -> Draft:
     draft = by_rules(facts)
     if not has_key():
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")

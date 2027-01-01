@@ -52,6 +52,11 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
                 f"{money(collected)} снова собрались на {accounts[-1]}."), first.amount
     if kind == "Сбор и вывод":
         people = rows["sender_account"].nunique() - 1
+        out = rows[rows["sender_account"] == last.sender_account]
+        if len(out) > 1:
+            return (f"{plural(people, 'человек прислал', 'человека прислали', 'человек прислали')} деньги на "
+                    f"{last.sender_account}. Потом {money(out['amount'].sum())} ушли частями: "
+                    f"{plural(len(out), 'перевод', 'перевода', 'переводов')}."), out["amount"].sum()
         return (f"{plural(people, 'человек прислал', 'человека прислали', 'человек прислали')} деньги на "
                 f"{last.sender_account}. Потом {money(last.amount)} ушли одним переводом "
                 f"на {last.receiver_account}."), last.amount
@@ -76,10 +81,14 @@ def build_cases(analysis: Analysis) -> list[Case]:
     for index, scheme in enumerate(analysis.schemes):
         rows = by_id.loc[scheme.tx_ids].sort_values("timestamp", kind="stable")
         story, amount = _story(scheme.kind, rows, scheme.accounts)
+        if scheme.note:
+            story += f" {scheme.note}"
         used.update(scheme.tx_ids)
+        # В «Сборе» главный счёт тот, где собрали деньги, а не первый из отправителей
+        first = [rows.iloc[-1]["sender_account"]] if scheme.kind == "Сбор и вывод" else []
         cases.append(Case(
             f"{scheme.kind}-{rows.index[0]}", scheme.kind, int(rows["risk_score"].max()), amount,
-            list(dict.fromkeys(scheme.accounts)), list(rows.index),
+            list(dict.fromkeys(first + scheme.accounts)), list(rows.index),
             rows["timestamp"].min(), rows["timestamp"].max(), story, index))
     for row in by_id[(by_id["risk_score"] >= 70) & ~by_id.index.isin(used)].itertuples(index=False):
         kind = "Карта в двух городах" if row.reasons[0].startswith("Карта:") else "Необычная сумма"

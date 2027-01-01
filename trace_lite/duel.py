@@ -108,7 +108,7 @@ def play(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int
     arrived = moves.loc[moves["receiver_account"] == last["receiver_account"], "amount"].sum() if plan != "spread" else moves["amount"].sum()
     return {
         "verdict": _verdict(scores), "caught": sum(score >= 70 for score in scores), "total": len(scores), "sender": arena.sender,
-        "risk": max(scores), "arrived": float(arrived), "minutes": int((last["timestamp"] - moves["timestamp"].iloc[0]).total_seconds() // 60),
+        "average": round(sum(scores) / len(scores)), "highest": max(scores), "arrived": float(arrived), "minutes": int((last["timestamp"] - moves["timestamp"].iloc[0]).total_seconds() // 60),
         "graph": {**describe(graph, layout_flow(graph), accounts), "steps": money_steps(moves)},
         "moves": [{"id": row.transaction_id, "from": row.sender_account, "to": row.receiver_account, "amount": row.amount,
                    "time": row.timestamp.isoformat(), "risk": row.risk_score, "reasons": row.reasons} for row in moves.itertuples()],
@@ -125,6 +125,6 @@ def blind_spots(arena: Arena, plan: str, amount: int, people: int) -> dict:
         for pause in PAUSES:
             size, fee = (value, 0) if plan == "spread" else (people, value)
             scores = [score for score, _ in _judge(arena, make_moves(arena, plan, amount, size, pause, fee))[0]]
-            line.append({"risk": round(sum(scores) / len(scores)), "verdict": _verdict(scores)})
+            line.append({"risk": round(sum(scores) / len(scores)), "caught": sum(score >= 70 for score in scores), "total": len(scores), "verdict": _verdict(scores)})
         cells.append(line)
     return {"pauses": PAUSES, "across": across, "by": "people" if plan == "spread" else "fee", "cells": cells}

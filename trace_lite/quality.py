@@ -133,18 +133,153 @@ class World:
         self.add(self.moment(), sender, self.drop(),
                  max(60_000, self.people[sender]["usual"] * self.random.uniform(6, 40)), label)
 
+    def slow_chain(self, label):
+        r, when, amount = self.random, self.moment(), self.random.randint(150, 900) * 1000
+        sender = self.person()
+        for _ in range(r.randint(3, 5)):
+            receiver = self.drop()
+            self.add(when, sender, receiver, amount, label)
+            sender, amount = receiver, amount * r.uniform(0.8, 0.99)
+            when += timedelta(minutes=r.randint(150, 2880))  # до двух суток
+
+    def usual_payments(self, sender, count):
+        """Спокойное прошлое счёта, с которым правила сравнивают новые суммы."""
+        for number in range(count):
+            self.add(START + timedelta(hours=r_hour(number)), sender, self.random.choice(self.shops), self.people[sender]["usual"], channel="card")
+
+    def scatter(self, label):
+        r, sender = self.random, self.person()
+        self.usual_payments(sender, 5)
+        when = self.moment(9, 12) + timedelta(days=7)
+        for _ in range(r.randint(3, 8)):
+            self.add(when, sender, self.drop(), self.people[sender]["usual"] * r.uniform(4, 9), label)
+            when += timedelta(minutes=r.randint(60, 900))
+
+    # ---------- честные случаи, похожие на схемы ----------
+    def debt(self, label):
+        """Вернул долг или внёс залог: одна крупная сумма новому человеку."""
+        sender, friend = self.random.sample([p for p in self.people if p[0] == "P"], 2)
+        self.add(self.moment(), sender, friend, self.random.randint(100, 500) * 1000, label)
+
+    def gift(self, label):
+        """Скинулись на подарок, один человек купил его в магазине."""
+        r = self.random
+        host, *guests = r.sample([p for p in self.people if p[0] == "P"], r.randint(7, 11))
+        when, total = self.moment(10, 14), 0
+        for guest in guests:
+            total += 20_000
+            self.add(when + timedelta(minutes=r.randint(0, 300)), guest, host, 20_000, label)
+        self.add(when + timedelta(hours=r.randint(6, 24)), host, r.choice(self.shops), total * r.uniform(0.85, 1), label, "web")
+
+    def relatives(self, label):
+        """Деньги на квартиру прошли через родственников: сын, мама, брат, продавец."""
+        r, when, amount = self.random, self.moment(10, 15), self.random.randint(200, 900) * 1000
+        family = r.sample([p for p in self.people if p[0] == "P"], 4)
+        for sender, receiver in zip(family, family[1:]):
+            self.add(when, sender, receiver, amount, label)
+            when += timedelta(minutes=r.randint(15, 170))
+
+    def party(self, label):
+        """Ночью после праздника разделили счёт: небольшие суммы друзьям."""
+        r, when = self.random, self.moment(0, 3)
+        sender, *friends = r.sample([p for p in self.people if p[0] == "P"], r.randint(5, 7))
+        for friend in friends:
+            self.add(when, sender, friend, r.randint(2, 9) * 1000, label)
+            when += timedelta(minutes=r.randint(1, 5))
+
+    def shopping(self, label):
+        """Несколько покупок по 49 900 ₸ в одном магазине."""
+        r, when, sender, shop = self.random, self.moment(10, 15), self.person(), self.random.choice(self.shops)
+        for _ in range(r.randint(3, 5)):
+            self.add(when, sender, shop, 49_900, label, "card")
+            when += timedelta(minutes=r.randint(5, 90))
+
+    def salary(self, label):
+        """Зарплата небольшой фирмы: каждый месяц тем же людям днём."""
+        r = self.random
+        firm, *workers = r.sample([p for p in self.people if p[0] == "P"], 9)
+        pay = {worker: r.randint(120, 350) * 1000 for worker in workers}
+        for week in (0, 14):
+            when = START + timedelta(days=week + r.randint(1, 5), hours=11)
+            for worker, amount in pay.items():
+                when += timedelta(minutes=r.randint(1, 5))
+                self.add(when, firm, worker, amount, label, "web")
+
+
+    def roommates(self, label):
+        """Втроём снимают квартиру: двое или трое прислали долю, один заплатил хозяину."""
+        r = self.random
+        tenant, owner, *others = r.sample([p for p in self.people if p[0] == "P"], r.randint(4, 5))
+        when, part = self.moment(10, 14), r.randint(50, 90) * 1000
+        for other in others:
+            self.add(when + timedelta(minutes=r.randint(0, 200)), other, tenant, part, label)
+        self.add(when + timedelta(hours=r.randint(5, 20)), tenant, owner, part * len(others), label)
+
+    def two_parts(self, label):
+        """Заплатил мастеру двумя переводами по 49 500 ₸ в один день."""
+        sender, master = self.random.sample([p for p in self.people if p[0] == "P"], 2)
+        when = self.moment(9, 12)
+        for hours in (0, self.random.randint(2, 8)):
+            self.add(when + timedelta(hours=hours), sender, master, 49_500, label)
+
+    def night_trip(self, label):
+        """Перед ночным поездом перевёл деньги трём родственникам."""
+        r, when = self.random, self.moment(0, 4)
+        sender, *family = r.sample([p for p in self.people if p[0] == "P"], 4)
+        for one in family:
+            self.add(when, sender, one, r.randint(20, 45) * 1000, label)
+            when += timedelta(minutes=r.randint(1, 6))
+
+    def family_card(self, label):
+        """Вторая карта у родственника в другом городе, покупка обычная."""
+        r, when, sender = self.random, self.moment(), self.random.choice([p for p in self.people if p[0] == "P"])
+        info = self.people[sender]
+        self.add(when, sender, r.choice(self.shops), info["usual"], label, "card")
+        self.add(when + timedelta(minutes=r.randint(5, 40)), sender, r.choice(self.shops), info["usual"] * r.uniform(0.4, 1.9),
+                 label, "card", r.choice([c for c in CITIES if c != info["city"]]))
+
+    def holiday(self, label):
+        """Подарки деньгами перед праздником: родственникам, которым раньше не переводил."""
+        r = self.random
+        sender, *family = r.sample([p for p in self.people if p[0] == "P"], r.randint(5, 6))
+        self.usual_payments(sender, 5)
+        when = self.moment(9, 12) + timedelta(days=7)
+        for one in family:
+            self.add(when, sender, one, self.people[sender]["usual"] * r.uniform(2, 4.5), label)
+            when += timedelta(minutes=r.randint(10, 200))
+
+    def rent(self, label):
+        """Аренда, ремонт и материалы: три честных платежа подряд, каждый на следующий день."""
+        r, when, amount = self.random, self.moment(9, 12), self.random.randint(200, 500) * 1000
+        people = r.sample([p for p in self.people if p[0] == "P"], 4)
+        for sender, receiver in zip(people, people[1:]):
+            self.add(when, sender, receiver, amount, label)
+            when, amount = when + timedelta(hours=r.randint(14, 30)), amount * r.uniform(0.6, 0.95)
+
+
+def r_hour(number: int) -> int:
+    return 10 + 30 * number
+
 
 SCHEMES = {
     "Цепочка посредников": World.chain, "Кольцо": World.ring, "Разделили и собрали": World.split,
     "Сбор и вывод": World.fan_in, "Ночная серия": World.night, "Дробление": World.below_limit,
     "Карта в двух городах": World.travel, "Необычная сумма": World.odd_amount,
+    "Медленная цепочка": World.slow_chain, "Раздача": World.scatter,
+}
+HONEST = {
+    "Вернули долг или внесли залог": World.debt, "Скинулись на подарок": World.gift, "Деньги через родственников": World.relatives,
+    "Разделили счёт ночью": World.party, "Несколько покупок по 49 900 ₸": World.shopping, "Зарплата": World.salary,
+    "Вместе платят за квартиру": World.roommates, "Оплата двумя переводами": World.two_parts, "Ночью трём родственникам": World.night_trip,
+    "Вторая карта у родственника": World.family_card, "Подарки к празднику": World.holiday, "Аренда, ремонт, материалы": World.rent,
 }
 
 
-def make_world(seed: int) -> pd.DataFrame:
+def make_world(seed: int, plants: dict = SCHEMES) -> pd.DataFrame:
+    """Обычная жизнь и по два случая каждого вида: подозрительные схемы или, с plants=HONEST, честные похожие."""
     world = World(seed)
     world.normal_life()
-    for kind, plant in SCHEMES.items():
+    for kind, plant in plants.items():
         for number in range(2):
             plant(world, f"{kind}|{number}")
     data = pd.DataFrame(world.rows, columns=["timestamp", "sender_account", "receiver_account", "amount",
@@ -155,10 +290,24 @@ def make_world(seed: int) -> pd.DataFrame:
     return data
 
 
-def check(worlds: int = 20, first: int = 200) -> tuple[dict, pd.DataFrame]:
+def cases_with_high_risk(data: pd.DataFrame, scores: pd.Series, share: float = 0.5) -> dict:
+    """{вид: [нашли, всего]}. Случай найден, если 70+ получила хотя бы половина его операций (для честных любая)."""
+    marked = data.assign(high=(scores >= 70).to_numpy())
+    result = {}
+    for label, part in marked[marked["label"] != ""].groupby("label"):
+        line = result.setdefault(label.split("|")[0], [0, 0])
+        line[0] += int(part["high"].mean() >= share)
+        line[1] += 1
+    return result
+
+
+FRESH = 400  # пороги смотрели на файлах 0-29 и 200-219, поэтому проверяем на других
+
+
+def check(worlds: int = 20, first: int = FRESH) -> tuple[dict, pd.DataFrame]:
     """Общие числа и таблица по видам схем. Схема найдена, если 70+ получила хотя бы половина её операций.
 
-    Пороги мы настраивали на файлах 0-9, поэтому проверяем на других, начиная с номера 200.
+    Номера файлов начинаются с FRESH: эти файлы для настройки порогов не использовали.
     """
     parts = []
     for seed in range(first, first + worlds):
@@ -178,6 +327,18 @@ def check(worlds: int = 20, first: int = 200) -> tuple[dict, pd.DataFrame]:
     table = share.groupby("kind")["found"].agg(["sum", "count"]).reindex(list(SCHEMES)).reset_index()
     table.columns = ["Схема", "Нашли", "Подбросили"]
     return totals, table
+
+
+def check_honest(worlds: int = 20, first: int = FRESH) -> dict:
+    """Сколько честных похожих случаев получили хотя бы одну ложную тревогу: {вид: [тревог, всего]}."""
+    result = {kind: [0, 0] for kind in HONEST}
+    for seed in range(first, first + worlds):
+        data = make_world(seed, HONEST)
+        scores = analyze(data.drop(columns="label")).transactions["risk_score"]
+        for kind, (wrong, total) in cases_with_high_risk(data, scores, share=1e-9).items():
+            result[kind][0] += wrong
+            result[kind][1] += total
+    return result
 
 
 if __name__ == "__main__":

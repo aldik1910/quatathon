@@ -61,7 +61,7 @@ def test_long_ring(size):
 
 
 def test_too_slow_ring_is_not_a_ring():
-    assert "Кольцо" not in kinds(ring_of(7, hours=13))
+    assert "Кольцо" not in kinds(ring_of(7, hours=30))
 
 
 def test_unusual_amount_with_short_history():
@@ -133,7 +133,8 @@ def test_series_well_below_limit():
 
 
 def test_two_sums_below_limit_are_not_a_scheme():
-    assert "Дробление" not in kinds([(f"2026-02-01 1{h}:00:00", "A", "X", 49900) for h in range(2)])
+    assert "Дробление" not in kinds([(f"2026-02-01 1{h}:00:00", "A", "X", 49900) for h in range(2)]
+                                    + [("2026-02-02 10:00:00", "B", "X", 7000)])
 
 
 def test_slow_split_is_found():

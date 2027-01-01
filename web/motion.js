@@ -21,7 +21,7 @@ function living(scene, label) {
     pen.setTransform(scale, 0, 0, scale, 0, 0);
   }
   function once(t) {
-    if (!c || theme !== document.documentElement.dataset.theme) { theme = document.documentElement.dataset.theme; c = paint(box); }
+    if (!c || !c.ink || theme !== document.documentElement.dataset.theme) { theme = document.documentElement.dataset.theme; c = paint(box); }
     pen.clearRect(0, 0, size.w, size.h);
     target = scene(pen, { ...size, t, mouse, c }) || null;
     hint.textContent = target && mouse.on ? target.text : label;

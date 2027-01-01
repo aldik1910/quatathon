@@ -93,15 +93,22 @@ def last_link(pause, share=0.95):
 def test_one_more_minute_does_not_hide_chain():
     """Раньше при паузе 181 минута оценка падала с 80 до 0."""
     assert last_link(170) >= 70 and last_link(181) >= 70
-    points = [last_link(pause) for pause in (170, 240, 360, 540, 700)]
+    life = [f"L{a}{d},2026-01-1{d} 12:00:00,{a},SHOP,5000,mobile,Актобе,500" for a in "BCDE" for d in range(1)]
+    points = [scored(life + chain(pause, 0.95)).transactions.set_index("transaction_id").loc["C2", "risk_score"]
+              for pause in (170, 240, 360, 540, 700)]
     assert points == sorted(points, reverse=True) and points[-1] < 70
+
+
+def test_empty_accounts_do_not_hide_by_waiting():
+    """Посредники без других операций: пауза в двое суток схему не прячет, а в четверо это уже не цепочка."""
+    assert last_link(60 * 48) >= 70 and last_link(60 * 96) < 70
 
 
 def test_spread_to_many_people():
     rows = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},99000,mobile,Актобе,500" for i in range(5)]
     result = scored(rows)
     assert (result.transactions.tail(5)["risk_score"] >= 70).all()
-    assert [scheme.kind for scheme in result.schemes] == ["Дробление"]
+    assert [scheme.kind for scheme in result.schemes] == ["Раздача"]
 
 
 def test_equal_salary_is_not_high_risk():
@@ -124,12 +131,13 @@ def test_scatter_to_new_people():
 
 
 def test_scatter_ignores_usual_payments():
-    """Тем же людям уже платили, частей мало или суммы для счёта обычные: это не раздача."""
+    """Тем же людям уже платили, частей мало или суммы выросли несильно, а у получателей есть и другие операции: это не раздача."""
     known = [f"K{i},2026-01-2{i} 10:00:00,A,R{i},5000,mobile,Актобе,500" for i in range(5)]
     again = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(5)]
     few = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},45000,mobile,Актобе,500" for i in range(3)]
     usual = [f"D{i},2026-02-01 1{i}:00:00,A,R{i},21000,mobile,Актобе,500" for i in range(5)]
-    for rows in (known + again, few, usual):
+    lived = [f"L{i},2026-02-02 1{i}:00:00,R{i},SHOP,3000,card,Актобе,500" for i in range(5)]
+    for rows in (known + again, few + lived, usual + lived):
         assert not scored(rows).schemes
 
 

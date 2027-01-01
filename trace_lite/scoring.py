@@ -37,8 +37,8 @@ def combine(signals: list[Signal]) -> tuple[int, list[str]]:
     return score, [s.text for s in ordered[:3]] or [NO_SIGNS]
 
 
-def analyze(df: pd.DataFrame) -> Analysis:
-    findings = run_rules(df)
+def analyze(df: pd.DataFrame, without: tuple = ()) -> Analysis:
+    findings = run_rules(df, without=without)
 
     transactions = df.copy()
     results = [combine(findings.transactions.get(i, [])) for i in df["transaction_id"]]

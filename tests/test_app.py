@@ -203,3 +203,9 @@ def test_forgotten_file_is_sent_again(client):
     asked = json.dumps({"file": file, "case": case, "note": "Проверил"})
     assert again("report", asked=asked).data.startswith(b"%PDF")
     assert again("paths", {"file": file}, csv=content[:-50]).status_code == 410
+
+
+def test_self_check_shows_the_same_signs_as_the_proof(client):
+    """Медленная цепочка это часть «Цепочки посредников»: на странице «Проверка» названия в двух списках совпадают."""
+    shown = {line["kind"]: line["planted"] for line in client.get("/api/check").get_json()["schemes"]}
+    assert set(shown) == {sign["name"] for sign in client.get("/api/signs").get_json()["signs"]} and shown["Цепочка посредников"] == 80

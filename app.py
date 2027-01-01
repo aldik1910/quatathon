@@ -17,6 +17,7 @@ from threading import Lock
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug import serving
 
+from trace_lite.advice import advice_lines, advise, first_signal, live
 from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases
 from trace_lite.crypto import study
@@ -24,10 +25,12 @@ from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_aren
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
 from trace_lite.loader import DataError, load_csv
-from trace_lite.quality import check
+from trace_lite.proof import FILE as PROOF
+from trace_lite.quality import check, check_honest
 from trace_lite.report import make_file_report, make_report
-from trace_lite.rules import BIG_AMOUNT
+from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
+from trace_lite.search import MAX_QUESTION, answer
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
@@ -61,6 +64,8 @@ class Workspace:
         self.scores = dict(zip(self.accounts["account"], self.accounts["risk_score"]))
         self.groups = build_groups(self.tx, self.cases, self.scores)
         self.drafts = {}
+        self.context = Context(self.tx)
+        self.advice = {case.key: advise(self.context, case) for case in self.cases}
 
     def rows(self, tx_ids):
         return self.tx[self.tx["transaction_id"].isin(tx_ids)]
@@ -73,6 +78,17 @@ class Workspace:
         rows = self.rows(tx_ids)
         graph = build_graph(rows)
         return {**describe(graph, layout_flow(graph), self.accounts), "steps": money_steps(rows)}
+
+    def case_advice(self, case) -> dict:
+        """Факты к делу. Когда пришёл бы сигнал, считаем только для открытого дела и один раз."""
+        advice = self.advice[case.key]
+        if "signal" not in advice:
+            advice["signal"] = first_signal(self.tx, self.context, case)
+        return advice
+
+    @cached_property
+    def live(self) -> dict:
+        return live(self.tx, self.context, self.cases)
 
     @cached_property
     def arena(self):
@@ -176,7 +192,8 @@ def as_json(work: Workspace) -> Response:
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
         big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS,
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
-                "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat()}
+                "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
+                "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"]}
                for c in work.cases],
         groups=[{"cases": [c.key for c in g.cases], "accounts": g.accounts,
                  "links": [{"account": link.account, "roles": link.roles} for link in g.links]}
@@ -205,7 +222,12 @@ def upload():
 def get_case():
     work, key = current(request.args.get("file")), request.args.get("key")
     case = next((c for c in work.cases if c.key == key), None) or abort(404, "Такого дела нет в этом файле.")
-    return jsonify(work.flow(case.tx_ids))
+    return jsonify(**work.flow(case.tx_ids), advice=work.case_advice(case))
+
+
+@app.route("/api/live", methods=["GET", "POST"])
+def get_live():
+    return jsonify(current(request.args.get("file")).live)
 
 
 @app.route("/api/paths", methods=["GET", "POST"])
@@ -289,6 +311,19 @@ def explain_account():
     return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note)
 
 
+@app.post("/api/ask")
+def ask_file():
+    """Вопрос своими словами: ИИ в крайнем случае помогает понять вопрос, а ищет и считает программа."""
+    asked = question()
+    text = asked.get("question")
+    if not isinstance(text, str) or not text.strip():
+        abort(400, "Напишите вопрос.")
+    if len(text) > MAX_QUESTION:
+        abort(400, f"Вопрос длиннее {MAX_QUESTION} знаков. Напишите короче.")
+    work = current(asked.get("file"))
+    return jsonify(answer(text, work.tx, work.cases, allowed=ai_allowed))
+
+
 def whole(asked: dict, name: str, low: int, high: int) -> int:
     value = asked.get(name)
     if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
@@ -350,7 +385,7 @@ def report():
     outcome = asked.get("outcome") if asked.get("outcome") in OUTCOMES else ""
     if "case" in asked:
         case = next((c for c in work.cases if c.key == asked["case"]), None) or abort(404, "Такого дела нет.")
-        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story], work.rows(case.tx_ids)
+        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story, *advice_lines(work.case_advice(case))], work.rows(case.tx_ids)
         graph = build_graph(rows)
         places = layout_flow(graph)
     else:
@@ -397,14 +432,24 @@ def get_results():
 @lru_cache(maxsize=1)
 def quality() -> dict:
     totals, table = check()
+    # Медленная цепочка это тот же признак, что и обычная: на странице они одной строкой
+    table["Схема"] = table["Схема"].replace("Медленная цепочка", "Цепочка посредников")
+    table = table.groupby("Схема", sort=False).sum().reset_index()
     return {**{name: float(value) for name, value in totals.items()},
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
-                        for kind, found, planted in table.itertuples(index=False)]}
+                        for kind, found, planted in table.itertuples(index=False)],
+            "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()]}
 
 
 @app.get("/api/check")
 def get_check():
     return jsonify(quality())
+
+
+@app.get("/api/signs")
+def get_signs():
+    """Зачем нужен каждый признак и почему такой порог. Посчитано заранее: python -m trace_lite.proof"""
+    return Response(PROOF.read_bytes(), mimetype="application/json")
 
 
 @app.errorhandler(400)
