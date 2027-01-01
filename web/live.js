@@ -76,7 +76,7 @@ function liveStage(data) {
       const line = y(value);
       if (line < 14 || line > tall - 40) continue;
       pen.globalAlpha = 0.25; pen.strokeStyle = colors.edge; pen.lineWidth = 1; pen.beginPath(); pen.moveTo(0, line); pen.lineTo(w, line); pen.stroke();
-      pen.globalAlpha = 0.9; pen.fillText(name, 8, line - 5);
+      pen.globalAlpha = 0.9; pen.fillText(name, 22, line - 5);
     }
     rows.forEach((row, i) => {
       const come = times[i] <= at;

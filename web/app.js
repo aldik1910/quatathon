@@ -160,9 +160,9 @@ function caseCard(item, current) {
 }
 function rowsTable(ids) {
   const rows = ids.map(id => state.byId.get(id)).sort((a, b) => a.timestamp.localeCompare(b.timestamp)).slice(0, PAGE_SIZE);
-  return h("div", {}, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Таблица операций" }, h("table", {}, h("thead", {}, h("tr", {},
+  return h("div", { class: "tx-list" }, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Таблица операций" }, h("table", {}, h("thead", {}, h("tr", {},
     ["Риск", "Операция", "Когда", "От кого", "Кому"].map(t => h("th", {}, t)), h("th", { class: "num" }, "Сумма"), h("th", {}, "Главная причина"))),
-    h("tbody", {}, rows.map(row => h("tr", {}, h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, row.transaction_id),
+    h("tbody", {}, rows.map(row => h("tr", { class: "tx" }, h("td", {}, badge(row.risk_score, true)), h("td", { class: "name" }, row.transaction_id),
       h("td", { class: "nowrap" }, inTable(row.timestamp)), h("td", { class: "name" }, accountLink(row.sender_account)),
       h("td", { class: "name" }, accountLink(row.receiver_account)), h("td", { class: "num" }, money(row.amount)), h("td", { class: "why" }, brief(row.reasons[0]))))))),
     ids.length > PAGE_SIZE ? h("p", { class: "mute small-text" }, `Показаны первые ${PAGE_SIZE} из ${number(ids.length)}.`) : null);
@@ -296,6 +296,13 @@ function numbersBand() {
 }
 
 /* Дела */
+/* Жёлтые операции делом не становятся, но сотрудник должен знать, что они есть */
+function mediumLink() {
+  const count = state.transactions.filter(row => row.risk_level === "средний").length;
+  return count ? h("button", { type: "button", class: "linkish medium-link", onclick: () => {
+    query = { ...query, view: "tx", levels: ["средний"], text: "", picked: null, shown: PAGE_SIZE }; go("risks");
+  } }, `Средний риск: ещё ${plural(count, "операция", "операции", "операций")}`) : null;
+}
 function casesPage(key) {
   const cases = state.byMoney ? [...state.cases].sort((a, b) => leftOf(b) - leftOf(a)) : state.cases;
   if (!cases.length) return simple("Дел нет", "Операций с высоким риском в этом файле не найдено. Средний риск смотрите в разделе «Операции».");
@@ -330,8 +337,8 @@ function casesPage(key) {
     const outcome = work.outcomes[item.key], inside = outcomeBox.contains(document.activeElement), pressed = inside && document.activeElement.textContent;
     const next = cases.find(c => c !== item && status(c) !== "Закрыто");
     outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)),
-      h("p", { class: "small-text mute hint", role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в PDF по делу и в общий отчёт.") : "Выберите вывод, и дело закроется само. С выводом «Нужны документы» оно останется в работе."),
-      outcome || status() !== state.statuses[0] ? h("div", { class: "row", style: "margin-top:12px" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
+      h("p", { class: "small-text mute hint" + (outcome ? "" : " first"), role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в отчёт PDF.") : "Дело закроется само, а с «Нужны документы» останется в работе."),
+      outcome || status() !== state.statuses[0] ? h("div", { class: "row" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
     if (inside) [...outcomeBox.querySelectorAll("button")].find(b => b.textContent === pressed)?.focus({ preventScroll: true });
   }
   drawDecision();
@@ -339,10 +346,11 @@ function casesPage(key) {
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar))), drawerScene(), true),
-    h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list), h("article", { class: "card detail", id: "detail" },
+    h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
       h("div", { class: "head" }, h("div", {}, h("h2", {}, item.kind, ownMark(item.kind)), KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null, h("p", {}, item.story), h("p", { class: "mute small-text" }, time), whyLink(item.kind), inGroup >= 0 ? h("p", {}, h("a", { class: "linkish", href: `#groups/${inGroup + 1}` }, `Связано с другими делами: группа ${inGroup + 1}`)) : null), scoreView(item.risk)),
       links, graph,
-      h("div", { class: "work" }, outcomeBox,
+      outcomeBox,
+      h("div", { class: "work" },
         h("div", {}, h("label", { class: "label", for: "note" }, "Заметка"), note, h("p", { class: "small-text mute hint" }, "Всё сохраняется в этом браузере и попадёт в PDF по делу."))),
       h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value }))),
       h("div", {}, h("h3", { style: "margin-bottom:8px" }, "Операции по порядку времени"), rowsTable(item.tx_ids))))));
@@ -648,15 +656,15 @@ function signCard(sign, opened) {
 }
 function signsView(data, chosen) {
   return h("div", { class: "stack signs" },
-    h("div", {}, h("h2", {}, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
+    h("div", {}, h("h2", { id: "why-points" }, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
     h("dl", { class: "card points" }, data.points.map(step => h("div", {}, h("dt", {}, step.points), h("dd", {}, h("b", {}, step.name), h("p", { class: "mute" }, step.why))))),
-    h("div", {}, h("h2", {}, "Зачем нужен каждый признак"), h("p", { class: "lead" }, "Мы выключали признаки по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
+    h("div", {}, h("h2", { id: "why-signs" }, "Зачем нужен каждый признак"), h("p", { class: "lead" }, "Мы выключали признаки по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
     h("div", { class: "card stack" }, h("h3", {}, "Помощь внутри дела"),
       h("ul", { class: "reasons" },
         h("li", {}, h("b", {}, "Успели бы остановить. "), `Мы проиграли файл кейса по порядку времени, без знания будущего. В ${data.advice.demo.early} из ${data.advice.demo.schemes} схем сигнал пришёл бы раньше последнего перевода.`),
         h("li", {}, h("b", {}, "Возможно, обычный перевод. "), `Из ${data.advice.honest[1]} честных дел, которые система подняла зря, отметку получили ${data.advice.honest[0]}. Из ${data.advice.schemes[1]} дел со схемами её ошибочно получили ${data.advice.schemes[0]}. Это наши придуманные файлы: если мошенник купит старый счёт с историей, отметка может ошибиться, поэтому баллы она не снижает.`))),
     data.signs.map(sign => signCard(sign, sign.name === chosen)),
-    h("div", { class: "card stack" }, h("h3", {}, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
+    h("div", { class: "card stack" }, h("h3", { id: "why-removed" }, "Что мы убрали"), h("p", { class: "mute" }, "Эти признаки не помогали выбрать, что проверять первым."),
       h("ul", { class: "reasons" }, data.removed.map(one => h("li", {}, h("b", {}, one.name + ". "), one.why)))));
 }
 function checkPage(chosen) {
@@ -689,7 +697,9 @@ function checkPage(chosen) {
   }
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
-    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()), result, signs));
+    h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Программа придумывает 20 файлов, прячет в них схемы и смотрит, сколько найдёт. Часть схем нарочно труднее, чем ожидают правила. Ниже видно, зачем нужен каждый признак и почему у него такой порог."), sieveScene()),
+    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
+      .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => place()?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }) }, name))), result, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
 

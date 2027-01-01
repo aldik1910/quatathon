@@ -172,7 +172,8 @@ function moneyGraph(data, options = {}) {
   function fit() {
     const room = area.clientWidth;
     if (!room) return;
-    const scale = Math.min(options.maxScale || 1.1, Math.max(options.minScale || 0.62, room / width)) * zoom;
+    const whole = room / width;   // чуть мельче, но целиком лучше, чем с обрезанным счётом у края
+    const scale = Math.min(options.maxScale || 1.1, whole >= 0.52 ? whole : Math.max(options.minScale || 0.62, whole)) * zoom;
     picture.setAttribute("width", width * scale);
     picture.setAttribute("height", height * scale);
   }

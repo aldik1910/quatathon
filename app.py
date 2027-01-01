@@ -432,6 +432,9 @@ def get_results():
 @lru_cache(maxsize=1)
 def quality() -> dict:
     totals, table = check()
+    # Медленная цепочка это тот же признак, что и обычная: на странице они одной строкой
+    table["Схема"] = table["Схема"].replace("Медленная цепочка", "Цепочка посредников")
+    table = table.groupby("Схема", sort=False).sum().reset_index()
     return {**{name: float(value) for name, value in totals.items()},
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
                         for kind, found, planted in table.itertuples(index=False)],

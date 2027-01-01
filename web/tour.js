@@ -16,7 +16,7 @@ function tourSteps() {
     { page: "risks", target: ".side", title: "Почему такая оценка", text: `Это операция ${row.transaction_id} из того же дела. У каждой оценки есть причины простыми словами, их считают правила, а не ИИ.`,
       before: () => { query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] }; } },
     { page: key, target: ".detail .actions", title: "Объяснение и отчёт", text: "ИИ коротко перескажет, что было на счёте. Отчёт скачивается в PDF: оценка, граф, операции и ваш вывод." },
-    { page: key, target: ".detail .work", title: "Решает человек", text: "Система только подсказывает, что проверить первым. Вывод делаете вы: подозрительно, всё в порядке или нужны документы." },
+    { page: key, target: ".detail .decision", title: "Решает человек", text: "Система только подсказывает, что проверить первым. Вывод делаете вы: подозрительно, всё в порядке или нужны документы." },
   ].filter(Boolean);
 }
 function startTour() {
