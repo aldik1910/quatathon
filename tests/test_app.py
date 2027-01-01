@@ -222,3 +222,19 @@ def test_quality_panel_counts_real_mistakes(client):
         wrong += int((analyze(honest.drop(columns="label")).transactions["risk_score"] >= 70).sum())
     assert data["hard"]["false"] == data["false"] + wrong
     assert data["hard"]["precision"] == data["hits"] / (data["hits"] + data["hard"]["false"])
+
+
+def test_two_people_open_one_case_at_once(monkeypatch):
+    """Второй человек открывает дело, пока для первого оно ещё считается. Половину фактов он получить не должен."""
+    work = app_module.Workspace((Path(app_module.ROOT) / "data" / "transactions.csv").read_bytes())
+    case, seen, count = work.cases[0], [], app_module.what_clears
+
+    def slow(*args):
+        if not seen:
+            seen.append(None)  # второй запрос приходит ровно посреди первого
+            seen.append(dict(work.case_advice(case)))
+        return count(*args)
+
+    monkeypatch.setattr(app_module, "what_clears", slow)
+    work.case_advice(case)
+    assert {"signal", "answers", "questions"} <= set(seen[1])

@@ -95,9 +95,10 @@ class Workspace:
         """Факты к делу. Когда пришёл бы сигнал, какой ответ клиента снял бы подозрение и что ему написать, считаем только для открытого дела и один раз."""
         advice = self.advice[case.key]
         if "signal" not in advice:
-            advice["signal"] = first_signal(self.tx, self.context, case)
-            advice["answers"] = what_clears(self.tx, self.context, case)
-            advice["questions"] = client_questions(self.context, case)
+            # Кладём всё сразу: иначе второй человек, открывший это же дело в эту секунду, получит половину фактов
+            advice.update({"signal": first_signal(self.tx, self.context, case),
+                           "answers": what_clears(self.tx, self.context, case),
+                           "questions": client_questions(self.context, case)})
         return advice
 
     @cached_property
