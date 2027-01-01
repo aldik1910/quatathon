@@ -28,6 +28,7 @@ from trace_lite.graph import build_graph, describe, layout_account, layout_flow,
 from trace_lite.loader import DataError, load_csv
 from trace_lite.proof import FILE as PROOF
 from trace_lite.quality import check, check_honest
+from trace_lite.lang import kazakh
 from trace_lite.report import make_file_report, make_report
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
@@ -263,6 +264,16 @@ def get_account():
                    tx_ids=work.account_rows(account)["transaction_id"].tolist())
 
 
+def lang() -> str:
+    """Язык открытой страницы: его присылает web/app.js."""
+    return "kk" if request.headers.get("X-Lang") == "kk" else "ru"
+
+
+def wording() -> dict:
+    """Чем переводить отчёт. Для русского ничего не нужно."""
+    return {"say": kazakh} if lang() == "kk" else {}
+
+
 def question() -> dict:
     """Запрос в виде JSON. Если страница приложила забытый файл, JSON лежит в поле формы."""
     try:
@@ -305,14 +316,14 @@ def explain_account():
     work, account = current(asked.get("file")), asked.get("account")
     if account not in work.scores:
         abort(404, "Такого счёта нет в этом файле.")
-    draft = work.drafts.get(account)
+    draft = work.drafts.get((account, lang()))
     if not draft:
         facts = work.facts(account)
         if asked.get("quick") and has_key():  # черновик по правилам готов сразу, лимит запросов к ИИ он не тратит
             return jsonify(text=by_rules(facts), by_ai=False, waiting=True, note="Пока это черновик по правилам сайта.")
-        draft = explain(facts) if ai_allowed() else Draft(by_rules(facts), False, "Слишком много запросов к ИИ подряд, поэтому справку собрали правила сайта.")
+        draft = explain(facts, lang=lang()) if ai_allowed() else Draft(by_rules(facts), False, "Слишком много запросов к ИИ подряд, поэтому справку собрали правила сайта.")
         if draft.by_ai and len(work.drafts) < MAX_DRAFTS:
-            work.drafts[account] = draft
+            work.drafts[account, lang()] = draft
     return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note, checked=draft.checked, fixed=draft.fixed)
 
 
@@ -323,7 +334,7 @@ def trap():
     work, account = current(asked.get("file")), asked.get("account")
     if account not in work.scores:
         abort(404, "Такого счёта нет в этом файле.")
-    found = lessons(work.facts(account))
+    found = lessons(work.facts(account), lang())
     return jsonify(traps=list({one["name"]: one for one in reversed(found)}.values())[::-1])  # на экране по одному примеру каждого вида
 
 
@@ -414,7 +425,7 @@ def report():
         places = layout_account(graph, account)
     levels = dict(zip(work.accounts["account"], work.accounts["risk_level"]))
     pdf = make_report(title, score, level(score), lines, rows.sort_values("timestamp"), graph, places,
-                      levels, status, note, outcome)
+                      levels, status, note, outcome, **wording())
     return Response(pdf, mimetype="application/pdf")
 
 
@@ -434,7 +445,7 @@ def get_summary():
     asked = question() if request.is_json or "asked" in request.form else request.args
     work = current(asked.get("file") or request.args.get("file"))
     name = str(asked.get("name") or request.args.get("name") or "")[:120]
-    pdf = make_file_report(name, work.tx, work.accounts, work.cases, work.warnings, known_decisions(asked.get("decisions"), work.cases))
+    pdf = make_file_report(name, work.tx, work.accounts, work.cases, work.warnings, known_decisions(asked.get("decisions"), work.cases), **wording())
     return Response(pdf, mimetype="application/pdf",
                     headers={"Content-Disposition": "attachment; filename=outflow-summary.pdf"})
 

@@ -45,7 +45,8 @@ def graph_picture(graph: nx.DiGraph, places: dict, levels: dict) -> io.BytesIO:
 
 
 def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.DataFrame,
-                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "", outcome: str = "") -> bytes:
+                graph: nx.DiGraph, places: dict, levels: dict, status: str = "", note: str = "", outcome: str = "", say=str) -> bytes:
+    """say переводит готовую фразу на язык страницы, сам отчёт собираем по-русски."""
     pdf = FPDF()
     pdf.add_font("Sans", "", FONTS / "DejaVuSans.ttf")
     pdf.add_font("Sans", "B", FONTS / "DejaVuSans-Bold.ttf")
@@ -55,7 +56,7 @@ def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.D
     def write(text, size=10, bold=False, color=INK, gap=2):
         pdf.set_font("Sans", "B" if bold else "", size)
         pdf.set_text_color(color)
-        pdf.multi_cell(0, size * 0.55, text, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, size * 0.55, say(text), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(gap)
 
     write("Outflow, отчёт для аналитика", 9, color="#596780")
@@ -64,24 +65,24 @@ def make_report(title: str, score: int, level: str, lines: list[str], rows: pd.D
     for line in lines:
         write(line)
     if status:
-        write(f"Статус: {status}", bold=True)
+        write(f"{say('Статус')}: {say(status)}", bold=True)
     if outcome:
-        write(f"Вывод аналитика: {outcome}", bold=True)
+        write(f"{say('Вывод аналитика')}: {say(outcome)}", bold=True)
     if note:
-        write(f"Заметка аналитика: {note}")
+        write(f"{say('Заметка аналитика')}: {note}")
     pdf.image(graph_picture(graph, places, levels), w=pdf.epw)
     pdf.ln(3)
 
     write("Операции по порядку времени", 11, bold=True)
     pdf.set_font("Sans", "", 7.5)
     pdf.set_text_color(INK)
-    with pdf.table(col_widths=(16, 26, 19, 19, 22, 10, 60), line_height=4.5, padding=1,
+    with pdf.table(col_widths=(16, 26, 19, 19, 22, 14, 56), line_height=4.5, padding=1,
                    text_align=("LEFT", "LEFT", "LEFT", "LEFT", "RIGHT", "RIGHT", "LEFT"),
                    headings_style=FontFace(emphasis="BOLD", fill_color="#eff6ff")) as table:
-        table.row(["Операция", "Время", "От кого", "Кому", "Сумма", "Риск", "Главная причина"])
+        table.row([say(name) for name in ("Операция", "Время", "От кого", "Кому", "Сумма", "Риск", "Главная причина")])
         for row in rows.head(MAX_ROWS).itertuples():
             table.row([row.transaction_id, f"{row.timestamp:%d.%m.%Y %H:%M}", row.sender_account,
-                       row.receiver_account, money(row.amount), str(row.risk_score), row.reasons[0]])
+                       row.receiver_account, money(row.amount), str(row.risk_score), say(row.reasons[0])])
     pdf.ln(3)
     if len(rows) > MAX_ROWS:
         write(f"Показаны первые {MAX_ROWS} операций из {len(rows)}.", 9)
@@ -95,15 +96,15 @@ MAX_CASES = 40
 MAX_ACCOUNTS = 15
 
 
-def day_picture(tx: pd.DataFrame) -> io.BytesIO:
+def day_picture(tx: pd.DataFrame, say=str) -> io.BytesIO:
     """Сколько операций было каждый день, красным те, что с высоким риском."""
     days = tx.assign(day=tx["timestamp"].dt.normalize(), high=tx["risk_score"] >= 70).groupby("day")
     all_ops, high = days.size(), days["high"].sum()
     figure = Figure(figsize=(9, 2.6), dpi=160)
     FigureCanvasAgg(figure)
     axes = figure.add_axes((0.06, 0.18, 0.92, 0.75))
-    axes.bar(all_ops.index, all_ops.values, color="#c9d5ea", width=0.8, label="все операции")
-    axes.bar(high.index, high.values, color=COLORS["высокий"], width=0.8, label="высокий риск")
+    axes.bar(all_ops.index, all_ops.values, color="#c9d5ea", width=0.8, label=say("все операции"))
+    axes.bar(high.index, high.values, color=COLORS["высокий"], width=0.8, label=say("высокий риск"))
     axes.tick_params(labelsize=7, colors=INK)
     axes.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%d.%m"))
     for side in ("top", "right"):
@@ -116,7 +117,7 @@ def day_picture(tx: pd.DataFrame) -> io.BytesIO:
 
 
 def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases: list,
-                     warnings: list[str], decisions: dict | None = None) -> bytes:
+                     warnings: list[str], decisions: dict | None = None, say=str) -> bytes:
     """Общий отчёт по всему файлу: сводка, выводы аналитика, уровни риска, найденные схемы, дела и рискованные счета."""
     pdf = FPDF()
     pdf.add_font("Sans", "", FONTS / "DejaVuSans.ttf")
@@ -128,7 +129,7 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
     def write(text, size=10, bold=False, color=INK, gap=2):
         pdf.set_font("Sans", "B" if bold else "", size)
         pdf.set_text_color(color)
-        pdf.multi_cell(0, size * 0.55, text, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, size * 0.55, say(text), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(gap)
 
     def table(widths, align, head, rows, size=8.5):
@@ -136,9 +137,9 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
         pdf.set_text_color(INK)
         with pdf.table(col_widths=widths, line_height=size * 0.6, padding=1, text_align=align,
                        headings_style=heading) as grid:
-            grid.row(head)
+            grid.row([say(name) for name in head])
             for row in rows:
-                grid.row([str(cell) for cell in row])
+                grid.row([say(str(cell)) for cell in row])
         pdf.ln(4)
 
     def section(text):
@@ -159,7 +160,7 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
     if warnings:
         section("Замечания к файлу")
         for text in warnings:
-            write(f"• {text}", 9)
+            write(f"• {say(text)}", 9)
 
     results = [decision_text(*(decisions or {}).get(case.key, ("", ""))) for case in cases]
     if cases:
@@ -179,7 +180,7 @@ def make_file_report(name: str, tx: pd.DataFrame, accounts: pd.DataFrame, cases:
           ["Риск", "Операций", "Доля", "Сумма", "Счетов"], rows)
 
     section("Операции по дням")
-    pdf.image(day_picture(tx), w=pdf.epw)
+    pdf.image(day_picture(tx, say), w=pdf.epw)
     pdf.ln(3)
 
     if cases:

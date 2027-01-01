@@ -40,6 +40,13 @@ def read(question, tx):
     ("сумма от 300 тысяч до 1 млн тенге", dict(min_amount=300_000, max_amount=1_000_000)),
     ("оплаты картой в Шымкенте", dict(channel="card", city="Шымкент")),
     ("кто получил больше всех денег", dict(show="receivers", sort="amount")),
+    ("50 мыңнан асатын түнгі аударымдар", dict(hour_from=0, hour_to=6, min_amount=50_000)),
+    ("ACC0188 ақшаның ең көбін кімге жіберді?", dict(account="ACC0188", side="sent", show="receivers", sort="amount")),
+    ("24 қарашадағы күдікті операциялар", dict(risk="высокий", date_from="2026-11-24", date_to="2026-11-24")),
+    ("ACC0060 қанша ақша алды?", dict(account="ACC0060", side="received", show="total")),
+    ("Қарағандыдағы 100 000 теңгеден көп аударымдар", dict(city="Караганда", min_amount=100_000)),
+    ("күндіз 100 мыңнан асатын аударымдар", dict(hour_from=12, hour_to=18, min_amount=100_000)),
+    ("ACC0188 шотынан кімге ақша жіберілді", dict(account="ACC0188", side="sent", show="receivers")),
     ("3 последних перевода ACC0188", dict(account="ACC0188", limit=3, sort="new")),
 ])
 def test_program_reads_simple_questions(demo, question, expected):
@@ -62,6 +69,31 @@ def test_numbers_come_from_the_file(demo):
 ])
 def test_honest_refusals(demo, question, words):
     assert words in search.answer(question, *demo)["text"]
+
+
+@pytest.mark.parametrize("question", ["самый подозрительный счёт", "Какой счёт проверить первым?", "с чего начать проверку", "ең күдікті шот қайсы?", "қай шотты бірінші тексеру керек"])
+def test_first_to_check_is_the_top_case(demo, question):
+    result = search.answer(question, *demo, ask=lambda *a: pytest.fail("это программа знает без ИИ"))
+    assert "дела 01" in result["text"] and demo[1][0].accounts[0] in result["text"] and result["tx_ids"] == demo[1][0].tx_ids
+
+
+def test_one_operation_by_its_number(demo):
+    for question in ("объясни T000367", "T000367", "почему t367 рискованная"):
+        text = search.answer(question, *demo)["text"]
+        assert "Риск 94 из 100" in text and "по кругу" in text and "дела 01" in text
+    assert "T009999 в этом файле нет" in search.answer("объясни T009999", *demo)["text"]
+
+
+def test_first_with_a_city_keeps_the_city(demo):
+    result = search.answer("самые подозрительные переводы в Алматы", *demo)
+    assert {"город Алматы", "высокий риск"} <= set(result["understood"])
+
+
+def test_model_risk_order_does_not_return_the_whole_file(demo, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    reply = json.dumps({"sort": "risk", "date_from": "2026-11-01", "date_to": "2026-11-30"})
+    result = search.answer("где тут самая жуть", *demo, ask=lambda *a: reply)
+    assert result["found"] == 101 and result["understood"] == ["высокий риск", "сначала рискованные"]
 
 
 def test_model_only_gives_conditions(demo, monkeypatch):

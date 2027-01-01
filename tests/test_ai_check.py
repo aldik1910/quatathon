@@ -23,13 +23,15 @@ def test_file_matches_code(demo):
     saved = json.loads(ai_check.FILE.read_text(encoding="utf-8"))
     tx, cases, every, marked = demo
     assert saved["version"] == ai_check.version() and saved["guard"] == ai_check.guard(every) and len(every) == 30
+    assert saved["guard_kk"] == ai_check.guard(every, "kk") and [one["alone"] for one in saved["questions_kk"]] == ai_check.without_ai(tx, cases, marked, ai_check.KAZAKH)
     assert [one["alone"] for one in saved["questions"]] == ai_check.without_ai(tx, cases, marked) and len(saved["questions"]) == 30
     assert app_module.app.test_client().get("/api/ai-check").get_json() == saved
 
 
-def test_planted_errors_are_caught(demo):
+@pytest.mark.parametrize("lang", ["ru", "kk"])
+def test_planted_errors_are_caught(demo, lang):
     for facts in demo[2]:
-        for one in ai_check.lessons(facts):
+        for one in ai_check.lessons(facts, lang):
             assert not one["good_verdict"] and one["bad_verdict"] and one["good"] != one["bad"], one
             assert "[" not in one["bad_verdict"] and one["wrong"] in one["bad"]
 
@@ -64,6 +66,27 @@ def test_facts_are_about_right_person(demo, account, text, good):
     assert (not verdict) is good, verdict
 
 
+@pytest.mark.parametrize("account, text, good", [
+    ("ACC0188", "T000768 операциясында ACC0005 шотынан ACC0188 шотына 207 700 ₸ түсті.", True),
+    ("ACC0188", "T000768 операциясында ACC0188 шотынан ACC0005 шотына 207 700 ₸ жіберілді.", False),
+    ("ACC0188", "T000768 операциясында ACC0188 шотына ACC0005 шотынан 207 700 ₸ түсті.", True),
+    ("ACC0188", "T000768 операциясында ACC0005 шотынан ACC0188 шотына 214 000 ₸ түсті.", False),
+    # Фраза из настоящего ответа Gemini: новым получатель бывает для отправителя, а не сам по себе
+    ("ACC0027", "T000507: ACC0069 алушысы бұрын-соңды аударым жасамаған жаңа тұлға болып табылады.", False),
+    ("ACC0027", "T000507: жіберуші бұл алушыға бұрын ақша аудармаған.", True)])
+def test_kazakh_facts(demo, account, text, good):
+    verdict = ai_check.recheck(demo[2], {account: {"text": text}})[account]
+    assert (not verdict) is good, verdict
+
+
+def test_kazakh_ne_is_not_denial(demo):
+    """«Не болды» это «что было», а «емес» и русское «не» по-прежнему честно не понимаем."""
+    ask = lambda text: search.answer(text, demo[0], demo[1], allowed=lambda: False)
+    assert ask("13 қарашада не болды, қауіптілерін көрсет")["understood"] == ["высокий риск", "13.11"]
+    for text in ("түнгі емес аударымдар", "переводы не больше 100 тысяч", "не ночные переводы"):
+        assert not ask(text)["understood"]
+
+
 def test_question_keeps_direction(demo, monkeypatch):
     """Код стоит на месте счёта, а направление не теряется, даже если модель перепутала поля."""
     monkeypatch.setenv("GEMINI_API_KEY", "test")
@@ -74,9 +97,18 @@ def test_question_keeps_direction(demo, monkeypatch):
     got = search.answer("кто закинул денег на ACC0223", demo[0], demo[1], ask=ask({"partner": "[С1]", "show": "senders"}))
     assert got["by_ai"] and got["found"] == 1 and got["people"][0]["account"] == "ACC0217"
     search.answer("кто закинул с ACC0217 на ACC0223, а потом опять на acc223", demo[0], demo[1], ask=ask({"account": "[С1]", "partner": "[С2]"}))
-    lost = search.answer("24 қарашадағы күдікті операциялар", demo[0], demo[1], ask=ask({"date_from": "2026-11-24", "date_to": "2026-11-24"}))
+    lost = search.answer("24 қарашадағы күдікті дүниелер", demo[0], demo[1], ask=ask({"date_from": "2026-11-24", "date_to": "2026-11-24"}))
     assert lost["by_ai"] and "высокий риск" in lost["understood"]   # слово «күдікті» программа прочитала сама
     assert "денег на [С1]" in seen[0] and "с [С1] на [С2], а потом опять на [С2]" in seen[1] and "223" not in "".join(seen)
+
+
+def test_broken_reply_is_asked_again(demo, monkeypatch):
+    """Оборванный ответ модели переспрашиваем один раз, потом честно говорим, что не поняли."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    replies = iter(['{"min_amo', '{"min_amount": 500000}', "нет", "нет"])
+    ask = lambda *args: next(replies)
+    assert search.answer("операции дороже полмиллиона", demo[0], demo[1], ask=ask)["found"] == 18
+    assert "Не получилось понять" in search.answer("операции дороже полмиллиона", demo[0], demo[1], ask=ask)["text"] and not list(replies)
 
 
 def test_first_measure_is_kept(demo):
@@ -85,6 +117,14 @@ def test_first_measure_is_kept(demo):
     data = ai_check.build({"version": "старая", "ai": old})
     assert data["ai"] is None and data["first"]["missed"] == ["ACC0066"]
     assert ai_check.build({**data, "ai": {"date": "2027-01-02"}})["first"] == data["first"]
+
+
+def test_old_score_is_kept(demo):
+    """Вопросы спрашиваем заново все, а прошлый счёт остаётся на странице."""
+    old = {"date": "2027-01-01", "drafts": {}, "questions": {"а": {"right": True}, "б": {"right": False}}}
+    data = ai_check.build({"version": ai_check.version(), "ai": old})
+    assert data["past"] == [{"date": "2027-01-01", "right": 1, "asked": 2}] and data["ai"]["questions"] == {}
+    assert ai_check.build(data)["past"] == data["past"]
 
 
 def test_model_gets_advice_without_names(demo, monkeypatch):

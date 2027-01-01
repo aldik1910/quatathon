@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 from .cases import Case
+from .lang import CITY_IN_KAZAKH
 from .rules import money, plural
 from .scoring import NO_SIGNS, level
 
@@ -34,17 +35,18 @@ RETRY_BEFORE = 10     # исправить ответ просим, только
 MAX_TOKENS = 4000     # вместе с размышлениями модели
 MAX_OPERATIONS = 8
 MAX_CASES = 5
-ACCUSING = re.compile(r"\w*(?:винов|мошенник|преступник|заблокир|заморо[зж]|арест)\w*", re.IGNORECASE)
+ACCUSING = re.compile(r"\w*(?:винов|мошенник|преступник|заблокир|заморо[зж]|арест|кінәлі|алаяқ|қылмыс|\bұры\b|бұғатта|қамауға)\w*", re.IGNORECASE)
 # В признаках новым бывает только получатель. Если модель назвала новым отправителя, она перепутала стороны
 NEW_SENDER = re.compile(r"отправител\w*(?:\s+(?:является|был|была|оказался|оказалась|тоже|также|[-–—]))*\s+нов\w*\b(?!\s+получател)"
-                      r"|\bнов\w*\s+отправител", re.IGNORECASE)
+                      r"|\bнов\w*\s+отправител|\bжаңа\s+жіберуші|\bжіберуші\w*\s+(?:де\s+)?жаңа\b(?!\s+алушы)", re.IGNORECASE)
 CODE = re.compile(r"\[[СО]\d+\]")
 AMOUNT = re.compile(r"\d{1,3}(?:\s\d{3})+(?!\d)|\d+")
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 CLOCK = re.compile(r"\b0?(\d{1,2}:\d{2})\b")
-TIMES = re.compile(r"\bв\s+(\d+)\s+раз")
+TIMES = re.compile(r"(?:\bв\s+(?=\d+\s+раз)|\b(?=\d+\s+есе))(\d+)")
 # Чья это обычная сумма. «Обычный счёт [С1]» и «обычно [С1] платит из Астаны» это о другом
 USUAL = re.compile(r"(?:обычн(?!о\b|\w*\s+сч[её]т)\w*(?:\s+(?!на\b)\w+){0,3}|обычно\s+(?:у|для)(?:\s+\w+)?)\s+(\[С\d+\])", re.IGNORECASE)
+USUAL_KAZAKH = re.compile(r"(\[С\d+\])\s+(?:шотындағы|шотының|үшін)\s+(?:\w+\s+)?әдеттегі", re.IGNORECASE)
 SENT_TO = re.compile(r"(\[С\d+\])\s+(?:отправил|перев[её]л|перечислил)\w*[^.;]*?\s(?:на|для|счёту|счету)\s+(?:счёт\s+|счет\s+)?(\[С\d+\])", re.IGNORECASE)
 GOT_FROM = re.compile(r"(\[С\d+\])\s+получил\w*[^.;]*?\sот\s+(?:счёта\s+|счета\s+)?(\[С\d+\])", re.IGNORECASE)
 # Сумма, названная прямо у операции: «[О1] на 5 000 ₸», «5 000 ₸ ([О1])», «в операции [О1] [С1] отправил 5 000 ₸»
@@ -57,9 +59,15 @@ _DID = r"(?:соверш[аи]л|сделал|делал|инициировал|
 DID = (re.compile(_DID + r"\s+(?:ли\s+)?(?:(?:владел|клиент)\w*\s+)?(?:сч[её]т\w*\s+)?(?P<who>\[С\d+\])\s+(?:\w+\s+){0,2}(?P<code>\[О\d+\])", re.IGNORECASE),
        re.compile(r"(?P<who>\[С\d+\])[^.;\[]{0,30}?\s" + _DID + r"\s+(?:\w+\s+){0,3}(?P<code>\[О\d+\])", re.IGNORECASE))
 FIRST_DID = re.compile(r"перв\w+\s+отправител\w+(?P<who>\s+\[С\d+\])?[^.;\[]*?\s" + _DID + r"[^.;\[]*?(?P<code>\[О\d+\])", re.IGNORECASE)
-LIVED = re.compile(r"полугод|\b(?:обычн|стар)\w*\s+сч[её]т", re.IGNORECASE)   # факт «обычный счёт» в пользу клиента
+LIVED = re.compile(r"полугод|\b(?:обычн|стар)\w*\s+сч[её]т|жарты жыл|алты ай|\b(?:кәдімгі|қарапайым|ескі)\s+шот", re.IGNORECASE)   # факт «обычный счёт» в пользу клиента
+FIRST = re.compile(r"\bперв|\bалғашқы|\bбірінші", re.IGNORECASE)
+# По-казахски сторону показывает окончание: «[С1] шотынан» это с него, «[С2] шотына» на него
+KAZAKH_SIDE = re.compile(r"(\[С\d+\])\s+шот(ынан|ына|ы)\b")
+KAZAKH_OPERATION = re.compile(r"(\[О\d+\])\s+операция\w*(?:\s+(?:бойынша|арқылы))?[^,;\[]*$", re.IGNORECASE)
+# «Новый получатель» значит, что ему не платил этот отправитель, а не что он сам никому не платил
+IDLE_RECEIVER = re.compile(r"\bалушы(?:сы)?\b[^.;]{0,30}?\bбұрын\S*\s+(?:\w+\s+){0,2}аударым жасама", re.IGNORECASE)
 CITIES = re.compile(r"из города (\w+), а обычно .* из города (\w+)\.")
-RECEIVER = re.compile(r"получател\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
+RECEIVER = re.compile(r"(?:получател|алушы)\w*\s+(?:счёт\w*\s+|счет\w*\s+)?(\[С\d+\])", re.IGNORECASE)
 
 RULES = """Ты помогаешь аналитику банка. По готовым признакам напиши короткую справку о счёте на русском языке.
 
@@ -79,6 +87,21 @@ RULES = """Ты помогаешь аналитику банка. По гото�
 - Обычными и давними называй только те счета, которые так названы в подсказке.
 - Никого не обвиняй и не предлагай ограничивать счёт. Слов «мошенник», «виновен», «преступник» и «заблокировать» в справке быть не должно, даже о других людях. Решение принимает аналитик.
 - Не больше 120 слов."""
+
+# Казахская справка: правила те же, но слова для проверки ответа другие
+KAZAKH = """
+
+Жауапты тек қазақ тілінде жаз: сауатты, қысқа, қарапайым сөздермен. Напиши ответ только на грамотном казахском языке. Дополнительные правила:
+- Слова: перевод это «аударым», счёт «шот», отправитель «жіберуші», получатель «алушы», риск «тәуекел», схема «схема».
+- Падеж ставь у слова «шот», а не у кода: «[С1] шотынан», «[С2] шотына», «[О1] операциясында».
+- «В N раз выше обычной» пиши как «әдеттегіден N есе көп».
+- «Получатель новый» пиши как «жіберуші бұл алушыға бұрын ақша аудармаған». Не пиши, что сам получатель раньше не делал переводов.
+- Деньги пришли на счёт: «шотына түсті». Деньги ушли со счёта: «шотынан жіберілді». Не называй входящий перевод исходящим.
+- «Обычный счёт» пиши как «кәдімгі шот», «первый отправитель» как «алғашқы жіберуші».
+- Каждую операцию называй отдельно, без диапазонов вроде «[О1]–[О5]».
+- Справку читает аналитик, а не владелец счёта: не пиши «шотыңыз» и «сіздің».
+- Названия схем: Цепочка посредников «Делдалдар тізбегі», Кольцо «Шеңбер», Разделили и собрали «Бөліп, қайта жинау», Сбор и вывод «Жинап, шығарып алу», Ночная серия «Түнгі серия», Дробление «Бөлшектеу», Раздача «Тарату», Карта в двух городах «Екі қаладағы карта», Необычная сумма «Әдеттен тыс сома»."""
+ONLY_KAZAKH = re.compile(r"[әғқңөұүһі]", re.IGNORECASE)
 
 
 @dataclass
@@ -229,12 +252,12 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
         for found in (match for pattern in DID for match in pattern.finditer(sentence)):
             if found["code"] in rows and found["who"] != codes.code["С", rows[found["code"]].sender_account]:
                 return f"операцию {found['code']} сделал не {found['who']}"
-        wrong = _wrong_person(sentence, facts, codes, rows)
+        wrong = _wrong_in_kazakh(sentence, codes, rows, pairs) or _wrong_person(sentence, facts, codes, rows)
         if wrong:
             return wrong
         named = [code for code in dict.fromkeys(CODE.findall(sentence)) if code in rows]
         senders = {codes.code["С", rows[code].sender_account] for code in named or rows}
-        if set(USUAL.findall(sentence)) - senders:
+        if {*USUAL.findall(sentence), *USUAL_KAZAKH.findall(sentence)} - senders:
             return "обычная сумма приписана не отправителю"
         if not named:
             continue
@@ -254,6 +277,40 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     return ""
 
 
+def _kazakh_sides(sentence: str) -> list[tuple]:
+    """Кто кому платил в казахском предложении: отправитель, получатель, начало и конец этой части."""
+    found, pairs, i = list(KAZAKH_SIDE.finditer(sentence)), [], 0
+    while i + 1 < len(found):
+        one, two = found[i], found[i + 1]
+        kinds, between = (one[2], two[2]), sentence[one.end():two.start()]
+        if kinds == ("ынан", "ына") or kinds == ("ы", "ына") and "," not in between:
+            pairs.append((one[1], two[1], one.start(), two.end()))
+        elif kinds in (("ына", "ынан"), ("ы", "ынан")) and "," not in between and not (i + 2 < len(found) and found[i + 2][2] == "ына"):
+            pairs.append((two[1], one[1], one.start(), two.end()))
+        else:
+            i += 1
+            continue
+        i += 2
+    return pairs
+
+
+def _wrong_in_kazakh(sentence: str, codes: Codes, rows: dict, known: set) -> str:
+    """Те же ошибки, что и в русском ответе: стороны, получатель и сумма операции."""
+    for sender, receiver, start, end in _kazakh_sides(sentence):
+        if (receiver, sender) in known and (sender, receiver) not in known:
+            return "в ответе перепутаны отправитель и получатель"
+        operation = KAZAKH_OPERATION.search(sentence[:start])
+        if operation and operation[1] in rows:
+            row = rows[operation[1]]
+            if (sender, receiver) != (codes.code["С", row.sender_account], codes.code["С", row.receiver_account]):
+                return f"счёт не тот, что в операции {operation[1]}"
+            after = re.match(r"\s*(?:\d[\d\s]*₸)?", sentence[end:])[0]
+            sums = re.findall(r"(\d[\d\s]*)₸", CODE.sub(";", sentence[operation.end(1):end]) + after)
+            if len(sums) == 1 and _numbers(sums[0]) != _numbers(money(row.amount)):
+                return f"сумма не относится к операции {operation[1]}"
+    return "новым назван не тот счёт" if IDLE_RECEIVER.search(sentence) else ""
+
+
 def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
     """Подсказка говорит о первом отправителе и об обычных счетах. Не приписал ли ИИ эти слова кому-то другому."""
     advice, owner = [facts["advice"][case.key] for case in facts["cases"] if case.key in facts["advice"]], codes.code["С", facts["account"]]
@@ -266,10 +323,10 @@ def _wrong_person(sentence: str, facts: dict, codes: Codes, rows: dict) -> str:
         known = {codes.code["С", name] for one in advice for name in one["lived"]} | {codes.code["С", name] for one in advice for text in one["good"] for name in re.findall(r"\w+", text) if ("С", name) in codes.code}
         if used - known - firsts - {owner}:
             return "обычным назван счёт, о котором это не известно"
-    if owner not in firsts and not used & firsts and not re.search(r"\bперв", sentence, re.IGNORECASE):
+    if owner not in firsts and not used & firsts and not FIRST.search(sentence):
         for one in advice:
             for cities in (found.groups() for found in map(CITIES.search, one["bad"]) if found):
-                if all(city[:-1].lower() in sentence.lower() for city in cities):
+                if all(city[:-1].lower() in sentence.lower() or CITY_IN_KAZAKH.get(city, city).lower() in sentence.lower() for city in cities):
                     return "город первого отправителя приписан другому счёту"
     return ""
 
@@ -352,20 +409,28 @@ def has_key() -> bool:
     return bool(os.environ.get(KEY, "").strip())
 
 
-def explain(facts: dict, ask=ask_model) -> Draft:
+def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
     draft = by_rules(facts)
     if not has_key():
         return Draft(draft, False, "Ключ ИИ не подключён, поэтому справку собрали правила сайта.")
+    if lang == "kk" and ask is ask_model:
+        def ask(text):
+            return ask_model(text, RULES.replace(" на русском языке", "") + KAZAKH)
     codes = Codes()
     text = _facts(facts, codes)
+
+    def check(answer: str) -> str:
+        if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
+            return "ответ не на казахском"
+        return problem(answer, text, codes) or mixed_up(answer, facts, codes)
     started, first, refused = time.monotonic(), "", ""
     try:
         answer = ask(text)
-        wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
+        wrong = check(answer)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
             first, refused = wrong, codes.show(CODE.sub(lambda code: code.group() if code.group() in codes.real else "?", answer))
             answer = ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки.")
-            wrong = problem(answer, text, codes) or mixed_up(answer, facts, codes)
+            wrong = check(answer)
     except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")
         reason = REFUSALS.get(getattr(error, "code", None), "ИИ сейчас не отвечает")

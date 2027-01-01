@@ -14,27 +14,33 @@ import pandas as pd
 
 from .assistant import ask_model, has_key
 from .cases import Case
+from .lang import CITY_IN_KAZAKH
 from .rules import money, plural
 
 MAX_QUESTION = 300
 MAX_SHOWN = 50       # столько операций отдаём на экран, считаем всегда по всем
-MONTHS = ("январ", "феврал", "март", "апрел", "ма[йя]", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр")
-CHANNELS = {"card": ("карт", "картой"), "mobile": ("приложени|мобильн|телефон", "в приложении"), "web": ("сайт|интернет", "на сайте"), "atm": ("банкомат", "в банкомате")}
-KINDS = {"Цепочка посредников": r"цепоч|посредник|тізбек", "Кольцо": r"кольц|по кругу|вернул\w* к отправител", "Разделили и собрали": r"разделил\w*(?: и собрал\w*)?",
-         "Сбор и вывод": r"сбор(?:ы|а)?(?: и вывод\w*)?\b|сборщик", "Ночная серия": r"ночн\w+ сери\w+", "Дробление": r"дроблен|ниже порога|под порог",
-         "Раздача": r"раздач", "Карта в двух городах": r"дв\w+ город\w*", "Необычная сумма": r"необычн\w* сумм\w*"}
+MONTHS = ("январ|қаңтар", "феврал|ақпан", "март|наурыз", "апрел|сәуір", "ма[йя]|мамыр", "июн|маусым", "июл|шілде", "август|тамыз", "сентябр|қыркүйек", "октябр|қазан", "ноябр|қараша", "декабр|желтоқсан")
+CHANNELS = {"card": ("карт", "картой"), "mobile": ("приложени|мобильн|телефон|қосымша", "в приложении"), "web": ("сайт|интернет", "на сайте"), "atm": ("банкомат", "в банкомате")}
+KINDS = {"Цепочка посредников": r"цепоч|посредник|тізбек", "Кольцо": r"кольц|шеңбер|по кругу|вернул\w* к отправител", "Разделили и собрали": r"бөліп,? қайта жина|разделил\w*(?: и собрал\w*)?",
+         "Сбор и вывод": r"жинап,? шығар|сбор(?:ы|а)?(?: и вывод\w*)?\b|сборщик", "Ночная серия": r"ночн\w+ сери\w+|түнгі серия", "Дробление": r"дроблен|бөлшекте|ниже порога|под порог",
+         "Раздача": r"раздач|тарату", "Карта в двух городах": r"дв\w+ город\w*|екі қала", "Необычная сумма": r"необычн\w* сумм\w*|әдеттен тыс сома"}
 RISKS = {"высокий": "высокий риск", "средний": "средний риск", "низкий": "низкий риск"}
 SHOWS = ("list", "total", "receivers", "senders")
 SORTS = {"amount": "сначала крупные", "new": "сначала последние", "old": "сначала первые", "risk": "сначала рискованные"}
 NOT_IN_FILE = re.compile(r"\bзовут|\bимя\b|\bимена\b|фамили|паспорт|\bиин\b|номер телефона|\bадрес|\bбаланс|\bостат(?:ок|ка)|зарабатыва|"
-                         r"\bаты кім|за что (?:он |она )?(?:заплатил|платил)|назначени\w+ платеж")
-BLAME = re.compile(r"мошенни|винов|преступ|\bукрал|\bвор\b|алаяқ")
-NEGATION = re.compile(r"\b(?:не|кроме|без|исключая|емес)\b")
+                         r"\bаты(?:-жөні)? кім|\bесімі|мекенжай|\bжсн\b|за что (?:он |она )?(?:заплатил|платил)|назначени\w+ платеж")
+BLAME = re.compile(r"мошенни|винов|преступ|\bукрал|\bвор\b|алаяқ|кінәлі|қылмыскер")
+# По-казахски «не болды» значит «что было», это не отрицание
+NEGATION = re.compile(r"\b(?:не(?! (?:бол(?:ды|ған|ып)|істе(?:ді|ген)|үшін)\b)|кроме|без|исключая|емес|басқа|қоспағанда)\b")
 WHY = re.compile(r"\bпочему\b|\bобъясни|\bнеге\b|түсіндір")
+# «Какой счёт самый подозрительный» и «что проверить первым»: отвечаем верхним делом, а не списком всех операций
+FIRST = re.compile(r"\bсам\w+ (?:подозрит|рискован|опасн|странн|срочн)\w*|\b(?:проверить|проверять|смотреть|посмотреть|разобрать|разбирать) (?:в первую очередь|перв\w+|сначала)|"
+                   r"\b(?:перв\w+|сначала|в первую очередь) (?:\w+ )?(?:проверить|проверять|смотреть|посмотреть|разобрать)|\bс (?:чего|какого \w+) (?:\w+ )?нач\w+|"
+                   r"\bең (?:күдікті|қауіпті|тәуекелі\w* жоғары)|\bбірінші (?:\w+ )?(?:тексер|қара)\w*|\bнеден баста\w*")
 # Слова без условий: если кроме них ничего не осталось, вопрос понят целиком
 FILLER = re.compile(r"\b(?:покажи\w*|показать|найди\w*|найти|дай\w*|выведи\w*|назови\w*|хочу|увидеть|посмотреть|мне|пожалуйста|все[хм]?|всю|всего|есть|ли|был[аои]?|были|какие|какой|какая|какую|каких|что|это|"
                     r"перевод\w*|операци\w*|транзакци\w*|покуп\w*|платеж\w*|оплат\w*|деньг\w*|денег|сумм\w*|тенге|тг|счет\w*|и|а|в|во|на|с|со|из|за|по|от|к|ко|у|для|о|об|через|где|когда|"
-                    r"котор\w+|файл\w*|сделан\w*|дел[аоу]?|схем\w*|посредник\w*|человек|люд\w+|город\w*|числа|года?|час\w*|шт|пришедш\w*|ушедш\w*|риск\w*|аударым\w*|көрсет\w*|барлық|ақша\w*|бар|ма|ба|қандай|шот\w*)\b|[^\w\s]")
+                    r"котор\w+|файл\w*|сделан\w*|дел[аоу]?|схем\w*|посредник\w*|человек|люд\w+|город\w*|числа|года?|час\w*|шт|пришедш\w*|ушедш\w*|риск\w*|аударым\w*|көрсет\w*|барлық|ақша\w*|бар|ма|ба|не бол(?:ды|ған)|қандай|қайсы\w*|қанша|шот\w*|теңге\w*|жасалған|болған|операциялар\w*|бойынша|туралы|үшін|дан|ден|нан|нен|да|де|та|те|ғы|гі|ақшаның|көбін)\b|[^\w\s]")
 
 RULES = """Ты переводишь вопрос аналитика банка о таблице переводов в условия поиска. Вопрос может быть на русском или казахском, с опечатками.
 Ответь только JSON с полями. Чего в вопросе нет, ставь null:
@@ -117,6 +123,8 @@ class Reader:
                 self.query.side = "sent"
             elif re.search(r"\bна$|\bк$|\bна счет$", before):
                 self.query.side = "received"
+            elif after := re.match(r" шот(ынан|ына)\b", self.text[found.end():]):
+                self.query.side = "sent" if after[1] == "ынан" else "received"
             self.text = self.text[:found.start()] + " " * len(found.group()) + self.text[found.end():]
 
     def dates(self):
@@ -154,7 +162,7 @@ class Reader:
             if int(found[1]) < int(found[2]) <= 24:
                 q.hour_from, q.hour_to = int(found[1]), int(found[2])
             return
-        for pattern, start, end in ((r"\bноч\w*|\bтүн\w*", 0, 6), (r"\bутр\w*", 6, 12), (r"\bднем\b", 12, 18), (r"\bвечер\w*", 18, 24)):
+        for pattern, start, end in ((r"\bноч\w*|\bтүн\w*", 0, 6), (r"\bутр\w*|\bтаңғы\b|\bтаңертең\w*", 6, 12), (r"\bднем\b|\bкүндіз\w*", 12, 18), (r"\bвечер\w*|\bкешк\w*", 18, 24)):
             if self.take(pattern):
                 q.hour_from, q.hour_to = start, end
                 return
@@ -162,6 +170,12 @@ class Reader:
     def amounts(self):
         number = r"(\d[\d ]*(?:[.,]\d+)?) ?(тыс\w*|к\b|млн|миллион\w*|мың)?(?: ?(?:тенге|тг|₸))?"
         q = self.query
+        # По-казахски сравнение стоит после числа: «50 мыңнан асатын», «100 000 теңгеден аз»
+        kazakh = r"(\d[\d ]*(?:[.,]\d+)?) ?(мың|млн|миллион)?(?:нан|нен|дан|ден|тан|тен)?(?: ?(?:теңге|тг|₸)(?:ден)?)? (?:{})\w*"
+        if found := self.take(kazakh.format("көп|артық|астам|аса|жоғары")):
+            q.min_amount = _value(found[1], found[2])
+        if found := self.take(kazakh.format("аз|төмен|кем")):
+            q.max_amount = _value(found[1], found[2])
         if found := self.take(rf"\b(?:от|между) {number} (?:до|и) {number}"):
             q.min_amount, q.max_amount = _value(found[1], found[2] or found[4]), _value(found[3], found[4])
             return
@@ -172,7 +186,7 @@ class Reader:
 
     def places(self):
         for city in sorted(self.tx["city"].dropna().unique()):
-            if self.take(rf"\b{re.escape(_stem(str(city)))}\w*"):
+            if self.take(rf"\b(?:{re.escape(_stem(str(city)))}|{CITY_IN_KAZAKH.get(city, re.escape(_stem(str(city))))})\w*"):
                 self.query.city = city
                 break
         present = set(self.tx["channel"].dropna())
@@ -186,25 +200,25 @@ class Reader:
             if self.take(rf"\b(?:{pattern})\w*"):
                 self.query.kind = kind
                 break
-        if self.take(r"\bсредн\w+ риск\w*"):
+        if self.take(r"\bсредн\w+ риск\w*|\bорташа тәуекел\w*|\bтәуекелі орташа"):
             self.query.risk = "средний"
-        elif self.take(r"\bнизк\w+ риск\w*"):
+        elif self.take(r"\bнизк\w+ риск\w*|\bтөмен тәуекел\w*|\bтәуекелі төмен"):
             self.query.risk = "низкий"
-        elif self.take(r"\bвысок\w+ риск\w*|\b(?:подозрит|рискован|опасн|күдікті)\w*|\bкрасн\w+"):
+        elif self.take(r"\bвысок\w+ риск\w*|\bжоғары тәуекел\w*|\bтәуекелі жоғары|\bтәуекелді|\b(?:подозрит|рискован|опасн|күдікті|қауіпті)\w*|\bкрасн\w+"):
             self.query.risk = "высокий"
 
     def shape(self):
         q = self.query
         if found := self.take(r"\bтоп[ -]?(\d+)|\b(\d+) (?=сам\w+|последн\w+|перв\w+|крупн\w+)"):
             q.limit, q.sort = int(found[1] or found[2]), "amount"
-        if self.take(r"\bсам\w+ (?:больш|крупн)\w*|\bкрупнейш\w*|\bкрупн\w*|\bбольше все\w+|\bмаксимальн\w*|\bең үлкен"):
+        if self.take(r"\bсам\w+ (?:больш|крупн)\w*|\bкрупнейш\w*|\bкрупн\w*|\bбольше все\w+|\bмаксимальн\w*|\bең (?:үлкен|ірі|көп|көб)\w*|\bірі\b"):
             q.sort = "amount"
         elif self.take(r"\bпоследн\w+|\bсоңғы"):
             q.sort = "new"
         elif self.take(r"\b(?:сам\w+ )?перв\w+|\bалғашқы"):
             q.sort = "old"
-        sent = r"\b(?:отправ\w*|перевел\w*|переводил\w*|переве\w*|ушл\w*|уход\w*|исходящ\w*|потратил\w*|платил\w*|жібер\w*)"
-        got = r"\b(?:получ\w*|пришл\w*|приход\w*|прислал\w*|входящ\w*|поступ\w*|скинул\w*|скидывал\w*|присыла\w*|перечисл\w*|алды)"
+        sent = r"\b(?:отправ\w*|перевел\w*|переводил\w*|переве\w*|ушл\w*|уход\w*|исходящ\w*|потратил\w*|платил\w*|жібер\w*|аударды|аударған)"
+        got = r"\b(?:получ\w*|пришл\w*|приход\w*|прислал\w*|входящ\w*|поступ\w*|скинул\w*|скидывал\w*|присыла\w*|перечисл\w*|алды|алған|түс(?:ті|кен)|келген)"
         if self.take(r"\bкто\b(?= (?:больше \w+ )?получ)|\bкому\b|\bкуда\b|\bполучател\w*|\bкімге"):
             q.show, q.side = "receivers", q.side or ("sent" if q.account else None)
             self.take(sent), self.take(got)
@@ -274,6 +288,10 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
     for name in ("risk", "kind", "city", "channel"):   # и слова из наших списков тоже
         if getattr(q, name) is None:
             setattr(q, name, getattr(sure, name))
+    if q.sort == "risk" and not q.risk and not q.kind:   # «рискованные сначала» это не весь файл, а высокий риск
+        q.risk = "высокий"
+    if q.date_from and q.date_to and q.date_from <= f"{first:%Y-%m-%d}" and q.date_to >= f"{last:%Y-%m-%d}":
+        q.date_from = q.date_to = None   # даты на весь файл ничего не отбирают
     return q
 
 
@@ -354,13 +372,33 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
     top = rows.iloc[0]
     if q.limit and q.limit < len(rows):
         rows = rows.head(int(max(1, q.limit)))
-        text = f"Показаны {plural(len(rows), 'перевод', 'перевода', 'переводов')} на {money(rows['amount'].sum())}. Всего подошло {answer['found']}."
+        text = f"{'Показан' if len(rows) == 1 else 'Показаны'} {plural(len(rows), 'перевод', 'перевода', 'переводов')} на {money(rows['amount'].sum())}. Всего подошло {answer['found']}."
     else:
         text = f"Нашлось: {total}."
     if len(rows) > 1:
         top = rows.loc[rows["amount"].idxmax()]
         text += f" Самый крупный {top.transaction_id}: {top.sender_account} отправил {money(top.amount)} на {top.receiver_account}."
     return {**answer, "text": text, "tx_ids": rows["transaction_id"].head(MAX_SHOWN).tolist()}
+
+
+def _first(cases: list[Case]) -> dict:
+    """С какого дела начать: порядок тот же, что на странице «Дела»."""
+    top = cases[0]
+    text = f"Начните с дела 01: {top.kind}, счёт {top.accounts[0]}, риск {top.risk} из 100. {top.story}"
+    same = [case.accounts[0] for case in cases[1:] if case.risk == top.risk]
+    if same:
+        text += f" Такой же риск в делах: {', '.join(same[:3])}." if len(same) > 1 else f" Такой же риск у дела 02: {cases[1].kind}, счёт {same[0]}."
+    return {"understood": ["самый высокий риск"], "found": len(top.tx_ids), "tx_ids": top.tx_ids[:MAX_SHOWN], "text": text}
+
+
+def _one(row, cases: list[Case]) -> dict:
+    """Одна операция по её номеру: что было, сколько баллов и почему."""
+    text = (f"{row.transaction_id}: {row.sender_account} отправил {money(row.amount)} на {row.receiver_account}, {row.timestamp:%d.%m.%Y, %H:%M}. "
+            f"Риск {row.risk_score} из 100, {row.risk_level}. Почему: {'. '.join(row.reasons)}.")
+    number = next((i for i, case in enumerate(cases, 1) if row.transaction_id in case.tx_ids), None)
+    if number:
+        text += f" Это часть дела {number:02d}: {cases[number - 1].kind}."
+    return {"understood": [f"операция {row.transaction_id}"], "found": 1, "tx_ids": [row.transaction_id], "text": text}
 
 
 def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, allowed=lambda: True) -> dict:
@@ -373,6 +411,17 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
     if BLAME.search(text):
         found = run(Query(account=query.account, risk="высокий"), tx, cases)
         return {**base, **found, "text": "Виноват ли человек, решает не система. Вот операции с высоким риском, их стоит проверить. " + found["text"]}
+    number = re.search(r"\bt ?0*(\d+)\b", text)
+    if number:
+        names = {name.lower(): i for i, name in enumerate(tx["transaction_id"].astype(str))}
+        place = names.get(f"t{int(number[1]):06d}", names.get(number[0]))
+        if place is None:
+            return {**base, "text": f"Операции {number[0].upper().replace(' ', '')} в этом файле нет."}
+        return {**base, **_one(tx.iloc[place], cases)}
+    if FIRST.search(text) and cases and not NEGATION.search(text):
+        if asdict(query) in (asdict(Query()), asdict(Query(risk="высокий")), asdict(Query(sort="old")), asdict(Query(risk="высокий", sort="old"))):
+            return {**base, **_first(cases)}
+        query.risk, query.sort, left = "высокий", "risk", ""   # есть и другие условия, например город: ищем среди рискованных
     if WHY.search(text) and query.account:
         return {**base, "explain": query.account, "text": f"Объяснение по счёту {query.account} ниже."}
     # «Все, кроме ночных» легко понять ровно наоборот, поэтому честно отказываемся
@@ -385,7 +434,10 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
     if left:
         if has_key() and allowed():
             try:
-                better = _by_model(question, tx, ask)
+                try:
+                    better = _by_model(question, tx, ask)
+                except (ValueError, KeyError, TypeError):   # ответ оборвался или не из наших списков: спросим ещё раз
+                    better = _by_model(question, tx, ask)
                 if better is None:
                     return {**base, "by_ai": True, "text": "В файле этого нет. Там только счета, суммы, время, город и способ оплаты."}
                 query, by_ai, left = better, True, ""

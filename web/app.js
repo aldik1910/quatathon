@@ -75,7 +75,7 @@ const readFile = () => storage("readonly", files => files.get("own"));
 const forgetFile = () => storage("readwrite", files => files.delete("own"));
 
 async function send(url, options) {
-  try { return await fetch(url, options); } catch (error) { throw new Error("Сервер не отвечает. Проверьте интернет и попробуйте ещё раз. Если программа запущена на вашем компьютере, проверьте, что она не закрылась."); }
+  try { return await fetch(url, { ...options, headers: { ...options?.headers, "X-Lang": siteLang } }); } catch (error) { throw new Error("Сервер не отвечает. Проверьте интернет и попробуйте ещё раз. Если программа запущена на вашем компьютере, проверьте, что она не закрылась."); }
 }
 // Большой файл сжимаем перед отправкой: у Vercel запрос не больше 4,5 МБ
 async function packed(file) {
@@ -339,7 +339,7 @@ function casesPage(key) {
     outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)),
       h("p", { class: "small-text mute hint" + (outcome ? "" : " first"), role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в отчёт PDF.") : "Дело закроется само, а с «Нужны документы» останется в работе."),
       outcome || status() !== state.statuses[0] ? h("div", { class: "row" }, next ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(next.key) }, "Следующее дело") : null, h("button", { type: "button", class: "btn quiet", onclick: () => decide(state.statuses[0], null) }, "Отменить вывод")) : null].filter(Boolean));
-    if (inside) [...outcomeBox.querySelectorAll("button")].find(b => b.textContent === pressed)?.focus({ preventScroll: true });
+    if (inside) [...outcomeBox.querySelectorAll("button")].find(b => tr(b.textContent) === pressed)?.focus({ preventScroll: true });
   }
   drawDecision();
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
@@ -452,7 +452,7 @@ function askBox() {
   if (asked.data) drawAnswer(asked.data);
   return h("form", { class: "card stack ask-box", onsubmit: event => { event.preventDefault(); if (input.value.trim()) send(input.value.trim()); } },
     h("label", { class: "label", for: "ask" }, "Спросите о файле своими словами"), h("div", { class: "ask-line" }, input, button),
-    h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(text) }, text))), out);
+    h("div", { class: "row" }, ASK_EXAMPLES.filter(text => !/ACC\d+/.test(text) || state.accountById.has(text.match(/ACC\d+/)[0])).map(text => h("button", { type: "button", class: "chip", onclick: () => send(tr(text)) }, text))), out);
 }
 /* Учебный пример: вписываем ошибку в верное предложение, и его проверяет та же программа, что и ответы ИИ */
 function trapBox(account) {
@@ -465,7 +465,7 @@ function trapBox(account) {
       h("div", { class: "row", role: "group", "aria-label": "Какую ошибку показать" }, traps.map((trap, i) => h("button", { type: "button", class: "chip", "aria-pressed": String(i === chosen), onclick: () => { chosen = i; draw(traps); box.querySelectorAll(".chip")[i].focus(); } }, trap.name))),
       h("div", { class: "trap-sides", "aria-live": "polite" },
         h("div", { class: "trap-side" }, h("h3", {}, "Как в файле"), h("p", {}, marked(one.good, one.right, "true")), h("p", { class: "trap-verdict" }, one.good_verdict ? `Отклонено по ошибке: ${one.good_verdict}.` : "Проверка пройдена, аналитик это увидит.")),
-        h("div", { class: `trap-side ${caught ? "caught" : ""}` }, h("h3", {}, "Ответ с ошибкой"), h("p", {}, marked(one.bad, one.wrong, "false")), h("p", { class: "trap-verdict" }, caught ? `Остановлено: ${one.bad_verdict}. Вместо такого ответа аналитик увидит справку по правилам.` : "Эту ошибку программа не заметила."))));
+        h("div", { class: `trap-side ${caught ? "caught" : ""}` }, h("h3", {}, "Ответ с ошибкой"), h("p", {}, marked(one.bad, one.wrong, "false")), h("p", { class: "trap-verdict" }, caught ? [`Остановлено: ${one.bad_verdict}.`, " Вместо такого ответа аналитик увидит справку по правилам."] : "Эту ошибку программа не заметила."))));
   }
   box.replaceChildren(...headline, h("p", { class: "mute" }, "Готовим пример…"));
   ask("/api/trap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: state.file, account }) }).then(answer => answer.json())
@@ -547,7 +547,7 @@ function risksPage() {
   function draw() {
     const source = isTx() ? state.transactions : state.accounts, text = query.text.trim().toLowerCase();
     const found = source.filter(row => query.levels.includes(row.risk_level) && (!text || (isTx()
-      ? [row.transaction_id, row.sender_account, row.receiver_account, row.city, row.channel] : [row.account]).some(v => v.toLowerCase().includes(text))));
+      ? [row.transaction_id, row.sender_account, row.receiver_account, row.city, tr(row.city), row.channel] : [row.account]).some(v => v.toLowerCase().includes(text))));
     const sign = query.down ? -1 : 1, field = query.sort;
     found.sort((a, b) => sign * (typeof a[field] === "number" ? a[field] - b[field] : String(a[field]).localeCompare(String(b[field]))));
     const counts = {};
@@ -694,24 +694,32 @@ function firstRun(first) {
     `Проверку прошли ${passed} из ${drafts.length} справок, верно понято ${asked.filter(one => one.right).length} из ${asked.length} вопросов. Потом мы дополнили проверку, и она нашла ошибки ещё в ${first.missed.length} из этих ${passed} справок. Например, ИИ спросил клиента о ночном переводе, который сделал другой счёт. Мы исправили подсказку для ИИ: теперь в ней прямо сказано, о каком счёте речь.`);
 }
 function aiCheckView(data) {
-  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, questions, ai, first } = data;
+  const sum = (list, name) => list.reduce((all, one) => all + one[name], 0), { guard, guard_kk: guardKk, questions, questions_kk: questionsKk, past, ai, first } = data, day = date => date.split("-").reverse().join(".");
   const bar = (name, part, whole) => h("div", { class: "bar" }, h("span", {}, name), h("div", { class: "progress" }, h("i", { style: `width:${whole ? part / whole * 100 : 0}%` })), h("span", {}, `${part} из ${whole}`));
-  const answers = ai ? Object.values(ai.questions).filter(one => one.status !== "silent") : [], drafts = ai ? Object.values(ai.drafts) : [];
+  const list = name => Object.values(ai && ai[name] || {}), heard = name => list(name).filter(one => one.status !== "silent");
+  const answers = heard("questions"), answersKk = heard("questions_kk"), drafts = list("drafts"), draftsKk = heard("drafts_kk");
   const count = status => drafts.filter(one => one.status === status).length, got = drafts.length - count("silent"), passed = count("good") + count("fixed");
-  const silent = count("silent") + (ai ? Object.values(ai.questions).length - answers.length : 0);
-  const wrong = ai ? questions.filter(one => ai.questions[one.text] && ai.questions[one.text].status !== "silent" && !ai.questions[one.text].right) : [];
+  const silent = ["questions", "questions_kk", "drafts", "drafts_kk"].reduce((all, name) => all + list(name).length - heard(name).length, 0);
+  const wrong = ["questions", "questions_kk"].flatMap(name => Object.entries(ai && ai[name] || {}).filter(([, one]) => one.status !== "silent" && !one.right).map(([text]) => text));
   return h("div", { class: "stack ai-check" },
     h("div", {}, h("h2", { id: "why-ai" }, "Можно ли верить ИИ"), h("p", { class: "lead" }, "ИИ не ставит баллы. Он пишет справку о счёте и помогает понять вопрос. Каждый его ответ программа сверяет с файлом, и эту сверку мы тоже проверили.")),
     h("div", { class: "card" }, h("h3", {}, "Ловит ли программа ошибки ИИ"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `Взяли ${data.accounts.length} счетов из файла кейса и сами вписали ${sum(guard.kinds, "total")} ошибок в верные предложения. Поймано ${sum(guard.kinds, "caught")}. Верные предложения программа пропустила: ${guard.honest[0]} из ${guard.honest[1]}. Первые прогоны нашли три слабых места, например общую сумму счёта вместо суммы операции. Мы их закрыли, поэтому на новых фразах ИИ результат может быть ниже.`),
+      h("p", { class: "mute", style: "margin:0 0 14px" }, `То же проверили на казахском: поймано ${sum(guardKk.kinds, "caught")} ошибок из ${sum(guardKk.kinds, "total")}.`),
       guard.kinds.map(kind => bar(kind.name, kind.caught, kind.total)), h("a", { class: "btn quiet", href: "#ai", style: "margin-top:14px" }, "Посмотреть пример в разделе «ИИ»")),
     h("div", { class: "card" }, h("h3", {}, "Понимает ли вопросы своими словами"), h("p", { class: "mute", style: "margin:6px 0 14px" }, `${questions.length} вопросов на русском и казахском, ответы на которые мы знаем заранее. Ответ верный, если на экране те же операции и та же сумма, что в таблице.`),
       bar("Без ИИ, только программа", questions.filter(one => one.alone).length, questions.length),
       answers.length ? bar("Вместе с Gemini", answers.filter(one => one.right).length, answers.length) : null,
-      wrong.length ? h("p", { class: "small-text mute" }, "С Gemini неверно: " + wrong.map(one => `«${one.text}»`).join(", ") + ".") : null),
+      h("p", { class: "mute", style: "margin:14px 0" }, `Потом добавили ещё ${questionsKk.length} вопросов на казахском, другими словами.`),
+      bar("Без ИИ, только программа", questionsKk.filter(one => one.alone).length, questionsKk.length),
+      answersKk.length ? bar("Вместе с Gemini", answersKk.filter(one => one.right).length, answersKk.length) : null,
+      wrong.length ? h("p", { class: "small-text mute" }, "С Gemini неверно: " + wrong.map(text => `«${text}»`).join(", ") + ".") : null,
+      past.map(one => h("p", { class: "small-text mute" }, `Прошлый замер с Gemini, ${day(one.date)}: верно ${one.right} из ${one.asked}. После него мы исправили разбор вопросов.`)),
+      answers.length ? null : h("p", { class: "small-text mute" }, "Новый замер вопросов с Gemini ещё не запускали.")),
     h("div", { class: "card" }, h("h3", {}, "Верны ли справки Gemini"), got
-      ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${ai.date.split("-").reverse().join(".")}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
+      ? [h("p", { class: "mute", style: "margin:6px 0 14px" }, `Настоящие ответы Gemini о ${plural(got, "счёте", "счетах", "счетах")}, ${day(ai.date)}. Ответ со сбоем аналитик не видит: вместо него показываем справку по правилам.`),
         bar("Прошли проверку сразу", count("good"), got), bar("Исправлены после замечания", count("fixed"), got), bar("Отклонены программой", count("rejected"), got), bar("Назвали самую рискованную операцию", drafts.filter(one => one.main).length, passed),
-        (ai.missed || []).length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${ai.missed.length}: ${ai.missed.join(", ")}.`) : null]
+        (ai.missed || []).length ? h("p", { class: "small-text mute", style: "max-width:52em" }, `После замера мы снова дополнили проверку. Из принятых справок она отклонила бы ещё ${ai.missed.length}: ${ai.missed.join(", ")}.`) : null,
+        draftsKk.length ? [h("p", { class: "mute", style: "margin:14px 0" }, "Справки на казахском:"), bar("Прошли проверку", draftsKk.filter(one => one.text).length, draftsKk.length)] : null]
       : h("p", { class: "mute", style: "margin-top:6px" }, `${first ? "После исправлений замер" : "Этот замер"} ещё не запускали: для него нужен ключ Gemini. Команда: python -m trace_lite.ai_check`),
       first ? firstRun(first) : null),
     silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
@@ -870,4 +878,4 @@ async function start() {
   open(await (await ask("/api/file")).json());
   show();
 }
-start().catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
+langReady.then(start).catch(() => { main.replaceChildren(simple("Данные не открылись", "Обновите страницу. Если программа запущена на вашем компьютере, перезапустите её командой python app.py.")); });
