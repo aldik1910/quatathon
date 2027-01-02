@@ -131,6 +131,7 @@ function hallPage() {
         h("ol", {}, ["Откройте игру на телефоне.", "Соберите схему и проверьте её.", "Назовите ведущему код."].map(text => h("li", {}, text))),
         h("div", { class: "hall-host" }, h("h2", {}, "Для ведущего"), form, wrong,
           h("div", { class: "row" }, h("button", { type: "button", class: "btn quiet", onclick: () => point(0) }, "Очко жюри"), h("button", { type: "button", class: "btn quiet", onclick: () => point(1) }, "Очко Outflow"),
+            h("button", { type: "button", class: "btn quiet", onclick: () => point(null) }, "Ничья"),
             h("button", { type: "button", class: "btn quiet", onclick: laptop }, "Играть на этом ноутбуке")))));
   }
   function laptop() {
