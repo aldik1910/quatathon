@@ -7,6 +7,102 @@
  "precision": 0.9907862407862408,
  "recall": 0.9118145845110232,
  "missed_in_found": 204.0,
+ "habits": {
+  "types": [
+   {
+    "kind": "Дробление",
+    "plain": false,
+    "honest": 0,
+    "schemes": 34
+   },
+   {
+    "kind": "Дробление",
+    "plain": true,
+    "honest": 0,
+    "schemes": 2
+   },
+   {
+    "kind": "Карта в двух городах",
+    "plain": true,
+    "honest": 4,
+    "schemes": 37
+   },
+   {
+    "kind": "Кольцо",
+    "plain": true,
+    "honest": 0,
+    "schemes": 40
+   },
+   {
+    "kind": "Накопил и вывел",
+    "plain": false,
+    "honest": 0,
+    "schemes": 34
+   },
+   {
+    "kind": "Накопил и вывел",
+    "plain": true,
+    "honest": 2,
+    "schemes": 0
+   },
+   {
+    "kind": "Необычная сумма",
+    "plain": false,
+    "honest": 0,
+    "schemes": 30
+   },
+   {
+    "kind": "Необычная сумма",
+    "plain": true,
+    "honest": 79,
+    "schemes": 2
+   },
+   {
+    "kind": "Ночная серия",
+    "plain": true,
+    "honest": 0,
+    "schemes": 32
+   },
+   {
+    "kind": "Раздача",
+    "plain": false,
+    "honest": 0,
+    "schemes": 39
+   },
+   {
+    "kind": "Разделили и собрали",
+    "plain": false,
+    "honest": 0,
+    "schemes": 40
+   },
+   {
+    "kind": "Сбор и вывод",
+    "plain": false,
+    "honest": 5,
+    "schemes": 40
+   },
+   {
+    "kind": "Сеть посредников",
+    "plain": false,
+    "honest": 0,
+    "schemes": 40
+   },
+   {
+    "kind": "Цепочка посредников",
+    "plain": false,
+    "honest": 0,
+    "schemes": 79
+   },
+   {
+    "kind": "Цепочка посредников",
+    "plain": true,
+    "honest": 5,
+    "schemes": 0
+   }
+  ],
+  "pairs": 188,
+  "same": 1
+ },
  "schemes": [
   {
    "kind": "Цепочка посредников",

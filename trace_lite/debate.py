@@ -1,0 +1,83 @@
+"""Спорное дело: ИИ отвечает дважды, сначала за проверку, потом за клиента.
+
+Нужен, только когда аналитик сомневается: дело похоже на обычный перевод или клиент не смог его объяснить.
+Оба ответа проходят ту же сверку с файлом, что и справка (assistant.py). Что делать дальше, решают не ответы ИИ, а правила (advice.py, answers.py).
+"""
+from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
+import json
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .assistant import (KAZAKH, ONLY_KAZAKH, PATIENCE, REFUSALS, RETRY_BEFORE, Codes, Draft, _codes, _facts, _right, ask_model, compared, has_key,
+                        mixed_up, problem)
+
+FILE = Path(__file__).parent.parent / "data" / "debate.json"   # ответы к примеру, полученные заранее: на показе не ждём и не зависим от сети
+LONGEST = 900   # знаков. Длиннее аналитик читать не станет
+
+COMMON = """
+
+Правила:
+- Пиши одним абзацем без заголовков и разметки, не больше 70 слов, простыми словами.
+- Используй только факты из сообщения. Ничего не додумывай и не считай новых сумм и процентов.
+- Хотя бы одну операцию назови её кодом точно как в тексте, например [О1]. Счета тоже называй кодами, например [С1].
+- Не путай стороны перевода. В строке «[С1] отправил 1 000 ₸ на [С2]» отправитель [С1], а получатель [С2].
+- Сумму и слова «в N раз выше» пиши рядом с кодом той операции, к которой они относятся. Обычная сумма относится к отправителю.
+- «Получатель новый» значит, что отправитель раньше ему не платил. Отправителя новым не называй.
+- Схемой называй только дело из раздела «Дела с этим счётом».
+- Никого не обвиняй и не предлагай ограничивать счёт. Слов «мошенник», «виновен», «преступник», «украл» и «заблокировать» быть не должно. Решение принимает аналитик."""
+AGAINST = """Аналитик банка сомневается в деле. Ты отвечаешь за проверку. Напиши на русском языке, что в этом деле настораживает сильнее всего и почему одних слов клиента мало. Начни с самого сильного факта.
+Факты в пользу клиента не обсуждай: о них скажет другой помощник.""" + COMMON
+FOR = """Аналитик банка сомневается в деле. Ты отвечаешь за клиента. Возьми то, что в сообщении настораживает, и напиши на русском языке, как это можно объяснить честно.
+Сначала назови факты в пользу клиента, если они есть в сообщении. Потом одно или два возможных объяснения, каждое со словом «возможно»: это догадка, а не факт. В конце скажи, какой документ это подтвердит.""" + COMMON
+
+
+def by_facts(advice: dict, reasons: list[str]) -> tuple[str, str]:
+    """Обе стороны без ИИ: факты, которые уже посчитали правила."""
+    return " ".join(advice["bad"]) or "; ".join(reasons), " ".join(advice["good"]) or "В файле таких фактов не нашлось."
+
+
+def wrong(answer: str, text: str, facts: dict, codes: Codes, lang: str) -> str:
+    """Что не так с ответом. Пустая строка значит, что ответ можно показать."""
+    if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
+        return "ответ не на казахском"
+    if len(answer) > LONGEST:
+        return "ответ слишком длинный"
+    return problem(answer, text, codes) or mixed_up(answer, facts, codes)
+
+
+def _side(rules: str, facts: dict, spare: str, lang: str, ask) -> Draft:
+    started, codes = time.monotonic(), Codes()
+    text = _facts(facts, codes)
+    if lang == "kk":
+        rules = rules.replace(" на русском языке", "") + KAZAKH
+    try:
+        answer = _codes(ask(text, rules, until=started + PATIENCE)).strip()
+        bad = wrong(answer, text, facts, codes, lang)
+        if bad and time.monotonic() - started < RETRY_BEFORE:
+            answer = _codes(ask(f"{text}\n\nПрошлый ответ отклонён: {bad}.{_right(bad, facts, codes)} Напиши заново без этой ошибки.", rules, until=started + PATIENCE)).strip()
+            bad = wrong(answer, text, facts, codes, lang)
+    except Exception as error:  # аналитик всё равно видит факты
+        logging.exception("Спор: ИИ не ответил")
+        return Draft(spare, False, f"{REFUSALS.get(getattr(error, 'code', None), 'ИИ сейчас не отвечает')}, поэтому здесь факты, которые нашли правила.")
+    if bad:
+        return Draft(spare, False, f"Ответ ИИ не прошёл проверку ({codes.show(bad)}), поэтому здесь факты, которые нашли правила.")
+    return Draft(codes.show(answer), True, "", compared(answer))
+
+
+def debate(facts: dict, advice: dict, reasons: list[str], lang: str = "ru", allowed: bool = True, ask=ask_model) -> tuple[Draft, Draft]:
+    """(за проверку, за клиента). Спрашиваем сразу обоих: каждый видит одни и те же факты, а аналитик ждёт один раз."""
+    spare = by_facts(advice, reasons)
+    if not has_key() or not allowed:
+        note = "Слишком много запросов к ИИ подряд, поэтому здесь факты, которые нашли правила." if has_key() else "Ключ ИИ не подключён, поэтому здесь факты, которые нашли правила."
+        return Draft(spare[0], False, note), Draft(spare[1], False, note)
+    with ThreadPoolExecutor(2) as both:
+        first, second = [both.submit(_side, rules, facts, text, lang, ask) for rules, text in zip((AGAINST, FOR), spare)]
+        return first.result(), second.result()
+
+
+def prepared(file: str) -> dict:
+    """Готовые ответы к делам примера: {язык: {дело: [за проверку, за клиента]}}. К другому файлу их не показываем."""
+    saved = json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else {}
+    return saved.get("answers", {}) if saved.get("file") == file else {}

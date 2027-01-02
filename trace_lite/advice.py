@@ -56,6 +56,12 @@ def _lived(ctx: Context, account: str, inside: set) -> bool:
     return len(rows) >= LIVED_OPS and len(people) >= LIVED_PEOPLE and bool(ages) and min(ages) >= LIVED_DAYS
 
 
+def lives(ctx: Context, case: Case) -> bool:
+    """У всех счетов дела в файле есть и другие операции: никого не открыли только ради него."""
+    inside = set(case.tx_ids)
+    return all(_outside(ctx, account, inside) for account in case.accounts)
+
+
 def _balance(rows: list, skip: set) -> dict:
     """Сколько денег дела осталось на каждом счёте. Магазины не считаем: там деньги уже потрачены."""
     left = Counter()
