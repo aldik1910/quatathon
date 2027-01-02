@@ -478,6 +478,14 @@ export function cityStory(items) {
     tall = wide < 0.9;
     const back = tall ? clamp(96 / wide, 120, 235) : clamp(212 / wide, 104, 170), side = tall ? 46 : 47, first = views[0], last = views.at(-1), storyEnd = TIME.days[0] - 0.035;
     route = [[0, [side + (tall ? 3 : 6), tall ? 15 : 10, back], [side + 3, tall ? 42 : 19, 0]], [0.05, [side, 10.5, back * 0.93], [side - 3, tall ? 36 : 18, 0]], [0.12, [0.6, 12, 36], [0, 11.8, 0]], [TIME.gate - 0.02, [0, 11.8, 9], [0, 11.8, -20]], [TIME.gate + 0.02, [0, 11.8, -13], [0, 9, -50]]];
+    if (tall) {   // на низком телефоне кнопки длиннее: взгляд выше, и буквы опускаются под кнопки
+      const button = hero.querySelector(".btn"), under = button.getBoundingClientRect().bottom - hero.getBoundingClientRect().top + 10, look = route[0][2], eye = camera.clone();
+      const head = Math.max(...world.letters.children.map(body => { body.geometry.computeBoundingBox(); return body.position.y + body.geometry.boundingBox.max.y * body.scale.y; }));
+      for (; look[1] < 60; look[1] += 1) {
+        eye.position.set(...route[0][1]); eye.lookAt(...look); eye.updateMatrixWorld();
+        if ((0.5 - new THREE.Vector3(0, head, 0).project(eye).y * 0.5) * size.height >= under) break;
+      }
+    }
     views.forEach((view, i) => {
       const from = lerp(TIME.story, storyEnd, i / views.length), to = lerp(TIME.story, storyEnd, (i + 1) / views.length);
       route.push([from + 0.015, [i ? -5 : 2, 13, view.start + 36], [0, 2, view.start - 16]], [lerp(from, to, 0.55), [9, 15, lerp(view.start, view.end, 0.5) + 34], [-1, 1, lerp(view.start, view.end, 0.5) - 14]], [to - 0.015, [-3, 15, view.end + 40], [0, 2, view.end - 6]]);
