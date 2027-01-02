@@ -204,3 +204,14 @@ def test_two_cities_show_both_and_say_why(demo):
     answer = search.answer("переводы между Астаной и Алматы", tx, cases)
     assert answer["found"] == tx["city"].isin(["Астана", "Алматы"]).sum()
     assert answer["understood"] == ["города: Алматы, Астана"] and "только один город" in answer["note"] and "Не поняли" not in answer["note"]
+
+
+@pytest.mark.parametrize("reply", [None, {"show": "receivers", "sort": "amount"}, {"show": "receivers", "sort": "amount", "date_from": "2026-11-01", "date_to": "2026-11-30"}, {"show": "receivers", "min_amount": 1}])
+def test_says_which_part_is_lost(demo, monkeypatch, reply):
+    """«От разных людей» без числа отобрать нельзя. Раньше при ответе ИИ это условие пропадало молча."""
+    if reply:
+        monkeypatch.setenv("GEMINI_API_KEY", "test")
+    result = search.answer("кто получил больше всего от разных людей за ноябрь?", *demo, ask=lambda *rest: json.dumps(reply))
+    assert result["by_ai"] == bool(reply) and result["people"]
+    assert "«от разных людей»" in result["note"]
+    assert not search.answer("кто получил деньги от 5 разных людей", *demo)["note"]
