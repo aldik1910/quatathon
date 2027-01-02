@@ -18,7 +18,7 @@ PLACE = re.compile(r"\{n?\}")
 HIDDEN = {"Қазақша", "Русский", "Операция-", "Карта:", "Схема", "Нашли", "Подбросили", "все", "Одиночный транзит", "Медленная цепочка", "кошелек", "счет", "ТЕНГЕ", "валюта",
           "время", "дата", "крипто-", "а", "ов", "ом", "кошельком", "к началу:",
           "~покупатель", "~получатель", "~знакомый", "~близкий", "операция", "ответ", "подозрительно", "риск", "да", "нет", "высокий", "низкий", "средний", "обычный", "В файле только номера"}
-PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second", "questions", "excel")
+PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second", "questions", "excel", "style")
 
 
 def test_places_match():
@@ -76,7 +76,7 @@ def pieces_of_page(path: Path):
 
 
 @pytest.mark.parametrize("path", [*(ROOT / "trace_lite" / f"{name}.py" for name in PYTHON),
-                                  *(ROOT / "web" / f"{name}.js" for name in ("app", "live", "tour", "story", "motion", "duel", "hall", "graph", "city"))], ids=lambda path: path.name)
+                                  *(ROOT / "web" / f"{name}.js" for name in ("app", "hints", "live", "tour", "story", "motion", "duel", "hall", "graph", "city"))], ids=lambda path: path.name)
 def test_every_phrase_is_translated(path):
     """Новую русскую фразу нужно добавить в web/kk.txt, иначе в казахской версии она останется русской."""
     left = "\n".join(text for text, _ in PAIRS).lower()

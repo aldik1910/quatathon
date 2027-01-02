@@ -176,10 +176,9 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
   .hero-stats { bottom: 24px; padding-top: 12px; } .hero-stats > div:last-child { display: none; } .hero-stats { align-items: flex-end; } .hero-stats dt { font-size: 14px; } .hero-stats dd { font-size: 15.5vw; margin-top: 6px; } .city-caption p { font-size: 17px; } .city-days h2, .city-lobby h2 { font-size: 44px; }
   .band { padding: 64px 0 56px; } .band h2 { font-size: 18.5vw; } .facts dd { font-size: 44px; } .facts div:nth-child(3) dd { font-size: 52px; } :root[data-page=home] .page h2 { font-size: 17vw; } :root[data-page=home] .page { padding-top: 64px; } .how h3 { font-size: 22px; } .how p { font-size: 17px; }
 }
+@media (max-height: 720px) { .hero-stats { display: none; } }
 @media (max-height: 560px) { .hero-foot { display: none; } }
-/* Низкий экран ноутбука: подпись и число в одну строку, чтобы не закрыть буквы */
-@media (min-width: 861px) and (max-height: 700px) { .city-hero .hero-foot { bottom: 14px; gap: 7px; } .city-hero .hero-proof.hero-proof { font-size: 14px; } .city-hero .hero-stats { padding-top: 9px; border-top-width: 3px; } .city-hero .hero-stats > div { display: flex; align-items: baseline; gap: 10px; } .city-hero .hero-stats dd { margin: 0; font-size: 34px; } }
-@media (max-width: 860px) and (max-height: 700px) { .city-hero .hero-stats { display: none; } }
+@media (min-width: 861px) and (max-height: 720px) { .city-hero .hero-foot { bottom: 14px; gap: 7px; } .city-hero .hero-proof.hero-proof { font-size: 14px; } }
 /* Вывод и заметка: одно место, где аналитик решает и объясняет почему */
 .decision .to-note { min-height: 44px; margin-left: auto; background: var(--flood); border-color: var(--flood); color: #0b0d10; } .decision .to-note.written { background: transparent; border-color: #6f7c84; color: #eef2f4; }
 .work { grid-template-columns: 1fr; padding: 24px 28px 22px; border-top: 5px solid var(--flood); } .work .label { font-size: 22px; font-weight: 650; letter-spacing: -.015em; color: var(--ink); } .work textarea { height: 116px; margin-top: 12px; padding: 14px 16px; font-size: 18px; line-height: 1.45; } .work .hint { margin-top: 10px; }
@@ -291,3 +290,12 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .short-day { margin-top: 22px; } .short-day .quality-hard { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--edge); } .short-day > .mute { margin: 6px 0 18px; max-width: 52em; } .short-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; } .short-ways > div + div { padding-left: 40px; border-left: 1px solid var(--edge); }
 .short-ways b { display: block; margin: 10px 0 8px; font: 900 clamp(52px, 6vw, 84px)/.9 var(--poster); letter-spacing: -.01em; } .short-ways > div:first-child b { color: var(--high); } .short-ways .mute { margin-top: 4px; }
 @media (max-width: 860px) { .live-choice .seg { width: 100%; display: grid; grid-template-columns: 1fr 1fr; } .live-choice .seg button { padding-inline: 8px; white-space: normal; } .short-ways { grid-template-columns: 1fr; } .short-ways > div + div { padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--edge); } }
+/* Подсказки внутри «Дел» */
+.alike, .lesson { display: grid; gap: 10px; margin-top: 18px; padding: 20px 22px; border-radius: var(--r); background: var(--card); box-shadow: 0 0 0 1px var(--line), var(--lift); } .alike p, .debate p { max-width: 62em; margin: 0; } .alike .btn { text-decoration: none; }
+.tip:empty, .dispute:empty { display: none; } .lesson { margin: 0; padding: 16px 18px; font-size: 15px; line-height: 1.45; } .lesson p { margin: 0; } .lesson h3 { font-size: 17px; }
+.lowered-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 14px 14px 6px; font-size: 14.5px; color: var(--mute); } .lowered-line .linkish { min-height: 40px; }
+.debate { display: grid; gap: 14px; padding: 24px 28px; border-radius: var(--r); background: var(--card); box-shadow: 0 0 0 1px var(--line), var(--lift); } .debate .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.debate-out { display: grid; gap: 14px; } .debate .sides > div, .verdict { display: grid; align-content: start; gap: 8px; padding: 18px 20px; border-radius: 12px; background: var(--sheet); overflow-wrap: anywhere; } .debate h4 { font-size: 16px; } .verdict { box-shadow: inset 4px 0 0 var(--flood); } .debate .btn { justify-self: start; }
+@media (max-width: 860px) { .debate .sides { grid-template-columns: 1fr; } .debate, .alike { padding: 18px; } }
+/* Низкий экран, например 1280 на 720: числа одной строкой под буквами */
+@media (min-width: 861px) and (min-height: 560px) and (max-height: 720px) { .city-hero .hero-stats { display: flex; bottom: 14px; padding-top: 8px; border-top-width: 3px; } .city-hero .hero-stats > div { display: flex; align-items: baseline; gap: 10px; } .city-hero .hero-stats dt { font-size: 14px; } .city-hero .hero-stats dd { margin: 0; font-size: 30px; } }
