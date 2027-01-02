@@ -39,6 +39,12 @@ def _outside(ctx: Context, account: str, inside: set) -> list:
     return [row for row in ctx.sent.get(account, []) + ctx.received.get(account, []) if row.transaction_id not in inside]
 
 
+def age_span(sent: list) -> list[int] | None:
+    """Возраст счёта в днях на первом и последнем его переводе. Банк пишет возраст только у отправителя."""
+    days = [int(row.sender_account_age_days) for row in sent if row.sender_account_age_days == row.sender_account_age_days]
+    return [min(days), max(days)] if days else None
+
+
 def _lived(ctx: Context, account: str, inside: set) -> bool:
     """У счёта своя обычная жизнь: он не новый и работает не только ради этого дела."""
     rows = _outside(ctx, account, inside)
@@ -197,7 +203,10 @@ def advise(ctx: Context, case: Case) -> dict:
     bad, good, calm = arguments(ctx, case, rows)
     receivers = [a for a in dict.fromkeys(row.receiver_account for row in rows) if a not in ctx.only_receive and a != rows[0].sender_account]
     return {"left": money_left(ctx, case, rows), "bad": bad, "good": good, "calm": calm, "ask": ASK[case.kind],
-            "first": rows[0].sender_account, "lived": [a for a in receivers if _lived(ctx, a, inside)]}   # имена для ИИ, чтобы он не гадал, о ком речь
+            "first": rows[0].sender_account, "lived": [a for a in receivers if _lived(ctx, a, inside)],   # имена для ИИ, чтобы он не гадал, о ком речь
+            # По этим трём спискам сверяем ответ ИИ: у кого есть другие операции, у кого нет и сколько дней счёту
+            "busy": [a for a in case.accounts if _outside(ctx, a, inside)], "empty": [a for a in case.accounts if not _outside(ctx, a, inside)],
+            "ages": {a: age_span(ctx.sent.get(a, [])) for a in case.accounts}}
 
 
 def advice_lines(advice: dict) -> list[str]:
