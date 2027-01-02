@@ -906,6 +906,19 @@ function aiCheckView(data) {
     silent ? h("p", { class: "small-text mute" }, `Gemini не ответил на ${plural(silent, "запрос", "запроса", "запросов")}, их в счёт не взяли.`) : null,
     h("p", { class: "small-text mute", style: "max-width:52em" }, "Ошибки и вопросы придумали мы сами. Программа сверяет операции, счета и числа, но не смысл каждой фразы, поэтому справка остаётся черновиком."));
 }
+/* Небольшие суммы считаем отдельно: общие числа выше можно сравнивать с прежними */
+function smallSums(small) {
+  const add = (rows, name) => rows.reduce((sum, one) => sum + one[name], 0), { schemes, honest } = small;
+  const bar = wrong => one => h("div", { class: "bar small-sum" }, h("span", {}, one.kind),
+    h("div", { class: `progress two ${wrong ? "wrong" : ""}` }, h("i", { style: `width:${one.red / one.total * 100}%` }), h("i", { class: "doubt", style: `width:${one.yellow / one.total * 100}%` })),
+    h("span", {}, `${one.red} + ${one.yellow} из ${one.total}`));
+  return h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Небольшие суммы, до 150 000 ₸"),
+    h("p", { class: "mute", style: "margin:6px 0 14px" }, `Отдельная проверка на 40 других файлах, в общие числа выше она не входит. Красными стали ${number(add(schemes, "red"))} из ${number(add(schemes, "total"))} схем, ещё ${number(add(schemes, "yellow"))} жёлтые. У каждой строки сначала красные, потом жёлтые.`),
+    schemes.map(bar(false)),
+    h("h3", { style: "margin:22px 0 6px" }, "Честные переводы на такие же суммы"),
+    h("p", { class: "mute", style: "margin:6px 0 14px" }, `Зря покраснели ${number(add(honest, "red"))} из ${number(add(honest, "total"))} случаев, ещё ${number(add(honest, "yellow"))} стали жёлтыми. Подарки и оплата мастерам выглядят как раздача, поэтому система просит только проверить.`),
+    honest.map(bar(true)));
+}
 function checkPage(chosen) {
   const result = h("div", {}), signs = h("div", {}), trust = h("div", {}), outside = h("div", {}), compareCard = compareBox();
   api("ai-check").then(data => trust.replaceChildren(aiCheckView(data))).catch(error => trust.replaceChildren(h("p", {}, error.message)));
@@ -938,6 +951,7 @@ function checkPage(chosen) {
       h("p", { class: "quality-hard" }, h("b", {}, "Проверка труднее. "), `Если добавить честные переводы, похожие на схемы, ложных тревог станет ${number(data.hard.false)}, а точность ${percent(data.hard.precision)}.`)),
     h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Здесь система ошибается чаще всего: сколько таких случаев она отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
       honest.slice(0, 5).map(wrongBar)),
+    smallSums(data.small),
     more("Подробнее: каждый вид схем и остальные честные переводы",
       h("div", {}, h("h3", { style: "margin-bottom:10px" }, "Сколько схем каждого вида нашли"), data.schemes.map(s => h("div", { class: "bar" }, h("span", {}, s.kind),
         h("div", { class: "progress" }, h("i", { style: `width:${s.found / s.planted * 100}%` })), h("span", {}, `${s.found} из ${s.planted}`))), glossary()),

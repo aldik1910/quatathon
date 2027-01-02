@@ -7,7 +7,7 @@ const HALL_SITE = "outflow-trace.vercel.app/jury";   // короткий адр�
 const HALL_START = { plan: "chain", amount: 7, people: 4, pause: 2, fee: 2 };
 const HALL_WORDS = {
   caught: { title: "Пойман", note: "Правила отметили высоким риском половину переводов или больше.", button: "Очко Outflow", side: 1 },
-  partial: { title: "Ничья", note: "Правила увидели только часть схемы. Каждому по половине очка.", button: "Записать ничью", side: null },
+  partial: { title: "Ничья", note: "Правила увидели только часть схемы. Каждому по половине очка.", doubt: "Правила насторожились, но не уверены: хотя бы половина переводов получила средний риск. Каждому по половине очка.", button: "Записать ничью", side: null },
   slipped: { title: "Ушёл", note: "Ни один перевод не получил высокий риск. Жюри нашло слабое место.", button: "Очко жюри", side: 0 },
 };
 
@@ -32,8 +32,8 @@ const hallPlay = setup => duelPost("duel", { ...hallPack(setup), pause: DUEL_PAU
 
 // Какое правило усилить: соседние варианты, которые правила уже ловят. Их проверил сервер
 function hallWeak(data, setup) {
-  if (!data.weak) return null;
-  const names = { pause: ["Пауза", pauseText, DUEL_PAUSES[setup.pause]], amount: ["Сумма", money, DUEL_AMOUNTS[setup.amount]],
+  if (!data.weak || !data.weak.rule && data.verdict === "partial" && !data.caught) return null;
+  const names = { pause: ["Пауза между переводами", pauseText, DUEL_PAUSES[setup.pause]], amount: ["Сумма", money, DUEL_AMOUNTS[setup.amount]],
     people: [DUEL_PLANS[setup.plan].who, String, setup.people], fee: ["Комиссия", value => `${value}%`, DUEL_FEES[setup.fee]] };
   const line = ({ what, value }) => { const [name, text, now] = names[what]; return h("li", {}, h("b", {}, name), h("span", {}, `в схеме ${text(now)}`), h("span", {}, `поймали бы при ${text(value)}`)); };
   return h("section", { class: "hall-weak" }, h("h3", {}, "Какое правило усилить"),
@@ -42,26 +42,26 @@ function hallWeak(data, setup) {
       : h("p", {}, "Одним порогом это не исправить: здесь нужно новое правило."));
 }
 const hallVerdict = (data, words) => h("div", { class: `duel-result ${data.verdict}` }, h("div", { class: "duel-verdict" }, h("h2", {}, words.title),
-  h("p", {}, `${words.note} `, h("span", { class: "nowrap" }, `Высокий риск: ${data.caught} из ${data.total}.`)),
+  h("p", {}, `${duelNote(data, words)} `, h("span", { class: "nowrap" }, `Высокий риск: ${data.caught} из ${data.total}.`)),
   h("p", { class: "duel-cost" }, duelCost(data).join(" "))));
 
 // Ползунки без карты и подсказок: слепые зоны видны только после хода
 function hallGame(setup, done) {
-  const controls = duelControls(setup, () => controls.sync());
+  const controls = duelControls(setup, () => controls.sync()), trouble = h("p", { class: "duel-wrong", role: "alert" });
   const launch = h("button", { type: "button", class: "btn duel-go", onclick: async () => {
-    const mine = drawing;
-    launch.disabled = true; launch.textContent = "Правила проверяют…";
-    try { const data = await hallPlay(setup); if (mine === drawing) done(data); } catch (error) { say(error.message, "bad"); scrollTo(0, 0); }
+    const mine = drawing, sent = { ...setup };   // ползунки могут сдвинуть во время проверки, а код должен быть от проверенной схемы
+    launch.disabled = true; launch.textContent = "Правила проверяют…"; trouble.textContent = "";
+    try { const data = await hallPlay(sent); if (mine === drawing) done(data, sent); } catch (error) { duelTrouble(trouble, error); }
     launch.disabled = false; launch.textContent = "Проверить схему";
   } }, "Проверить схему");
   controls.sync();
-  return h("div", { class: "card stack duel-setup hall-setup" }, controls.nodes, launch);
+  return h("div", { class: "card stack duel-setup hall-setup" }, controls.nodes, launch, trouble);
 }
 
 /* Телефон судьи */
 function juryPage() {
-  const setup = { ...HALL_START }, stage = h("div", { class: "stack", "aria-live": "polite" }), other = siteLang === "kk" ? "ru" : "kk";
-  const game = hallGame(setup, async data => {
+  const stage = h("div", { class: "stack", "aria-live": "polite" }), other = siteLang === "kk" ? "ru" : "kk";
+  const game = hallGame({ ...HALL_START }, async (data, setup) => {
     const place = h("div", {});
     stage.replaceChildren(hallVerdict(data, DUEL_WORDS[data.verdict]),
       h("div", { class: "card hall-code" }, h("p", {}, "Код вашей схемы. Назовите его ведущему:"), h("b", {}, hallCode(setup))),
@@ -92,21 +92,25 @@ const half = value => String(value).replace(".", ",");   // ничья даёт 
 function hallPage() {
   const page = h("section", { class: "page hall big-screen" }), stage = h("div", { class: "hall-stage" }), score = h("div", { class: "hall-score", role: "status" });
   const undo = h("button", { type: "button", class: "linkish", onclick: () => write(steps => steps.slice(0, -1)) }, "Отменить");
-  let steps = hallScores();
+  let steps = hallScores(), reopen = () => {};   // reopen: снова включить кнопку очка, если это очко отменили
   function draw() {
     const [jury, ours] = steps.at(-1);
     score.replaceChildren(h("div", {}, h("span", {}, "Жюри"), h("b", {}, half(jury))), h("i", { "aria-hidden": "true" }, ":"), h("div", {}, h("span", {}, "Outflow"), h("b", {}, half(ours))));
     undo.disabled = steps.length < 2;
   }
   // Без памяти браузера счёт живёт, пока открыта страница
-  function write(next) { steps = next(steps); hallScores(() => steps); draw(); }
+  function write(next) { steps = next(steps); hallScores(() => steps); draw(); reopen(); }
   const point = side => write(steps => [...steps, steps.at(-1).map((value, i) => value + (side === null ? 0.5 : i === side ? 1 : 0))]);
-  const turn = (name, ...nodes) => { page.dataset.stage = name; stage.replaceChildren(...nodes); scrollTo(0, 0); };
+  const turn = (name, ...nodes) => { reopen = () => {}; page.dataset.stage = name; stage.replaceChildren(...nodes); scrollTo(0, 0); };
 
   function result(setup, data) {
     const words = HALL_WORDS[data.verdict];
     const next = h("button", { type: "button", class: "btn quiet", onclick: invite }, "Следующий судья");
-    const award = words.button && h("button", { type: "button", class: "btn duel-go", onclick: () => { point(words.side); award.disabled = true; award.textContent = "Записано"; next.focus(); } }, words.button);
+    const award = words.button && h("button", { type: "button", class: "btn duel-go", onclick: () => {
+      point(words.side); award.disabled = true; award.textContent = "Записано"; next.focus();
+      const written = steps.length;
+      reopen = () => { if (steps.length < written) { award.disabled = false; award.textContent = words.button; reopen = () => {}; } };
+    } }, words.button);
     turn("result", h("div", { class: "hall-main" }, hallVerdict(data, words), h("div", { class: "row" }, award, next), hallWeak(data, setup)), h("div", { class: "hall-path" }, ...duelDetails(data)));
   }
   function invite() {
@@ -130,8 +134,7 @@ function hallPage() {
             h("button", { type: "button", class: "btn quiet", onclick: laptop }, "Играть на этом ноутбуке")))));
   }
   function laptop() {
-    const setup = { ...HALL_START };
-    turn("laptop", hallGame(setup, data => result(setup, data)), h("button", { type: "button", class: "linkish", onclick: invite }, "Вернуться к QR-коду"));
+    turn("laptop", hallGame({ ...HALL_START }, (data, sent) => result(sent, data)), h("button", { type: "button", class: "linkish", onclick: invite }, "Вернуться к QR-коду"));
   }
   draw(); invite();
   page.append(h("div", { class: "wrap" },

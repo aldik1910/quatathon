@@ -243,3 +243,11 @@ def test_two_people_open_one_case_at_once(monkeypatch):
 def test_check_page_numbers_are_fresh(client):
     """Раздел «Проверка» открывается сразу, но числа в нём те же, что даёт настоящий расчёт."""
     assert client.get("/api/check").json == json.loads(json.dumps(app_module.quality())), "Запустите python make_check.py"
+
+
+def test_small_sums_are_checked_apart(client):
+    """Небольшие схемы ловим, а честные переводы на такие же суммы красными чаще не становятся."""
+    small = client.get("/api/check").get_json()["small"]
+    add = lambda name, color: sum(line[color] for line in small[name])
+    assert all(line["red"] + line["yellow"] <= line["total"] == 40 for name in small for line in small[name])
+    assert add("schemes", "red") >= 100 and add("schemes", "red") + add("schemes", "yellow") >= 125 and add("honest", "red") <= 29

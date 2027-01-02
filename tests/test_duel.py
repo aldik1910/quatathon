@@ -35,14 +35,15 @@ def fresh_ai_limits():
 
 # ---------- Дуэль ----------
 
-@pytest.mark.parametrize("plan, people", [("chain", 4), ("ring", 3), ("split", 3), ("spread", 10)])
+@pytest.mark.parametrize("plan, people", [("chain", 4), ("ring", 3), ("split", 3), ("spread", 10), ("spread", 5)])
+@pytest.mark.parametrize("amount", [50000, 900000])
 @pytest.mark.parametrize("pause, fee", [(10, 5), (240, 10), (2880, 0)])
-def test_duel_scores_equal_whole_file(work, plan, people, pause, fee):
+def test_duel_scores_equal_whole_file(work, plan, amount, people, pause, fee):
     """Дуэль считает только нужные строки, но оценки те же, как если бы схема лежала в самом файле."""
-    moves = duel.make_moves(work.arena, plan, 900000, people, pause, fee)
+    moves = duel.make_moves(work.arena, plan, amount, people, pause, fee)
     everything = pd.concat([work.tx[REQUIRED], moves], ignore_index=True).sort_values("timestamp", kind="stable")
     whole = analyze(everything).transactions.set_index("transaction_id")["risk_score"]
-    game = duel.play(work.arena, plan, 900000, people, pause, fee)
+    game = duel.play(work.arena, plan, amount, people, pause, fee)
     assert {move["id"]: move["risk"] for move in game["moves"]} == {i: whole[i] for i in moves["transaction_id"]}
 
 
@@ -303,3 +304,30 @@ def test_hall_files_are_served(client):
     assert client.get("/qr-ru.svg").mimetype == client.get("/qr-kk.svg").mimetype == "image/svg+xml"
     assert client.get("/jury").headers["Location"] == "/#duel/jury"
     assert "innerHTML" not in (ROOT / "web" / "hall.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("plan", ["split", "spread"])
+def test_parts_give_the_whole_sum(plan):
+    """Сумму делим в целых тенге, и вместе части дают ровно её: было «5 000 004 ₸» вместо 5 000 000."""
+    arena = app_module.demo().arena
+    for amount in duel.AMOUNTS:
+        for people in range(duel.PEOPLE[plan][0], duel.PEOPLE[plan][1] + 1):
+            moves = duel.make_moves(arena, plan, amount, people, 30, 0)
+            sender = arena.sender if plan == "spread" else moves["receiver_account"].iloc[0]
+            assert moves.loc[moves["sender_account"] == sender, "amount"].sum() == amount
+
+
+def test_rounding_does_not_hide_a_split():
+    """При комиссии 25% схема проходила только потому, что часть округлилась на полтенге."""
+    arena = app_module.demo().arena
+    for amount in duel.AMOUNTS:
+        for people in range(2, 7):
+            assert duel.play(arena, "split", amount, people, 30, 25)["verdict"] == "caught", (amount, people)
+
+
+def test_reasons_have_no_double_dot():
+    arena = app_module.demo().arena
+    for plan in duel.PEOPLE:
+        for pause in (1440, 2880):
+            for move in duel.play(arena, plan, 900000, 4, pause, 10)["moves"]:
+                assert ".." not in ". ".join(move["reasons"])
