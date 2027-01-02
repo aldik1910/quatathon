@@ -200,7 +200,7 @@ function adviceView(advice, risk, ids) {
   return h("section", { class: "advice", "aria-label": "Помощь аналитику" },
     fold("Успели бы остановить?", dots, h("p", {}, signal.text)),
     left.length ? h("div", {}, h("h3", {}, "Где деньги сейчас"), h("p", {}, `По файлу ${money(total)} ещё не ушли дальше. Больше всего на счёте `, accountLink(left[0].account), `: ${money(left[0].amount)}. Начните с него.`), h("p", { class: "small-text mute" }, "Мы видим только операции из файла. Настоящий остаток посмотрите в системе банка.")) : null,
-    h("div", { class: "sides" }, side("Настораживает", bad, "Кроме самого признака, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
+    h("div", { class: "sides" }, side("Настораживает", bad, "Кроме главной причины, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
     calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
     h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask), questionsView(advice.questions)), answersView(advice.answers, risk));
 }
@@ -336,7 +336,7 @@ function homePage() {
       h("h2", { class: "own-title" }, "Что мы придумали сами"),
       h("div", { class: "how own-list" },
         h("div", { class: "card" }, h("h3", {}, "Дуэль"), h("p", {}, "Вы собираете свою схему и пробуете обмануть систему. Карта показывает, какие варианты она поймает, а какие пропустит."), h("a", { class: "btn", href: "#duel" }, "Обмануть систему")),
-        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача и карта в двух городах. Для каждого показано, что система пропустит без него."), h("a", { class: "btn quiet", href: "#check" }, "Зачем нужен каждый признак")))));
+        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача и карта в двух городах. Для каждого показано, что система пропустит без него."), h("a", { class: "btn quiet", href: "#check" }, "Что будет без каждого правила")))));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
 }
@@ -723,7 +723,7 @@ function risksPage() {
   draw();
   inline.addEventListener("change", function turn() { if (board.isConnected) draw(); else inline.removeEventListener("change", turn); });
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Операции", h("div", {}, h("p", { class: "lead" }, `Здесь все переводы и счета из файла с оценкой риска. ${inline.matches ? "Нажмите на строку, и под ней откроется" : "Нажмите на строку, и справа появится"} объяснение.`), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать оценки, CSV", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
+    pageHead("Операции", h("div", {}, h("p", { class: "lead" }, `Операция это один перевод. Здесь все переводы и счета из файла с оценкой риска. ${inline.matches ? "Нажмите на строку, и под ней откроется" : "Нажмите на строку, и справа появится"} объяснение.`), h("div", { class: "row", style: "margin-top:18px" }, downloadButton("Скачать оценки, CSV", "results.csv", () => [`/api/results.csv?file=${state.file}`], "btn quiet"), summaryButton("btn quiet"))), scannerScene(row => {
       query = { ...query, view: "tx", text: "", sort: "risk_score", down: true, picked: row.transaction_id, shown: PAGE_SIZE, levels: [...new Set([...query.levels, row.risk_level])] };
       show(); document.querySelector(".side").scrollIntoView({ block: "center" });
     })),
@@ -848,7 +848,7 @@ function signsView(data, chosen) {
   return h("div", { class: "stack signs" },
     h("div", {}, h("h2", { id: "why-points" }, "Почему именно столько баллов"), h("p", { class: "lead" }, "Баллы стоят ступенями. Чем больше независимых фактов подтверждают друг друга, тем раньше аналитику стоит посмотреть.")),
     h("dl", { class: "card points" }, data.points.map(step => h("div", {}, h("dt", {}, step.points), h("dd", {}, h("b", {}, step.name), h("p", { class: "mute" }, step.why))))),
-    h("div", {}, h("h2", { id: "why-signs" }, "Зачем нужен каждый признак"), h("p", { class: "lead" }, "Мы выключали признаки по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
+    h("div", {}, h("h2", { id: "why-signs" }, "Что будет без каждого правила"), h("p", { class: "lead" }, "Мы выключали правила по одному и двигали пороги. Ложные тревоги считали и на честных переводах, которые похожи на схемы.")),
     data.signs.map(sign => signCard(sign, sign.name === chosen)),
     more("Подробнее: помощь внутри дела и что мы убрали", h("div", { class: "card stack" }, h("h3", {}, "Помощь внутри дела"),
       h("ul", { class: "reasons" },
@@ -948,7 +948,7 @@ function checkPage(chosen) {
   if (state.check) show(); else run();
   return h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead("Проверка",
     h("p", { class: "lead" }, "Проверяем сами себя: насколько можно верить оценкам. Главные цифры сверху, всё остальное под словом «Подробнее»."), sieveScene()),
-    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Можно ли верить ИИ", () => document.getElementById("why-ai")], ["Чужие данные", () => outside], ["Сверка с ответами", () => compareCard], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждый признак", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
+    h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Можно ли верить ИИ", () => document.getElementById("why-ai")], ["Чужие данные", () => outside], ["Сверка с ответами", () => compareCard], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждое правило", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
       .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => { const spot = place(), closed = spot?.closest("details"); if (closed) closed.open = true; spot?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }); } }, name))), result, trust, outside, compareCard, signs));
 }
 const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
@@ -958,11 +958,20 @@ const menuButton = document.getElementById("menu"), tabs = document.getElementBy
 function openMenu(on) {
   tabs.classList.toggle("open", on);
   menuButton.setAttribute("aria-expanded", String(on));
+  moreButton.setAttribute("aria-expanded", String(on));
   menuButton.setAttribute("aria-label", on ? "Закрыть меню" : "Меню");
 }
 menuButton.addEventListener("click", () => openMenu(!tabs.classList.contains("open")));
+// На телефоне главные разделы всегда под большим пальцем, остальные открывает «Ещё»
+const moreButton = h("button", { type: "button", "aria-controls": "tabs", "aria-expanded": "false", onclick: () => menuButton.click() }, h("i", { "aria-hidden": "true" }, "•••"), "Ещё");
+const dock = h("nav", { class: "dock", "aria-label": "Главные разделы" }, ["home", "cases", "risks", "ai"].map(name => {
+  const link = tabs.querySelector(`[href="#${name}"]`).cloneNode(true);
+  link.removeAttribute("title");
+  return link;
+}), moreButton);
+document.body.append(dock);
 tabs.addEventListener("click", event => { if (event.target.closest("a")) openMenu(false); });
-document.addEventListener("click", event => { if (!event.target.closest(".nav")) openMenu(false); });
+document.addEventListener("click", event => { if (!event.target.closest(".nav, .dock")) openMenu(false); });
 document.addEventListener("keydown", event => { if (event.key === "Escape" && tabs.classList.contains("open")) { openMenu(false); menuButton.focus(); } });
 
 /* Переходы и файл */
@@ -984,6 +993,8 @@ function show() {
   main.dataset.section = name;
   page.dispatchEvent(new Event("shown"));
   rollNumbers(page);
+  dock.querySelectorAll("a").forEach(link => link.hash === "#" + name ? link.setAttribute("aria-current", "page") : link.removeAttribute("aria-current"));
+  moreButton.classList.toggle("here", !dock.querySelector("[aria-current]"));
   document.querySelectorAll(".tabs a").forEach(link => {
     if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
     link.setAttribute("aria-current", "page");

@@ -39,7 +39,7 @@ function hallWeak(data, setup) {
   return h("section", { class: "hall-weak" }, h("h3", {}, "Какое правило усилить"),
     data.weak.rule ? [h("p", { class: "hall-rule" }, data.weak.rule), h("ul", {}, data.weak.changes.slice(0, 3).map(line)),
       h("p", { class: "small-text mute" }, "Порог сразу не меняем: сначала проверяем на честных переводах, не станет ли больше ложных тревог.")]
-      : h("p", {}, "Одним порогом это не исправить: здесь правилам нужен новый признак."));
+      : h("p", {}, "Одним порогом это не исправить: здесь нужно новое правило."));
 }
 const hallVerdict = (data, words) => h("div", { class: `duel-result ${data.verdict}` }, h("div", { class: "duel-verdict" }, h("h2", {}, words.title),
   h("p", {}, `${words.note} `, h("span", { class: "nowrap" }, `Высокий риск: ${data.caught} из ${data.total}.`)),
