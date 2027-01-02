@@ -436,7 +436,7 @@ export function cityStory(items) {
   // Текст: заголовок, подпись к делу, выбор этажа
   const hero = h("div", { class: "city-hero" }, heroTitle(),
     h("p", {}, heroText()),
-    heroButtons(), heroStats());
+    heroButtons(), heroFoot());
   const captions = stories.map(({ item }) => h("article", { class: "city-caption" }, h("h2", {}, item.kind), h("p", {}, item.story), h("a", { class: "btn light", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`)));
   const tags = world.labels.map(label => h("div", { class: `city-tag ${label.kind}${label.risk >= 70 ? " hot" : ""}` }, label.text, label.kind === "account" ? h("small", {}, `риск ${label.risk}`) : null));
 

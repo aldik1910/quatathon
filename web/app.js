@@ -107,6 +107,12 @@ const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", n
   .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
 // Первое, что читает новый человек: что сделать и что он получит
 const heroText = () => [h("b", {}, "Для аналитика банка."), " ", "Outflow находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.", " ", ownFile ? "Открыт ваш файл." : "Сейчас открыт пример."];
+// Польза одной строкой. Числа приходят из data/check.json, подробности в «Проверке»
+function heroProof() {
+  const day = state.short_day, percent = one => Math.round(one.money / day.money * 100);
+  return day ? h("p", { class: "hero-proof" }, h("b", {}, `За ${day.checks} проверок:`), " ", `${percent(day.cases)}% денег из схем по списку Outflow и ${percent(day.biggest)}% по самым крупным переводам.`, " ", "Данные учебные.", " ", h("a", { class: "linkish", href: "#check" }, "Как считали")) : null;
+}
+const heroFoot = () => h("div", { class: "hero-foot" }, heroProof(), heroStats());
 function heroButtons() {
   const item = state.cases[0];
   return h("div", { class: "row" },
