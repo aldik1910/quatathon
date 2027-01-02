@@ -109,8 +109,9 @@
 
   root.classList.add("translating");
   const loaded = new Promise(done => (document.readyState === "loading" ? addEventListener("DOMContentLoaded", done) : done()));
-  window.langReady = Promise.all([fetch("kk.txt").then(answer => { if (!answer.ok) throw new Error(answer.status); return answer.text(); }), loaded]).then(([dictionary]) => {
-    learn(dictionary);
+  const read = name => fetch(name).then(answer => { if (!answer.ok) throw new Error(answer.status); return answer.text(); });
+  window.langReady = Promise.all([read("kk.txt"), read("kk-robot.txt"), loaded]).then(([dictionary, robot]) => {
+    learn(dictionary + "\n" + robot);
     window.tr = translate;
     sweep(root);
     watcher.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: NAMES });
