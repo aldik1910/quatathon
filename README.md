@@ -112,7 +112,7 @@ python3 -m venv .venv
 
 На наших прежних девяти видах схем ничего не изменилось: найдено 1816 из 1864 операций (97%), ложных тревог 30, на похожих честных переводах 141 вместо 139. Полнота 91% в разделе «Проверка» ниже, потому что туда добавили две новые, более трудные схемы. Не находим возврат денег через границу, завышенную цену в договоре и группы, которые связывает только общий телефон: в таблице переводов этого не видно.
 
-Наборы: [aletheon/aml-synthetic-transactions](https://huggingface.co/datasets/aletheon/aml-synthetic-transactions) (CC BY 4.0) и [sarimahsan101/pakistan-financial-mule-network](https://huggingface.co/datasets/sarimahsan101/pakistan-financial-mule-network) (MIT). Как повторить, написано в начале `trace_lite/outside.py`. После последней правки правил (помощь студенту, складчина, передача между родственниками) таблицу пересчитали 1 января 2027: нашли столько же, в кредитном союзе на одну ложную тревогу меньше. После новых правил для небольших сумм её ещё не пересчитывали.
+Наборы: [aletheon/aml-synthetic-transactions](https://huggingface.co/datasets/aletheon/aml-synthetic-transactions) (CC BY 4.0) и [sarimahsan101/pakistan-financial-mule-network](https://huggingface.co/datasets/sarimahsan101/pakistan-financial-mule-network) (MIT). Как повторить, написано в начале `trace_lite/outside.py`. После последней правки правил (помощь студенту, складчина, передача между родственниками) таблицу пересчитали 1 января 2027: нашли столько же, в кредитном союзе на одну ложную тревогу меньше. 2 января, после новых правил для небольших сумм, пересчитали ещё раз: все четыре строки прежние.
 
 ### Небольшие суммы
 
