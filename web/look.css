@@ -224,6 +224,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 }
 /* Досье дела узкой полосой: под ней сразу путь денег */
 .strip { --ink: #0b0d10; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 26px; align-items: center; padding: 18px 26px; border-radius: 22px; background: var(--flood); color: var(--on-flood); transition: background .6s var(--soft), color .4s; }
+.strip.yellow, .case.yellow[aria-current=true] { --flood: #f6bf4c; }   /* средний риск: дело жёлтое, а не красное */
 .strip.done { background: #c9d3d8; } :root[data-theme=dark] .strip.done { background: #8b979d; }
 .strip-score { display: grid; gap: 8px; margin: 0; } .strip-score b { font: 900 clamp(76px, 6.6vw, 104px)/.76 var(--poster); letter-spacing: -.02em; } .strip-score span { font-size: 14px; font-weight: 650; }
 .strip h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; font-size: clamp(32px, 2.7vw, 46px); line-height: var(--tall, .9); letter-spacing: -.01em; }

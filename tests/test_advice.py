@@ -74,8 +74,7 @@ def test_returned_debt_is_not_urgent():
     alone = analyze(table(rows + [("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
     returned = analyze(table(rows + [("2026-11-08 12:00", "B", "A", 290_000, 900), ("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
     tiny = analyze(table(rows + [("2026-11-08 12:00", "B", "A", 500, 900), ("2026-11-20 12:00", "A", "B", 300_000, 900)])).transactions
-    assert alone["risk_score"].max() >= 70 and tiny.iloc[-1]["risk_score"] >= 70
-    assert returned.iloc[-1]["risk_score"] < 70
+    assert alone["risk_score"].max() == tiny.iloc[-1]["risk_score"] == 65 > returned.iloc[-1]["risk_score"]
 
 
 def test_three_empty_accounts_are_enough_for_scatter():
@@ -108,7 +107,7 @@ def test_live_shows_every_alarm_of_that_day(demo):
     from trace_lite.scoring import combine
     df, ctx, cases = demo
     result = live(df, ctx, cases)
-    assert result["complete"] and len(result["signals"]) + result["late"] == len(cases)
+    assert result["complete"] and len(result["signals"]) + result["late"] == sum(case.risk >= 70 for case in cases)
     assert [one["time"] for one in result["signals"]] == sorted(one["time"] for one in result["signals"])
     final, ever = set(df.loc[df["risk_score"] >= 70, "transaction_id"]), set()
     for end in range(1, len(df) + 1):

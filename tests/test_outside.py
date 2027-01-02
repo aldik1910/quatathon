@@ -86,7 +86,7 @@ def test_answers_do_not_change_the_case():
         assert answers and [one["score"] for one in answers] == sorted(one["score"] for one in answers)
     assert work.tx["risk_score"].tolist() == scores
     unusual = next(case for case in work.cases if case.kind == "Необычная сумма")
-    assert work.case_advice(unusual)["answers"][0]["score"] < 70
+    assert work.case_advice(unusual)["answers"][0]["score"] < unusual.risk == 65
 
 
 def answers_file(text):
@@ -101,7 +101,7 @@ def test_compare_counts():
     full = answers_file("transaction_id,label\n" + "\n".join(f"{i},{int(i in truth)}" for i in tx["transaction_id"]))
     ids = answers_file("transaction_id\n" + "\n".join(sorted(truth)))
     for result in (full, ids):
-        assert result["now"] == {"limit": 70, "flagged": 101, "hits": 100, "missed": 1, "false": 1}
+        assert result["now"] == {"limit": 70, "flagged": 95, "hits": 94, "missed": 1, "false": 1}
         assert result["missed"] == [low[0]] and result["false"] == [min(high)] and result["operations"] == 1000
     assert [one["flagged"] for one in full["limits"]] == sorted((one["flagged"] for one in full["limits"]), reverse=True)
 

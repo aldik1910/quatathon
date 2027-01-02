@@ -24,7 +24,8 @@ def test_every_high_risk_operation_is_in_exactly_one_case(analysis):
     tx = analysis.transactions
     inside = [i for case in build_cases(analysis) for i in case.tx_ids]
     assert len(inside) == len(set(inside))
-    assert set(tx.loc[tx["risk_score"] >= 70, "transaction_id"]) == set(inside)
+    high = set(tx.loc[tx["risk_score"] >= 70, "transaction_id"])
+    assert high | set(analysis.doubts) == set(inside) and not high & set(analysis.doubts)   # жёлтые дела: крупная сумма обычному человеку
 
 
 def test_steps_follow_time_and_match_arrows(analysis):
@@ -85,7 +86,7 @@ def test_possible_victims_are_not_red():
     work = app_module.demo()
     scores = work.scores
     assert max(scores[a] for a in ("ACC0026", "ACC0047", "ACC0078", "ACC0206")) <= 65
-    risky = work.tx[work.tx["risk_score"] >= 70]
+    risky = work.tx[work.tx["transaction_id"].isin({i for case in work.cases for i in case.tx_ids})]
     assert {"ACC0026", "ACC0047", "ACC0078"} <= set(risky["sender_account"])
 
 

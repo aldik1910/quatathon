@@ -167,7 +167,7 @@ def test_model_risk_order_does_not_return_the_whole_file(demo, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test")
     reply = json.dumps({"sort": "risk", "date_from": "2026-11-01", "date_to": "2026-11-30"})
     result = search.answer("где тут самая жуть", *demo, ask=lambda *a: reply)
-    assert result["found"] == 101 and result["understood"] == ["высокий риск", "сначала рискованные"]
+    assert result["found"] == 95 and result["understood"] == ["высокий риск", "сначала рискованные"]
 
 
 def test_model_only_gives_conditions(demo, monkeypatch):

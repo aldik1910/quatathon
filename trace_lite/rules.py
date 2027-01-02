@@ -102,7 +102,9 @@ SUPPORT_TIMES = 3             # столько раз один и тот же ч
 SUPPORT_WINDOW = timedelta(days=30)
 SHARED_WINDOW = timedelta(hours=12)    # за столько несколько человек прислали ровно одну и ту же сумму: складчина
 LIVED_DAYS = 90               # у одного родственника история может быть короче, но счёт не новый
+OWN_LIFE_SHARE = 0.05         # трата от такой части полученного могла быть сделана из него
 WHOLE_SHARE = 0.995           # родственник передаёт деньги целиком, посредник оставляет себе комиссию
+POOL_SHARE = 0.8              # складчина: такая часть переводов ровно одинаковая
 SHOP_SENDERS = 10             # столько разных плательщиков обычно у магазина
 CAR_KMH = 130                 # быстрее этого по прямой на машине не проехать
 PLANE_KMH = 900               # скорость пассажирского самолёта
@@ -136,6 +138,7 @@ class Findings:
     transactions: dict = field(default_factory=lambda: defaultdict(list))
     accounts: dict = field(default_factory=lambda: defaultdict(list))
     schemes: list = field(default_factory=list)
+    doubts: list = field(default_factory=list)   # переводы со средним риском, которые всё равно стоит разобрать отдельным делом
 
 
 def money(value: float) -> str:
@@ -263,6 +266,7 @@ class Context:
         self.empty = {account for account, rows in self.received.items() if len(rows) == 1 and not self.sent.get(account)}
         self.passing = {account for account, rows in self.received.items() if len(rows) == 1 and len(self.sent.get(account, ())) == 1}
         self.family = set()  # переводы, которые правило цепочки приняло за помощь родственников
+        self.pooled = set()  # покупки, на которые скинулись: их объяснило правило сбора
         self.sent_times = {account: [row.timestamp for row in rows] for account, rows in self.sent.items()}
 
     def settled(self, account, inside) -> bool:
@@ -284,6 +288,11 @@ class Context:
         quick = timedelta(0) < onward.timestamp - row.timestamp <= PASSED_WINDOW
         return onward if quick and CHAIN_SHARE[0] <= onward.amount / row.amount <= 1 and onward.receiver_account not in self.shops else None
 
+    def passed_by(self, row) -> bool:
+        """Почти такая же сумма пришла отправителю меньше 4 часов назад: он не платит из своих денег, а передаёт чужие."""
+        return any(timedelta(0) < row.timestamp - r.timestamp <= RESTED and CHAIN_SHARE[0] <= row.amount / r.amount <= 1
+                   for r in self.received.get(row.sender_account, ()) if r.sender_account != row.receiver_account)
+
     def funded(self, row) -> bool:
         """Деньги на этот перевод недавно пришли на счёт: человек платит не из накоплений, а передаёт присланное.
 
@@ -300,11 +309,20 @@ class Context:
                 came[r.sender_account].append(r.amount)
         return sum(sum(amounts) for amounts in came.values() if len(amounts) >= SUPPORT_TIMES) >= row.amount
 
+    def ordinary(self, row) -> bool:
+        """Получатель жил обычной жизнью и без этих денег. Заметные траты после них своей жизнью не считаем: так раздают полученное."""
+        after = {r.transaction_id for r in self.sent.get(row.receiver_account, ()) if r.timestamp > row.timestamp and r.amount >= OWN_LIFE_SHARE * row.amount}
+        return self.settled(row.receiver_account, {row.transaction_id, *after})
+
+    def cashed_out(self, row) -> bool:
+        """Получатель за трое суток отправил деньги на пустой счёт: так выводят и через чужой обычный счёт."""
+        return any(r.receiver_account in self.empty and r.amount >= SCHEME_MIN_AMOUNT for r in self.sent_after(row.receiver_account, row.timestamp, FUNDED_WINDOW))
+
     def shared(self, row) -> bool:
         """Складчина: обычному счёту с историей несколько человек прислали ровно одну и ту же сумму.
 
         Если деньги потом ушли на пустой счёт, это уже не складчина: так выводят и деньги обманутых людей."""
-        if any(r.receiver_account in self.empty and r.amount >= SCHEME_MIN_AMOUNT for r in self.sent_after(row.receiver_account, row.timestamp, FUNDED_WINDOW)):
+        if self.cashed_out(row):
             return False
         same = [r for r in self.received[row.receiver_account] if r.amount == row.amount and abs(r.timestamp - row.timestamp) <= SHARED_WINDOW]
         return len({r.sender_account for r in same}) >= 2 and self.settled(row.receiver_account, {r.transaction_id for r in same})
@@ -356,7 +374,7 @@ def _links(ctx: Context, window, share, skip=frozenset(), smallest=TRANSIT_MIN_A
     return found
 
 
-def _longest_chains(ctx: Context, links: dict):
+def _longest_chains(ctx: Context, links: dict, smallest=SCHEME_MIN_AMOUNT):
     """Все цепочки от трёх переводов вместе с номерами шагов, где деньги могли пойти и по другому пути.
 
     Если счёт отправил дальше несколько похожих сумм, первая может вести в тупик. Поэтому проверяем каждое продолжение:
@@ -372,7 +390,7 @@ def _longest_chains(ctx: Context, links: dict):
                 following[row.transaction_id] = max(free, key=lambda other: ahead[other.transaction_id])
             ahead[row.transaction_id] = 1 + (ahead[following[row.transaction_id].transaction_id] if free else 0)
         found = False
-        starts = [row for row in ctx.rows if ahead[row.transaction_id] >= 3 and row.amount >= SCHEME_MIN_AMOUNT
+        starts = [row for row in ctx.rows if ahead[row.transaction_id] >= 3 and row.amount >= smallest
                   and row.transaction_id not in used]
         for first in sorted(starts, key=lambda row: -ahead[row.transaction_id]):
             chain = [first]
@@ -478,7 +496,7 @@ def find_slow_chains(ctx: Context, out: Findings):
     known = {i for scheme in out.schemes for i in scheme.tx_ids}
     passing = {i: near for i, options in _links(ctx, PASSING_WINDOW, CHAIN_SHARE, known).items()
                if (near := [other for other in options if other.sender_account in ctx.passing])}
-    for chain, forks in _longest_chains(ctx, passing):
+    for chain, forks in _longest_chains(ctx, passing, TRANSIT_MIN_AMOUNT):
         _add_slow_chain(ctx, chain, forks, out, PASSING_POINTS)
     # Сначала цепочки, которые почти не выходят за обычные границы, потом те, где связь слабее
     for least in (0.75, 0):
@@ -618,6 +636,13 @@ def find_split_and_collect(ctx: Context, out: Findings):
                                       [source.sender_account, hub, *middle, collector]))
 
 
+def _pooled(ctx: Context, window: list, withdrawal) -> bool:
+    """Складчина: почти все прислали ровно одну и ту же сумму обычному счёту с историей, и он заплатил картой или на сайте."""
+    same = Counter(row.amount for row in window).most_common(1)[0][1]
+    return (same >= POOL_SHARE * len(window) and withdrawal.channel in ("card", "web")
+            and ctx.settled(withdrawal.sender_account, {row.transaction_id for row in [*window, withdrawal]}))
+
+
 def find_fan_in(ctx: Context, out: Findings):
     """Много людей прислали деньги на один счёт. Опаснее, если их сразу вывели."""
     for account, incoming in ctx.received.items():
@@ -657,6 +682,13 @@ def find_fan_in(ctx: Context, out: Findings):
                 for row in rows:
                     out.transactions[row.transaction_id].append(Signal("fan_in", 50, text))
                 signals.append(Signal("fan_in", 50, text))
+                continue
+            if _pooled(ctx, window, withdrawal):
+                ctx.pooled.add(withdrawal.transaction_id)
+                text += ". Но почти все прислали поровну обычному счёту с историей, и он что-то купил: похоже на складчину"
+                for row in rows:
+                    out.transactions[row.transaction_id].append(Signal("fan_in", DOUBT_POINTS, text))
+                signals.append(Signal("fan_in", DOUBT_POINTS, text))
                 continue
             if withdrawal.receiver_account in ctx.only_receive:
                 # Скинулись на подарок и купили его: человек ещё посмотрит, но это не первая очередь
@@ -1042,9 +1074,15 @@ def find_impossible_travel(ctx: Context, out: Findings):
             out.accounts[account].append(signal)
 
 
+def _sent_on_at_once(ctx: Context, row) -> bool:
+    """Получатель, даже со своей историей, за час отправил почти всё дальше: продавец машины так не делает."""
+    return any(TRANSIT_SHARE[0] <= onward.amount / row.amount <= TRANSIT_SHARE[1] and onward.receiver_account not in ctx.shops
+               and onward.receiver_account != row.sender_account for onward in ctx.sent_after(row.receiver_account, row.timestamp, TRANSIT_WINDOW))
+
+
 def find_single_signs(ctx: Context, out: Findings):
     """Необычная сумма новому получателю, ночь, новый счёт."""
-    known = set()
+    known, in_schemes = set(), {i for scheme in out.schemes for i in scheme.tx_ids}
     for row in ctx.rows:
         signals = []
         pair = (row.sender_account, row.receiver_account)
@@ -1068,15 +1106,23 @@ def find_single_signs(ctx: Context, out: Findings):
             # Второй факт вместо большего порога: ночь и пустой счёт или получатель, который сразу всё переслал
             quick = onward is not None and ratio >= EMPTY_UNUSUAL_RATIO
             at_night = empty and row.timestamp.hour < NIGHT_END_HOUR and ratio >= EMPTY_UNUSUAL_RATIO
+            # Так платят и за машину, и за залог: без второго факта (ночь, схема, деньги ушли дальше) это средний риск
+            lone = (odd and not onward and row.timestamp.hour >= NIGHT_END_HOUR and row.transaction_id not in in_schemes
+                    and ctx.ordinary(row) and not _sent_on_at_once(ctx, row) and not ctx.cashed_out(row) and not ctx.passed_by(row))
             if is_new and not is_shop and enough_history and (odd or quick or at_night):
                 if row.transaction_id in ctx.family:
                     signals.append(Signal("amount", 70, text + ", но деньги целиком прошли через счета с историей: похоже на помощь родственников"))
+                elif row.transaction_id in ctx.pooled:
+                    signals.append(Signal("amount", 70, text + ", но на эту покупку скинулись: одинаковые суммы пришли перед ней"))
                 elif ctx.funded(row) and not (empty or onward):
                     signals.append(Signal("amount", 70, text + ", но эти деньги недавно пришли на счёт: человек мог передать присланное"))
                 elif ctx.supported(row) and not (empty or onward):
                     signals.append(Signal("amount", 70, text + ", но человеку постоянно присылают деньги, и платит он из них"))
                 elif ctx.shared(row):
                     signals.append(Signal("amount", 70, text + ", но ровно столько же сюда прислали и другие люди: похоже на складчину"))
+                elif lone:
+                    out.doubts.append(row.transaction_id)
+                    signals.append(Signal("amount", 70, text + ", получатель новый, но у него есть и другие операции: так платят и за машину, и за залог"))
                 else:
                     text += (f". Получатель через {duration(row.timestamp, onward.timestamp)} отправил дальше {onward.amount / row.amount:.0%}, других операций у него нет" if onward
                              else ", а у получателя нет других операций" if empty else ", получатель новый")

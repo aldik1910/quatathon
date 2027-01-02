@@ -516,7 +516,7 @@ def short_day(worlds: int = 20, first: int = FRESH) -> dict:
 
 
 def check_habits(worlds: int = 20, first: int = FRESH) -> dict:
-    """На чём держатся две подсказки в «Делах»: {"types": какие красные дела чаще честные, "pairs" и "same": как часто разные схемы случайно похожи почерком}.
+    """На чём держатся две подсказки в «Делах»: {"types": какие дела чаще честные, "pairs" и "same": как часто разные схемы случайно похожи почерком}.
 
     Вид дела делим надвое: у всех счетов дела есть другие операции (plain) или хотя бы один счёт в файле только ради него.
     """
@@ -525,7 +525,7 @@ def check_habits(worlds: int = 20, first: int = FRESH) -> dict:
         data = make_world(seed, {**SCHEMES, **HONEST})
         label = dict(zip(data["transaction_id"], data["label"]))
         analysis = analyze(data.drop(columns="label"))
-        ctx, cases = Context(analysis.transactions), [case for case in build_cases(analysis) if case.risk >= 70]
+        ctx, cases = Context(analysis.transactions), build_cases(analysis)
         planted = {case.key: {label[i] for i in case.tx_ids if label[i].split("|")[0] in SCHEMES} for case in cases}
         for case in cases:
             one = types.setdefault((case.kind, lives(ctx, case)), {"honest": 0, "schemes": 0})

@@ -54,18 +54,18 @@ function loweredLine(count, changed) {
 /* Спор двух ИИ: только в спорном деле, по кнопке. Что делать дальше, говорят правила, а не ИИ */
 const debates = new Map();
 const isDisputed = item => item.calm && isOpen(item) || work.outcomes[item.key] === state.need_papers;
-function nextStep(advice) {
-  const clears = advice.answers.find(one => one.score < 70);
+function nextStep(advice, risk) {
+  const clears = advice.answers.find(one => one.score < calmBelow(risk));
   return h("div", { class: "verdict" }, h("h4", {}, "Что делать дальше"), h("p", {}, advice.ask),
     clears ? h("p", {}, "Если клиент это подтвердит, подозрение снимается: ", h("b", {}, clears.text), h("br"), `Документ: ${clears.paper}`)
-      : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется высоким. Попросите документы по каждому переводу."),
+      : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется прежним. Попросите документы по каждому переводу."),
     h("p", {}, "Если документа нет, подозрение остаётся. Решение принимаете вы."));
 }
 function debateView(item, advice) {
   const box = h("div", { class: "debate-out", "aria-live": "polite" }), key = `${state.file}/${item.key}`, mine = work.outcomes[item.key] === state.need_papers;
   const side = (title, data) => h("div", {}, h("h4", {}, title), h("p", {}, data.text),
     h("p", { class: "small-text mute" }, data.by_ai ? (data.checked ? `Сверено с файлом: ${data.checked}.` : "Написал ИИ Gemini.") : data.note));
-  const draw = data => box.replaceChildren(h("div", { class: "sides" }, side("ИИ за проверку", data.sides[0]), side("ИИ за клиента", data.sides[1])), nextStep(advice),
+  const draw = data => box.replaceChildren(h("div", { class: "sides" }, side("ИИ за проверку", data.sides[0]), side("ИИ за клиента", data.sides[1])), nextStep(advice, item.risk),
     h("p", { class: "small-text mute" }, `${data.ready ? "Ответы ИИ к этому примеру подготовлены заранее. " : ""}Это один и тот же ИИ Gemini с двумя разными заданиями. Объяснения со словом «возможно» это догадки, их нужно проверить.`));
   const button = h("button", { type: "button", class: "btn violet", onclick: async () => {
     button.disabled = true; button.textContent = tr("ИИ спорят, обычно это 5–15 секунд…");
