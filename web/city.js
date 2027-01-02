@@ -2,17 +2,6 @@
 // Каждый столб это счёт из открытого файла, каждая лента это настоящий перевод, каждый этаж башни это дело.
 import * as THREE from "./three.js";
 
-// Контуры букв логотипа из шрифта Sofia Sans Extra Condensed (OFL): [ширина, путь]
-const LETTERS = {
-  O: [472, "M 236 -6 Q 133 -6 79 53 Q 26 111 26 225 L 26 429 Q 26 544 79 602 Q 133 661 236 661 Q 339 661 393 602 Q 446 544 446 429 L 446 225 Q 446 111 393 53 Q 339 -6 236 -6 M 236 127 Q 269 127 284 150 Q 298 173 298 230 L 298 424 Q 298 482 284 505 Q 269 528 236 528 Q 203 528 188 505 Q 174 482 174 424 L 174 230 Q 174 173 188 150 Q 203 127 236 127"],
-  U: [472, "M 236 -6 Q 134 -6 83 52 Q 32 111 32 229 L 32 642 Q 32 655 43 655 L 169 655 Q 180 655 180 642 L 180 233 Q 180 172 193 149 Q 207 127 236 127 Q 266 127 279 149 Q 293 172 293 233 L 293 642 Q 293 655 303 655 L 430 655 Q 441 655 441 642 L 441 229 Q 441 111 389 52 Q 338 -6 236 -6"],
-  T: [404, "M 139 0 Q 128 0 128 13 L 128 524 L 24 524 Q 13 524 13 537 L 13 642 Q 13 655 24 655 L 380 655 Q 391 655 391 642 L 391 537 Q 391 524 380 524 L 276 524 L 276 13 Q 276 0 265 0"],
-  F: [389, "M 45 0 Q 34 0 34 13 L 34 642 Q 34 655 45 655 L 356 655 Q 367 655 367 642 L 367 537 Q 367 524 356 524 L 182 524 L 182 384 L 330 384 Q 342 384 342 370 L 342 268 Q 342 255 330 255 L 182 255 L 182 13 Q 182 0 172 0"],
-  L: [361, "M 46 0 Q 34 0 34 13 L 34 642 Q 34 655 46 655 L 170 655 Q 182 655 182 642 L 182 131 L 338 131 Q 350 131 350 118 L 350 13 Q 350 0 339 0"],
-  W: [645, "M 122 0 Q 112 0 110 10 L 5 640 Q 2 655 15 655 L 140 655 Q 151 655 153 645 L 182 442 Q 188 393 192 349 Q 195 305 197 259 Q 199 212 200 156 L 202 156 Q 205 190 210 226 Q 215 261 222 296 L 264 514 L 241 622 Q 237 639 250 639 L 371 639 Q 380 639 382 629 L 430 302 Q 435 265 439 229 Q 444 193 446 156 L 448 156 Q 449 213 451 260 Q 453 306 456 351 Q 460 397 466 449 L 493 644 Q 495 655 505 655 L 630 655 Q 642 655 639 640 L 532 11 Q 530 0 521 0 L 385 0 Q 373 0 371 10 L 343 200 Q 338 233 334 265 Q 329 298 325 331 L 323 331 Q 318 298 313 266 Q 308 233 302 200 L 270 10 Q 269 5 265 2 Q 261 0 257 0"],
-};
-
-const UNIT = 24 / 667;             // высота буквы 24 метра сцены
 const RED3 = new THREE.Color("#ff2a0c");
 const NIGHT = "#0a0d11";
 const FLOOR_H = 2.9;               // этаж башни
@@ -21,9 +10,9 @@ const STORY_GAP = 34;              // расстояние между счета
 const MAX_PILLARS = 420, MAX_ARCS = 160, MAX_FLOORS = 25;
 
 // Когда что показываем: доли прокрутки
-const TIME = { gate: 0.17, story: 0.22, days: [0.62, 0.81], tower: 0.89 };
+const TIME = { gate: 0.2, story: 0.26, end: 0.64, city: 0.72, tower: 0.86 };
 /* Перелёты без текста проходим быстрее: [начало, конец, во сколько раз]. PACE это узлы [доля прокрутки, место в истории] */
-const FLIGHTS = [[0.08, 0.185, 2.4], [0.568, 0.62, 2.4], [0.815, 0.91, 2.4]];
+const FLIGHTS = [[0.08, 0.24, 2.2], [0.62, 0.86, 2.2]];
 const PACE = (() => {
   const knots = [[0, 0]];
   let way = 0, at = 0;
@@ -130,21 +119,8 @@ function ribbonGeometry(at, steps, thick, start = 0) {
   shape.long = long;
   return shape;
 }
-function letterShapes(path) {
-  const parts = path.split(" "), rings = [];
-  for (let i = 0; i < parts.length;) {
-    const op = parts[i++], take = () => Number(parts[i++]) * UNIT;
-    if (op === "M") { rings.push(new THREE.Path()); rings.at(-1).moveTo(take(), take()); }
-    else if (op === "L") rings.at(-1).lineTo(take(), take());
-    else rings.at(-1).quadraticCurveTo(take(), take(), take(), take());
-  }
-  const shape = new THREE.Shape(rings[0].getPoints(8));
-  shape.holes = rings.slice(1);
-  return shape;
-}
-
-/* Весь мир: день снаружи буквы O и ночной город внутри */
-function buildWorld(renderer, stories, floors) {
+/* Весь мир: днём путь денег одного дела, за ним ночной город счетов */
+function buildWorld(renderer, hero, stories, floors) {
   const scene = new THREE.Scene(), outside = new THREE.Group(), inside = new THREE.Group();
   scene.add(outside, inside);
   const shared = { uHaze: { value: new THREE.Color() }, uGlow: { value: RED3.clone() }, uDense: { value: 0.004 }, uNight: { value: 0 }, uTime: { value: 0 }, uHead: { value: 1e4 }, uDay: { value: 1e4 }, uArcs: { value: 0 }, uClear: { value: 135 } };
@@ -193,25 +169,30 @@ function buildWorld(renderer, stories, floors) {
     return material;
   }
 
-  // Снаружи: буквы, пол и река, которая уходит в букву O
-  const letters = new THREE.Group();
-  let x = -236 * UNIT;
-  for (const letter of "OUTFLOW") {
-    const [width, path] = LETTERS[letter];
-    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(letterShapes(path), { depth: 11.4, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.16, bevelOffset: -0.16, bevelSegments: 3, curveSegments: 10 }), steel);
-    body.position.set(x, 0, -11.7); body.castShadow = body.receiveShadow = true;
-    letters.add(body);
-    x += width * UNIT;
+  // Снаружи: путь денег первого дела. Чёрные плиты это счета, толщина красной ленты это сумма перевода
+  const signs = [], depth = 7, centre = 15, thick = 15.5 / hero.most, gates = new THREE.Group(), red = flow(false), { map, glow } = flows.at(-1);
+  red.normalScale.set(0.22, 0.22); map.repeat.set(0.03, 0.03); glow.repeat.set(0.035, 0.05);
+  const solid = shape => { const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.25, bevelOffset: -0.25, bevelSegments: 3 }), red); body.position.z = -depth; body.castShadow = body.receiveShadow = true; outside.add(body); };
+  const outline = points => solid(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
+  placeScene(hero, -25, 150, 58, thick);
+  for (const r of hero.ribbons) {
+    const middle = t => centre - lerp(r.y0, r.y1, smooth(Math.min(1, t / 0.6))), half = t => lerp(r.size, r.end, t) / 2, steps = Array.from({ length: 31 }, (_, i) => i / 30), x = t => lerp(r.x0 - 0.3, r.x1 + 0.3, t);
+    outline([...steps.map(t => [x(t), middle(t) + half(t)]), ...steps.reverse().map(t => [x(t), middle(t) - half(t)])]);
+    if (hero.ribbons.length <= 9) signs.push({ kind: "sum", text: money(r.row.amount), spot: new THREE.Vector3(lerp(r.x0, r.x1, 0.6), middle(0.6), 0.5) });
+  }
+  hero.sources.forEach(s => { const from = hero.sources.length === 1 ? -230 : s.x - 12; outline([[from, centre - s.y + s.size / 2], [s.x, centre - s.y + s.size / 2], [s.x, centre - s.y - s.size / 2], [from, centre - s.y - s.size / 2]]); });
+  hero.sinks.forEach(s => { const y = centre - s.y, tip = Math.min(s.size * 0.5, 7), end = s.x + 11 + tip; outline([[s.x, y + s.size / 2], [end - tip, y + s.size / 2], [end, y], [end - tip, y - s.size / 2], [s.x, y - s.size / 2]]);
+    if (hero.sinks.length < 4) signs.push({ kind: "sum", text: money(s.sum), spot: new THREE.Vector3(s.x + 8, y, 0.5) }); });
+  for (const s of [...hero.sources, ...hero.middle, ...hero.sinks]) {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, s.size + 1.4, depth + 3), steel);
+    body.position.set(s.x, centre - s.y, -depth / 2); body.castShadow = body.receiveShadow = true;
+    gates.add(body);
+    if (s === hero.sinks[0] || Math.max(...hero.columns.map(list => list.length)) < 6) signs.push({ kind: "account", text: s.account.replace("\u200b", ""), spot: new THREE.Vector3(s.x, centre - s.y - s.size / 2 - 1, 1.5) });
   }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), hazy(new THREE.MeshStandardMaterial({ color: "#c9d1d6", roughness: 0.62, metalness: 0, normalMap: grain.clone(), normalScale: new THREE.Vector2(0.25, 0.25) })));
   floor.material.normalMap.repeat.set(120, 120);
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  const course = new THREE.CatmullRomCurve3([[170, 1.6, 46], [118, 1.9, 40], [78, 3.4, 21], [44, 2.4, 25], [18, 2.2, 37], [2, 4.2, 30], [0, 6.6, 12], [0, 7, 0], [0, 7, -12]].map(p => new THREE.Vector3(...p)), false, "centripetal");
-  const river = new THREE.Mesh(ribbonGeometry(t => ({ ...course.getPoint(t), w: 3.7 }), 320, 1.25), flow(false));
-  river.castShadow = river.receiveShadow = true;
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(6, 18), new THREE.MeshBasicMaterial({ color: "#020304" }));
-  curtain.position.set(0, 11.8, -11.95);
-  outside.add(letters, floor, river, curtain);
+  outside.add(gates, floor);
 
   // Внутри: долина со счетами одного или двух дел
   const curves = [], labels = [], pillars = new Map();
@@ -342,9 +323,9 @@ function buildWorld(renderer, stories, floors) {
   mist.frustumCulled = false; mist.renderOrder = 5;
   scene.add(mist);
 
-  // Искры над рекой считает видеокарта: каждая точка сама находит место на своей ленте
+  // Искры над рекой считает видеокарта: каждая точка сама находит место на своей ленте. Первая строка это дневной путь
   const STEPS = 64, way = new Float32Array((curves.length + 1) * STEPS * 4);
-  [t => ({ ...course.getPoint(t), w: 3.7 }), ...curves].forEach((at, row) => { for (let i = 0; i < STEPS; i++) { const p = at(i / (STEPS - 1)); way.set([p.x, p.y, p.z, p.w], (row * STEPS + i) * 4); } });
+  [t => ({ x: lerp(-40, 98, t), y: centre, z: 2, w: 5 }), ...curves].forEach((at, row) => { for (let i = 0; i < STEPS; i++) { const p = at(i / (STEPS - 1)); way.set([p.x, p.y, p.z, p.w], (row * STEPS + i) * 4); } });
   const ways = new THREE.DataTexture(way, STEPS, curves.length + 1, THREE.RGBAFormat, THREE.FloatType);
   ways.needsUpdate = true;
   const count = 900 + curves.length * 170, seeds = new Float32Array(count * 4);
@@ -363,7 +344,7 @@ function buildWorld(renderer, stories, floors) {
   sparks.frustumCulled = false; sparks.renderOrder = 6;
   scene.add(sparks);
 
-  return { scene, outside, inside, letters, floor, curtain, sun, shared, flows, labels, levels, tower, views, grow, total, first, dayOf, sparks, steel, core };
+  return { scene, outside, inside, signs, floor, sun, shared, flows, labels, levels, tower, views, grow, total, first, dayOf, sparks, steel, core };
 }
 function joinArcs(arcs) {
   const count = arcs.reduce((n, a) => n + a.shape.attributes.position.count, 0), place = new Float32Array(count * 3), uv = new Float32Array(count * 2), days = new Float32Array(count), index = [];
@@ -429,27 +410,18 @@ export function cityStory(items) {
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false });
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const stories = items.slice(0, 2).map(flowScene), floors = state.cases.slice(0, MAX_FLOORS);
-  const world = buildWorld(renderer, stories, floors), lens = buildLens(renderer), camera = new THREE.PerspectiveCamera(35, 1, 0.1, 900);
+  const stories = items.slice(0, 1).map(flowScene), floors = state.cases.slice(0, MAX_FLOORS);
+  const world = buildWorld(renderer, flowScene(items[0]), stories, floors), lens = buildLens(renderer), camera = new THREE.PerspectiveCamera(35, 1, 0.1, 900);
   const { shared, views } = world;
 
-  // Текст: заголовок, подписи к двум делам, счётчик дней, выбор этажа
+  // Текст: заголовок, подпись к делу, выбор этажа
   const hero = h("div", { class: "city-hero" }, heroTitle(),
     h("p", {}, heroText()),
     heroButtons(), h("div", { class: "hero-foot" }, heroProof(), heroStats()));
   const captions = stories.map(({ item }) => h("article", { class: "city-caption" }, h("h2", {}, item.kind), h("p", {}, item.story), h("a", { class: "btn light", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`)));
   const tags = world.labels.map(label => h("div", { class: `city-tag ${label.kind}${label.risk >= 70 ? " hot" : ""}` }, label.text, label.kind === "account" ? h("small", {}, `риск ${label.risk}`) : null));
 
-  const count = h("b", {}), date = h("p", { class: "date" }), seen = h("dd", {}), found = h("dd", {}), bar = h("i", {}), digits = Math.max(2, String(world.total).length);
-  const kinds = new Map();
-  [...state.cases].sort((a, b) => a.start.localeCompare(b.start)).forEach(c => { if (c.tx_ids.length > 1 && !kinds.has(c.kind)) kinds.set(c.kind, c); });
-  const wanted = ["Сбор и вывод", "Кольцо", "Цепочка посредников", "Разделили и собрали"];
-  const marks = [...kinds.values()].sort((a, b) => wanted.includes(b.kind) - wanted.includes(a.kind)).slice(0, 4).sort((a, b) => a.start.localeCompare(b.start))
-    .map(c => ({ day: world.dayOf(c.start), node: h("li", {}, h("b", {}, c.kind), h("span", {}, `день ${world.dayOf(c.start)}`)) }));
-  const days = h("div", { class: "city-days" }, h("h2", {}, "День за днём"), h("div", { class: "counter" }, h("span", {}, "День"), count, h("span", {}, `из ${world.total}`)), date,
-    h("dl", {}, h("div", {}, h("dt", {}, "Операций"), seen), h("div", {}, h("dt", {}, "С высоким риском"), found)), h("div", { class: "days-bar" }, bar), h("ol", { class: "marks" }, marks.map(m => m.node)),
-    h("p", { class: "city-key" }, "Столб это счёт, высота это оборот. Красная крыша: высокий риск."));
-
+  const signs = world.signs.map(sign => h("div", { class: `hero-sign ${sign.kind}`, "aria-hidden": "true" }, sign.text));
   const info = h("div", { class: "pick-info" }), code = i => String(i + 1).padStart(2, "0");
   const doors = floors.map((item, i) => h("a", { class: "door", href: "#cases/" + encodeURIComponent(item.key), "aria-label": `Дело ${code(i)}: ${item.kind}, ${money(item.amount)}, риск ${item.risk}`, onmouseenter: () => pick(i), onfocus: () => pick(i), onclick: event => { event.preventDefault(); enter(i); } }, code(i)));
   const lobby = h("div", { class: "city-lobby" }, h("h2", {}, "С чего начать"), h("p", { class: "city-key" }, `Каждый этаж это дело. Сверху самый высокий риск.${state.cases.length > floors.length ? ` Здесь ${floors.length} из ${state.cases.length}.` : ""} Наведите на этаж и нажмите, чтобы войти.`), info, h("div", { class: "doors" }, doors));
@@ -463,30 +435,35 @@ export function cityStory(items) {
   function enter(i) { pick(i); entering = { i, at: performance.now() }; setTimeout(() => go("cases", floors[i].key), 620); }
   pick(0);
 
-  const STOPS = [["Начало", 0], ["Путь денег", 0.27], ["По дням", 0.76], ["Дела", 0.97]];
+  const STOPS = [["Начало", 0], ["Путь денег", 0.42], ["Дела", 0.97]];
   const jump = p => { const place = box.getBoundingClientRect(); scrollTo({ top: scrollY + place.top + along(p, 1, 0) * (place.height - stage.clientHeight), behavior: "smooth" }); };
   const rail = h("nav", { class: "city-rail", "aria-label": "Части истории" }, STOPS.map(([name, p]) => h("button", { type: "button", onclick: () => jump(p) }, name)));
-  const layer = h("div", { class: "city-layer" }, tags, hero, captions, days, lobby, rail);
+  const layer = h("div", { class: "city-layer" }, signs, tags, hero, captions, lobby, rail);
   const stage = h("div", { class: "stage city-stage" }, canvas, layer);
   const box = h("section", { class: "city", "aria-label": "История денег из открытого файла" }, stage);
 
   // Маршрут камеры: доля прокрутки, место, куда смотрит
+  const sinkSpot = world.signs.at(-1).spot.clone().setY(15);
   let route = [], size = { width: 1, height: 1 }, tall = false;
   const mouse = { x: 0, y: 0, dx: 0, dy: 0 }, ray = new THREE.Raycaster();
   function plan() {
     const wide = size.width / size.height;
     tall = wide < 0.9;
-    const back = tall ? clamp(96 / wide, 120, 235) : clamp(212 / wide, 104, 170), side = tall ? 46 : 47, first = views[0], last = views.at(-1), storyEnd = TIME.days[0] - 0.035;
-    route = [[0, [side + (tall ? 3 : 6), tall ? 15 : 10, back], [side + 3, tall ? 42 : 19, 0]], [0.05, [side, 10.5, back * 0.93], [side - 3, tall ? 36 : 18, 0]], [0.12, [0.6, 12, 36], [0, 11.8, 0]], [TIME.gate - 0.02, [0, 11.8, 9], [0, 11.8, -20]], [TIME.gate + 0.02, [0, 11.8, -13], [0, 9, -50]]];
+    // Путь денег стоит ровно между кнопками и цифрами: смотрим, сколько там места
+    hero.style.transform = "";
+    const frame = stage.getBoundingClientRect(), foot = hero.querySelector(".hero-foot").getBoundingClientRect().top - frame.top, above = Math.max(...[...hero.children].filter(node => !node.matches(".hero-foot")).map(node => node.getBoundingClientRect().bottom)) - frame.top;
+    const room = clamp((foot - above) / size.height, 0.12, 0.6), lens2 = 2 * Math.tan(camera.fov * Math.PI / 360), fit = tall ? clamp(76 / wide, 95, 190) : clamp(205 / wide, 108, 190);
+    const back = clamp(33 / (room * lens2), fit, fit * 1.45), eye = 15 + ((above + foot) / 2 / size.height - 0.5) * lens2 * back;
+    const middle = tall ? 75 : 49, first = views[0], storyEnd = TIME.end, goal = sinkSpot;
+    route = [[0, [middle - 7, eye + 1, back], [middle, eye, 0]], [0.05, [middle - 4, lerp(eye, 15, 0.3) + 1, back * 0.93], [middle + 1, lerp(eye, 15, 0.3), 0]], [0.12, [goal.x - 16, goal.y + 3, 44], [goal.x - 2, goal.y, 0]], [TIME.gate - 0.02, [goal.x - 3, goal.y, 9], [goal.x, goal.y, -20]], [TIME.gate + 0.02, [0, 11.8, -13], [0, 9, -50]]];
     views.forEach((view, i) => {
       const from = lerp(TIME.story, storyEnd, i / views.length), to = lerp(TIME.story, storyEnd, (i + 1) / views.length);
       route.push([from + 0.015, [i ? -5 : 2, 13, view.start + 36], [0, 2, view.start - 16]], [lerp(from, to, 0.55), [9, 15, lerp(view.start, view.end, 0.5) + 34], [-1, 1, lerp(view.start, view.end, 0.5) - 14]], [to - 0.015, [-3, 15, view.end + 40], [0, 2, view.end - 6]]);
     });
-    route.push([TIME.days[0], [-120, tall ? 210 : 128, first.start + 40], [tall ? 0 : -34, 0, -150]], [TIME.days[1], [-96, tall ? 240 : 146, -40], [tall ? 0 : -42, 0, -196]]);
+    route.push([TIME.city, [-120, tall ? 210 : 128, first.start + 10], [tall ? 0 : -34, 0, -170]]);
     const high = floors.length * FLOOR_H, away = Math.max(62, high * 2.25) * (tall ? 1.15 : 1);
     route.push([TIME.tower, [-34, high * 0.72 + 6, TOWER.z + away + 40], [tall ? 0 : -14, high * 0.5, TOWER.z]], [1, [tall ? 0 : -22, high * 0.52 + 3, TOWER.z + away], [tall ? 0 : -21, high * (tall ? 0.2 : 0.58), TOWER.z]]);
-    void last;
-    shared.uClear.value = Math.max(135, back + 25);   // издалека буквы не должны тонуть в дымке
+    shared.uClear.value = Math.max(135, back + 25);   // издалека путь денег не должен тонуть в дымке
   }
   function measure() {
     const width = stage.clientWidth, height = stage.clientHeight;
@@ -536,18 +513,6 @@ export function cityStory(items) {
   }
   const between = (p, a, b, fade = 0.018) => Math.min(part(p, a - fade, a), 1 - part(p, b, b + fade));
   const reveal = (node, value) => { node.style.opacity = value; node.style.visibility = value > 0.01 ? "visible" : "hidden"; };
-  let shownDay = 0;
-  const numbers = state.transactions.map(row => world.dayOf(row.timestamp));
-  function tick(today) {
-    if (today === shownDay) return;
-    shownDay = today;
-    count.textContent = String(today).padStart(digits, "0");
-    date.textContent = day(new Date(world.first.getTime() + (today - 1) * DAY_MS).toISOString());
-    let all = 0, hot = 0;
-    state.transactions.forEach((row, n) => { if (numbers[n] <= today) { all += 1; if (row.risk_score >= 70) hot += 1; } });
-    seen.textContent = number(all); found.textContent = number(hot);
-    marks.forEach(m => m.node.classList.toggle("on", today >= m.day));
-  }
   function draw(p, time) {
     watch(time);
     follow(p);
@@ -556,23 +521,20 @@ export function cityStory(items) {
     camera.position.copy(spot); camera.position.x += (mouse.x * sway + Math.sin(time * 0.25) * 0.5) * free; camera.position.y += (-mouse.y * sway * 0.5 + Math.sin(time * 0.33) * 0.25) * free;
     if (entering) { const t = ease(clamp((performance.now() - entering.at) / 600)); flat.copy(world.levels[entering.i].position).add(world.tower.position); camera.position.lerp(flat, t * 0.86); look.lerp(flat, t); lens.final.uniforms.uDark.value = part(t, 0.55, 1); }
     camera.lookAt(look);
-    const night = camera.position.z < -4 ? 1 : 0, gloom = 1 - part(camera.position.z, -3, 16), over = between(p, TIME.days[0], TIME.days[1], 0.05);
+    const night = camera.position.z < -4 ? 1 : 0, gloom = 1 - part(camera.position.z, -3, 16), over = between(p, TIME.city - 0.02, TIME.city + 0.05, 0.06);
     world.outside.visible = !night; world.inside.visible = !!night;
     if (shared.day) shared.uHaze.value.copy(shared.day);
     if (night) shared.uHaze.value.set(NIGHT);
     renderer.setClearColor(shared.uHaze.value);
     shared.uNight.value = night; shared.uTime.value = time;
-    shared.uDense.value = night ? lerp(0.0125, 0.0026, Math.max(over, part(p, TIME.days[1], TIME.tower))) : shared.dark ? 0.0022 : 0.0011;
+    shared.uDense.value = night ? lerp(0.0125, 0.0026, Math.max(over, part(p, TIME.city, TIME.tower))) : shared.dark ? 0.0022 : 0.0011;
     world.scene.environmentIntensity = night ? 0.62 : (shared.dark ? 0.4 : 0.62) * lerp(1, 0.02, gloom);
     world.sun.intensity = night ? 1.3 : (shared.dark ? 1.5 : 3.1) * lerp(1, 0.02, gloom); world.sun.shadow.intensity = night ? 0 : 1;
     world.flows.forEach(({ map, glow, material }, i) => { map.offset.x = -time * 0.16; glow.offset.x = -time * 0.42; material.emissiveIntensity = night ? 0.8 : lerp(0.3, 0.6, gloom); void i; });
-    shared.uHead.value = p > TIME.days[0] - 0.03 ? -1e4 : camera.position.z - lerp(64, 96, part(p, TIME.gate, TIME.story + 0.05));
+    shared.uHead.value = p > TIME.end - 0.01 ? -1e4 : camera.position.z - lerp(64, 96, part(p, TIME.gate, TIME.story + 0.05));
 
-    const place = part(p, TIME.days[0], TIME.days[1] - 0.01), today = Math.round(1 + place * (world.total - 1));
-    world.grow(p < TIME.days[0] - 0.035 ? world.total : p < TIME.days[0] ? lerp(world.total, 1, ease(part(p, TIME.days[0] - 0.035, TIME.days[0]))) : 1 + place * (world.total - 1));
-    shared.uDay.value = 1 + place * (world.total - 1) + (place >= 1 ? 1 : 0); shared.uArcs.value = over > 0 ? over : 0;
-    bar.style.width = place * 100 + "%";
-    tick(today); rail.style.opacity = part(p, 0.12, 0.2); rail.inert = p < 0.12;
+    shared.uArcs.value = over > 0 ? over : 0;
+    rail.style.opacity = part(p, 0.12, 0.2); rail.inert = p < 0.12;
 
     const here = part(p, TIME.tower, 0.97);
     world.levels.forEach((level, i) => {
@@ -585,18 +547,32 @@ export function cityStory(items) {
     lens.render(world.scene, camera);
 
     const leave = part(p, 0.03, 0.09);
+    signsNow(1 - leave);
     reveal(hero, 1 - leave); hero.style.transform = `translateY(${-leave * 60}px)`;
     views.forEach((view, i) => {
-      const end = TIME.days[0] - 0.05, from = lerp(TIME.story, end, i / views.length), to = lerp(TIME.story, end, (i + 1) / views.length), show = between(p, from + 0.012, to - 0.016, 0.014);
+      const end = TIME.end, from = lerp(TIME.story, end, i / views.length), to = lerp(TIME.story, end, (i + 1) / views.length), show = between(p, from + 0.012, to - 0.016, 0.014);
       reveal(captions[i], show); captions[i].style.transform = `translateY(${(1 - show) * 24}px)`;
     });
-    reveal(days, between(p, TIME.days[0], TIME.days[1] + 0.005)); reveal(lobby, part(p, TIME.tower + 0.02, TIME.tower + 0.05)); lobby.inert = p < TIME.tower + 0.03; hero.inert = leave > 0.8;
+    reveal(lobby, part(p, TIME.tower + 0.02, TIME.tower + 0.05)); lobby.inert = p < TIME.tower + 0.03; hero.inert = leave > 0.8;
     stage.classList.toggle("night", !!night || gloom > 0.7);
     stage.classList.toggle("in-tower", here > 0.5);
     document.documentElement.classList.toggle("under-night", !!night && box.getBoundingClientRect().bottom > 70);
     const now = STOPS.findLastIndex(([, at]) => p >= at - 0.1);
     [...rail.children].forEach((b, i) => { if (i === now) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
-    tagsNow(night && p < TIME.days[0] - 0.02);
+    tagsNow(night && p < TIME.end);
+  }
+  // Суммы и счета на дневном пути: стоят на своих местах сцены, размер зависит от расстояния
+  function signsNow(show) {
+    const scale = size.height / 2 / Math.tan(camera.fov * Math.PI / 360);
+    world.signs.forEach((sign, i) => {
+      const node = signs[i], metre = scale / camera.position.distanceTo(sign.spot);
+      const seen = show > 0.02 && (sign.kind === "sum" || metre > 3.9);   // на маленьком экране номера счетов налезли бы на суммы
+      node.style.opacity = show; node.style.visibility = seen ? "visible" : "hidden";
+      if (!seen) return;
+      flat.copy(sign.spot).project(camera);
+      node.style.fontSize = (sign.kind === "sum" ? clamp(metre * 3.1, 10, 52) : clamp(metre * 1.45, 9.5, 17)) + "px";
+      node.style.transform = `translate(${(flat.x * 0.5 + 0.5) * size.width}px, ${(-flat.y * 0.5 + 0.5) * size.height}px) translate(-50%, ${sign.kind === "sum" ? "-50%" : "0"})`;
+    });
   }
   const taken = [];
   function tagsNow(on) {
