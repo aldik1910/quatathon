@@ -19,7 +19,9 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
+from .advice import age_span
 from .cases import Case
+from .claims import wrong_age, wrong_count, wrong_empty, wrong_percent
 from .gaps import without_minutes, wrong_gap
 from .lang import CITY_IN_KAZAKH
 from .rules import money, plural
@@ -217,7 +219,11 @@ def collect(account: str, info, rows: pd.DataFrame, cases: list[Case], advice: d
     mine = [case for case in cases if account in case.accounts][:MAX_CASES]
     parts = {"all": rows, "sent": rows[rows["sender_account"] == account], "received": rows[rows["receiver_account"] == account],
              **{case.key: rows[rows["transaction_id"].isin(case.tx_ids)] for case in mine}}
-    return {"account": account, "info": info, "rows": list(top.itertuples(index=False)), "cases": mine, "advice": advice or {},
+    every = list(rows.itertuples(index=False))
+    ages = {name: age_span([row for row in every if row.sender_account == name]) for row in every for name in (row.sender_account, row.receiver_account)}
+    for case in mine:
+        ages.update((advice or {}).get(case.key, {}).get("ages", {}))
+    return {"account": account, "info": info, "ages": ages, "rows": list(top.itertuples(index=False)), "cases": mine, "advice": advice or {},
             "periods": {name: (part["timestamp"].min(), part["timestamp"].max()) for name, part in parts.items() if len(part)}}
 
 
@@ -312,6 +318,28 @@ def _numbers(text: str) -> set[str]:
     return {re.sub(r"\s", "", found) for found in AMOUNT.findall(CODE.sub(" ", text))}
 
 
+WRONG_AGE, WRONG_EMPTY = "возраст счёта указан неверно", "сказано, что других операций нет, а они есть"
+
+
+def _people(facts: dict, codes: Codes) -> tuple[dict, list[dict]]:
+    """Возраст счетов и у кого есть другие операции, вместо номеров коды."""
+    def named(names) -> list[str]:
+        return [codes.code["С", name] for name in names if ("С", name) in codes.code]
+    ages = {codes.code["С", name]: span for name, span in facts["ages"].items() if ("С", name) in codes.code}
+    return ages, [{name: named(facts["advice"][case.key][name]) for name in ("busy", "empty")} for case in facts["cases"] if case.key in facts["advice"]]
+
+
+def _right(wrong: str, facts: dict, codes: Codes) -> str:
+    """Чтобы со второй попытки ИИ не гадал, вместе с ошибкой присылаем верные данные."""
+    ages, cases = _people(facts, codes)
+    if wrong == WRONG_AGE:
+        known = [f"{code} {span[1]} дн." for code, span in ages.items() if span and span[1] < 365]
+        return f" Возраст новых счетов: {', '.join(known)} О возрасте других счетов не пиши." if known else " О возрасте счетов в днях не пиши."
+    if wrong == WRONG_EMPTY:
+        return "".join(f" Другие операции есть у {', '.join(case['busy'])}. Нет у {', '.join(case['empty']) or 'никого'}." for case in cases if case["busy"])
+    return ""
+
+
 def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     """Не приписал ли ИИ факты одной операции другой. Пустая строка - всё на своих местах.
 
@@ -321,8 +349,18 @@ def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
     totals = _numbers(f"{money(info.sent_sum)}; {money(info.received_sum)}")
     rows = {codes.code["О", row.transaction_id]: row for row in facts["rows"]}
     pairs = {(codes.code["С", row.sender_account], codes.code["С", row.receiver_account]) for row in facts["rows"]}
-    message = _facts(facts, codes)
+    message, owner = _facts(facts, codes), codes.code["С", facts["account"]]
+    amounts = [row.amount for row in facts["rows"]] + [info.sent_sum, info.received_sum]
+    if wrong_percent(answer, message, amounts):
+        return "процент указан неверно"
+    if wrong_count(answer, message, set(range(4)) | {int(info.sent_count + info.received_count)}):
+        return "количество указано неверно"
+    ages, groups = _people(facts, codes)
     for sentence in SENTENCE.split(answer):
+        if wrong_age(sentence, ages, owner):
+            return WRONG_AGE
+        if wrong_empty(sentence, groups, owner):
+            return WRONG_EMPTY
         if _wrong_period(sentence, facts, rows):
             return "период переводов указан неверно"
         # Ошибкой считаем только точный переворот: остальные пары могут быть из дела, а не из главных операций
@@ -610,7 +648,7 @@ def explain(facts: dict, ask=ask_model, lang: str = "ru") -> Draft:
         wrong = check(answer)
         if wrong and time.monotonic() - started < RETRY_BEFORE:
             first, refused = wrong, codes.show(CODE.sub(lambda code: code.group() if code.group() in codes.real else "?", answer))
-            answer = _codes(ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}. Напиши справку заново без этой ошибки."))
+            answer = _codes(ask(f"{text}\n\nПрошлый ответ отклонён: {wrong}.{_right(wrong, facts, codes)} Напиши справку заново без этой ошибки."))
             wrong = check(answer)
     except Exception as error:  # аналитик всё равно получает справку
         logging.exception("ИИ-ассистент не ответил")
