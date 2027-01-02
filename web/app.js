@@ -109,8 +109,8 @@ const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", n
 const heroText = () => [h("b", {}, "Для аналитика банка."), " ", "Outflow находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.", " ", ownFile ? "Открыт ваш файл." : "Сейчас открыт пример."];
 // Проверка на данных, которые придумали не мы. Числа приходят из data/outside.json
 function heroProof() {
-  const one = state.outside, share = (part, all) => `${Math.round(part / all * 100)}%`;
-  return one ? h("p", { class: "hero-proof" }, `Проверили на чужих вымышленных данных, ${number(one.operations)} переводов: нашли ${share(one.now.hits, one.now.bad)} подозрительных счетов, верны ${share(one.now.hits, one.now.flagged)} отмеченных.`, " ", h("a", { class: "linkish", href: "#check/outside" }, "Как проверяли")) : null;
+  const share = (part, all) => `${Math.round(part / all * 100)}%`, [one, two] = (state.outside || []).filter(set => !set.tuned).map(({ now }) => [share(now.hits, now.bad), share(now.hits, now.flagged)]);   // только наборы, по которым правила не настраивали
+  return one && two ? h("p", { class: "hero-proof" }, `Проверили на открытом вымышленном наборе, который придумали не мы: нашли ${one[0]} подозрительных счетов, ${one[1]} отметок верные.`, " ", h("span", {}, `На втором, финтех-банке, хуже: ${two[0]} и ${two[1]}.`), " ", h("a", { class: "linkish", href: "#check/outside" }, "Как проверяли")) : null;
 }
 function heroButtons() {
   const item = state.cases[0];
