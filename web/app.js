@@ -916,7 +916,7 @@ function smallSums(small) {
     h("p", { class: "mute", style: "margin:6px 0 14px" }, `Отдельная проверка на 40 других файлах, в общие числа выше она не входит. Красными стали ${number(add(schemes, "red"))} из ${number(add(schemes, "total"))} схем, ещё ${number(add(schemes, "yellow"))} жёлтые. У каждой строки сначала красные, потом жёлтые.`),
     schemes.map(bar(false)),
     h("h3", { style: "margin:22px 0 6px" }, "Честные переводы на такие же суммы"),
-    h("p", { class: "mute", style: "margin:6px 0 14px" }, `Зря покраснели ${number(add(honest, "red"))} из ${number(add(honest, "total"))} случаев, ещё ${number(add(honest, "yellow"))} стали жёлтыми. Подарки и оплата мастерам выглядят как раздача, поэтому система просит только проверить.`),
+    h("p", { class: "mute", style: "margin:6px 0 14px" }, `Зря покраснели ${number(add(honest, "red"))} из ${number(add(honest, "total"))} случаев, ещё ${number(add(honest, "yellow"))} стали жёлтыми. Подарки родным выглядят как раздача, поэтому система просит только проверить.`),
     honest.map(bar(true)));
 }
 function checkPage(chosen) {

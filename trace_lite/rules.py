@@ -79,6 +79,7 @@ EMPTY_RECEIVERS = 3              # и трёх человек
 PAYROLL_PAUSE = timedelta(minutes=15)  # выплаты пачкой, одна за другой, похожи на зарплату
 SCATTER_WINDOW = timedelta(hours=72)       # за такое время
 DOUBT_SCATTER_WINDOW = timedelta(days=7)   # части небольшие или паузы длиннее: так дарят и подарки, поэтому только средний риск
+DOUBT_SCATTER_PAUSE = timedelta(hours=24)  # реже, чем раз в сутки, платят и мастерам: обычная пауза между частями должна быть короче
 DOUBT_PART = 4_000               # части от этой суммы, а все вместе от 50 000 и в SPREAD_RATIO раз выше обычной
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
@@ -857,14 +858,17 @@ def _doubtful_scatter(out: Findings, rows: list, empty: set, known: set) -> list
     """Каждая часть обычная, но за неделю деньги ушли трём и более новым пустым счетам, и вместе это намного больше обычного.
 
     Так выглядят и подарки родным в другой банк, поэтому это средний риск, и дела нет.
+    Покупки картой и выплаты реже раза в сутки не считаем: так платят магазинам и мастерам.
     """
-    parts = [(i, row) for i, row in enumerate(rows) if i >= 4 and row.receiver_account in empty and row.amount >= DOUBT_PART and row.transaction_id not in known]
+    parts = [(i, row) for i, row in enumerate(rows) if i >= 4 and row.receiver_account in empty and row.amount >= DOUBT_PART
+             and row.channel != "card" and row.transaction_id not in known]
     signals = []
     while parts:
         index, first = parts[0]
         group = [row for _, row in parts if row.timestamp - first.timestamp <= DOUBT_SCATTER_WINDOW]
         total = sum(row.amount for row in group)
-        if len(group) >= EMPTY_RECEIVERS and total >= 0.99 * max(SCHEME_MIN_AMOUNT, SPREAD_RATIO * median(row.amount for row in rows[:index])):   # 50 000 на шестерых это 6 раз по 8333
+        often = len(group) >= EMPTY_RECEIVERS and median(b.timestamp - a.timestamp for a, b in zip(group, group[1:])) <= DOUBT_SCATTER_PAUSE
+        if often and total >= 0.99 * max(SCHEME_MIN_AMOUNT, SPREAD_RATIO * median(row.amount for row in rows[:index])):   # 50 000 на шестерых это 6 раз по 8333
             signal = Signal("scatter", DOUBT_POINTS, f"Счёт за {duration(group[0].timestamp, group[-1].timestamp)} отправил {money(total)} "
                             f"{plural(len(group), 'новому получателю', 'новым получателям', 'новым получателям')}. "
                             "Других операций у этих счетов в файле нет. Похоже на раздачу, но так дарят и подарки")

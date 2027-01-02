@@ -199,6 +199,15 @@ def test_small_parts_to_empty_accounts_are_only_medium(count, amount, seen):
     assert ("подарки" in " ".join(reasons["D0"])) == seen
 
 
+@pytest.mark.parametrize("days, channel, seen", [(1, "mobile", True), (2, "mobile", False), (1, "card", False)])
+def test_rare_payments_and_card_purchases_are_not_handing_out(days, channel, seen):
+    """Мастерам платят раз в пару дней, а картой платят в магазине: вместе это не раздача, даже если счета в файле видны один раз."""
+    lines = [f"L{d},2026-01-0{d} 12:00:00,A,SHOP,9000,mobile,Актобе,500" for d in range(1, 7)]
+    lines += [f"D{i},2026-02-{1 + i * days:02} 10:00:00,A,N{i},16000,{channel},Актобе,500" for i in range(4)]
+    score = analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0]).transactions.set_index("transaction_id")["risk_score"]
+    assert (score[[f"D{i}" for i in range(4)]] >= 40).all() == seen
+
+
 def test_duel_has_no_all_blind_maps():
     """Ни при какой сумме карта не должна быть сплошной слепой зоной, но выиграть всё ещё можно."""
     arena, slipped = app.demo().arena, 0
