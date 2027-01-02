@@ -68,6 +68,9 @@ MANY_KAZAKH = rf"\b{COUNT} (?:түрлі |әртүрлі |бөлек )?(?:ада
 WINDOWS = ((r"\b(?:за|в течение) (?:один |одного |одни |1 )?(?:день|дня|сутки|суток)\b|\b(?:за|в течение) 24 час\w*|\bбір (?:күнде|тәулікте)\b|\bбір (?:күн|тәулік) ішінде\b", 1),
            (r"\b(?:за|в течение) (?:одну |одной |1 )?недел[юи]\b|\bбір апта(?:да| ішінде)\b", 7))
 
+# «От разных людей» без числа: такого условия нет ни у программы, ни у модели, и молчать об этом нельзя
+DIFFERENT = re.compile(r"(?:\b(?:от|с|у|к) )?\b(?:разн|различн|незнаком|әртүрлі|түрлі)\w*(?: \w+)?")
+
 RULES = """Ты переводишь вопрос аналитика банка о таблице переводов в условия поиска. Вопрос может быть на русском или казахском, с опечатками.
 Ответь только JSON с полями. Чего в вопросе нет, ставь null:
 - account и partner: коды счетов из вопроса, например "[С1]" и "[С2]". side: "sent", если отправлял account, "received", если получал.
@@ -558,6 +561,7 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
     if unknown and not query.account:
         return {**base, "text": f"Счёта {unknown.group().upper().replace(' ', '')} в этом файле нет."}
     note, by_ai = "", False
+    vague = DIFFERENT.search(left) and DIFFERENT.search(re.sub(r"[^\w\s]", " ", text))
     if left:
         if has_key() and allowed():
             if ask is ask_model:   # на обе попытки вместе
@@ -569,16 +573,19 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
                     better = _by_model(question, tx, ask)
                 if better is None:
                     return {**base, "by_ai": True, "text": "В файле этого нет. Там только счета, суммы, время, город, способ оплаты и возраст счёта."}
-                # Модель иногда молча теряет условие. Если она не добавила ни одного к нашим, говорим, какие слова остались
-                conditions = lambda q: {name: value for name, value in asdict(q).items() if name not in ("show", "sort", "limit")}
-                if conditions(better) != conditions(query):
+                # Модель иногда молча теряет условие. Если она не добавила ни одного к нашим, говорим, какие слова остались.
+                # Потерянное условие не считается: даты на весь файл убираем сами, и слово «разных» раньше пропадало молча
+                ours = asdict(query)
+                if any(value is not None and value != ours[name] for name, value in asdict(better).items() if name not in ("show", "sort", "limit")):
                     left = ""
                 query, by_ai = better, True
             except Exception:   # ответ модели не подошёл: остаёмся с тем, что поняли сами
                 logging.exception("ИИ не понял вопрос")
         if left and not by_ai and asdict(query) == asdict(Query()):
             return {**base, "text": "Не получилось понять вопрос. Напишите счёт, сумму, день или город, например: «ночные переводы больше 50 тысяч»."}
-        if left:
+        if vague:
+            note = f"Часть вопроса не поняли: «{vague.group().strip()}». Ответ без неё. Число людей можно назвать прямо: «кто получил деньги от 5 разных людей»."
+        elif left:
             note = f"Не поняли слова: {left[:80]}. Ответ без них, проверьте условия."
     if query.more_cities:
         note = ("У каждого перевода в файле только один город, поэтому показали переводы из всех названных городов. " + note).strip()
