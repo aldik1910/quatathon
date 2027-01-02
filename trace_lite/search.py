@@ -104,6 +104,7 @@ class Query:
     under: bool | None = None
     min_people: int | None = None   # счета, у которых столько разных людей на другой стороне
     within: int | None = None       # и все они уложились в столько дней
+    average: bool | None = None     # спросили среднюю сумму
     show: str = "list"
     sort: str | None = None
     limit: int | None = None
@@ -284,6 +285,7 @@ class Reader:
     def shape(self):
         q = self.query
         crowd = q.show if q.min_people else None
+        other = re.search(r"возраст|балл|числ[оа]|количеств|жасы|саны", self.text)   # «средний возраст», «среднее число»
         if found := self.take(r"\bтоп[ -]?(\d+)|\b(\d+) (?=сам\w+|последн\w+|перв\w+|крупн\w+)"):
             q.limit, q.sort = int(found[1] or found[2]), "amount"
         if self.take(r"\bсам\w+ (?:больш|крупн)\w*|\bкрупнейш\w*|\bкрупн\w*|\bбольше все\w+|\bмаксимальн\w*|\bең (?:үлкен|ірі|көп|көб)\w*|\bірі\b"):
@@ -302,6 +304,10 @@ class Reader:
             self.take(sent), self.take(got)
         elif self.take(r"\bсколько\b|\bитог\w*|\bобщ\w+|\bколичеств\w*|\bқанша"):
             q.show = "total"
+        # Среднюю сумму считаем, а «средний возраст» и «среднее число» нет: их честно оставляем непонятыми
+        if q.show in ("list", "total") and not q.min_people and not other and self.take(r"\b(?:в )?средн\w+(?: чек\w*)?|\bорташа\b"):
+            q.average = True
+            self.take(r"\bсома\w*"), self.take(r"\bсредн\w+")
         verbs = self.take(sent), self.take(got)
         q.show = crowd or q.show
         if q.account and not q.side and any(verbs) and not all(verbs):
@@ -313,7 +319,7 @@ class Reader:
         return self.query, re.sub(r"\s+", " ", FILLER.sub(" ", self.text)).strip()
 
 
-OWN_FIELDS = ("over", "under", "max_age", "min_age", "min_people", "within", "more_cities")   # это читает только программа
+OWN_FIELDS = ("over", "under", "max_age", "min_age", "min_people", "within", "more_cities", "average")   # это читает только программа
 
 
 def _checked(raw: dict, tx: pd.DataFrame, real: dict) -> Query:
@@ -425,7 +431,7 @@ def understood(q: Query) -> list[str]:
         parts.append(CHANNELS.get(q.channel, ("", q.channel))[1])
     if q.sort:
         parts.append(SORTS[q.sort])
-    return parts or ["все операции файла"]
+    return (parts or ["все операции файла"]) + (["средняя сумма"] if q.average else [])
 
 
 def _crowded(rows: pd.DataFrame, q: Query) -> pd.DataFrame:
@@ -505,6 +511,8 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
         text = f"{'Показан' if len(rows) == 1 else 'Показаны'} {plural(len(rows), 'перевод', 'перевода', 'переводов')} на {money(rows['amount'].sum())}. Всего подошло {answer['found']}."
     else:
         text = f"Нашлось: {total}."
+    if q.average:
+        text = f"Средняя сумма перевода {money(rows['amount'].mean())}. {text}"
     if len(rows) > 1:
         top = rows.loc[rows["amount"].idxmax()]
         text += f" Самый крупный {top.transaction_id}: {top.sender_account} отправил {money(top.amount)} на {top.receiver_account}."
