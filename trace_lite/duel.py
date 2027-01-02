@@ -19,6 +19,7 @@ AMOUNT = (50_000, 5_000_000)
 AMOUNTS = [50_000, 100_000, 200_000, 300_000, 396_000, 500_000, 700_000, 900_000, 990_000, 1_500_000, 2_000_000, 3_000_000, 5_000_000]
 PEOPLE = {"chain": (2, 8), "split": (2, 6), "ring": (2, 5), "spread": (2, 12)}  # подставных счетов в каждом плане
 DROP_AGE = 14            # счета подставных людей обычно новые
+FRIEND_ROWS = 12         # столько переводов каждого знакомого отправителя берём из файла
 HISTORY = (5, 50)        # у отправителя должна быть обычная жизнь, с которой правила сравнивают сумму
 CAUGHT_SHARE = 0.5       # схема поймана, если 70+ получила половина операций, так же считает quality.py
 
@@ -45,8 +46,12 @@ def make_arena(analysis: Analysis) -> Arena:
     if calm.empty:
         return Arena("Клиент", tx.iloc[:0][REQUIRED], very_big_amount(tx), start, "не указан", 400, taken)
     sender = calm.sort_values(["sent_count", "account"], ascending=[False, True])["account"].iloc[0]
-    history = tx.loc[(tx["sender_account"] == sender) | (tx["receiver_account"] == sender), REQUIRED]
-    last = history[history["sender_account"] == sender].iloc[-1]
+    last = tx[tx["sender_account"] == sender].iloc[-1]
+    # Переводы его знакомых тоже нужны: без них правила приняли бы обычные счета и магазины за пустые. Всех переводов магазина не берём, хватает начала
+    friends = (set(tx.loc[tx["sender_account"] == sender, "receiver_account"]) | set(tx.loc[tx["receiver_account"] == sender, "sender_account"])) - {sender}
+    near = [tx[(tx["sender_account"] == friend) | (tx["receiver_account"] == friend)].head(FRIEND_ROWS).index for friend in sorted(friends)]
+    own = tx.index[(tx["sender_account"] == sender) | (tx["receiver_account"] == sender)]
+    history = tx.loc[sorted(set(own).union(*near)), REQUIRED]
     return Arena(sender, history, very_big_amount(tx), start, last["city"], last["sender_account_age_days"], taken)
 
 
@@ -59,17 +64,22 @@ def make_moves(arena: Arena, plan: str, amount: int, people: int, pause: int, fe
             text += "*"
         return text
 
+    def shares(total):
+        """Делим на части в целых тенге так, чтобы вместе они дали ту же сумму: 5 000 000, а не 5 000 004."""
+        marks = [round(total * i / people) for i in range(people + 1)]
+        return [after - before for before, after in zip(marks, marks[1:])]
+
     drops = [name(f"Дроп {i + 1}") for i in range(people)]
     if plan == "spread":
-        for i, drop in enumerate(drops):
-            moves.append((arena.start + wait * i, arena.sender, drop, amount / people))
+        for i, (drop, part) in enumerate(zip(drops, shares(amount))):
+            moves.append((arena.start + wait * i, arena.sender, drop, part))
     elif plan == "split":
         hub, collector = name("Делитель"), name("Сборщик")
         moves.append((arena.start, arena.sender, hub, amount))
-        for i, drop in enumerate(drops):
-            sent, part = arena.start + wait + timedelta(minutes=i), amount * keep / people
+        for i, (drop, part, back) in enumerate(zip(drops, shares(amount * keep), shares(amount * keep * keep))):
+            sent = arena.start + wait + timedelta(minutes=i)
             moves.append((sent, hub, drop, part))
-            moves.append((sent + wait, drop, collector, part * keep))
+            moves.append((sent + wait, drop, collector, back))
     else:
         route, money = [arena.sender, *drops] + ([arena.sender] if plan == "ring" else []), amount
         for i, (sender, receiver) in enumerate(zip(route, route[1:])):
@@ -91,8 +101,9 @@ def _judge(arena: Arena, moves: pd.DataFrame):
 
 
 def _verdict(scores: list[int]) -> str:
-    share = sum(score >= 70 for score in scores) / len(scores)
-    return "caught" if share >= CAUGHT_SHARE else "partial" if share else "slipped"
+    """Ничья: красная только часть схемы или правила насторожились, и хотя бы половина операций получила средний риск."""
+    share, noticed = (sum(score >= least for score in scores) / len(scores) for least in (70, 40))
+    return "caught" if share >= CAUGHT_SHARE else "partial" if share or noticed >= CAUGHT_SHARE else "slipped"
 
 
 def play(arena: Arena, plan: str, amount: int, people: int, pause: int, fee: int) -> dict:

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import app as app_module
-from trace_lite import assistant
+from trace_lite import assistant, duel
 from trace_lite.advice import advice_lines
 from trace_lite.lang import DICTIONARY, kazakh, known
 
@@ -147,3 +147,14 @@ def test_ai_draft_in_kazakh(monkeypatch):
         monkeypatch.setattr(assistant, "ask_model", model(reply))
         assert assistant.explain(facts, ask=assistant.ask_model, lang="kk").by_ai is by_ai
     assert all("қазақ тілінде" in rules and "на русском языке" not in rules for rules in asked)
+
+
+def test_duel_reasons_have_no_russian_left():
+    """Причин из «Дуэли» может не быть в демо-файле, поэтому проверяем их отдельно."""
+    arena, texts = app_module.demo().arena, set()
+    for plan, people in duel.PEOPLE.items():
+        for amount in (50000, 100000, 300000, 900000, 3000000):
+            for pause in (2, 30, 360, 1440, 2880):
+                for fee in (0, 20):
+                    texts |= {reason for move in duel.play(arena, plan, amount, (people[0] + people[1]) // 2, pause, fee)["moves"] for reason in move["reasons"]}
+    assert len(texts) > 50 and not [text for text in texts if not known(text)]
