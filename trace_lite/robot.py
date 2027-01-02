@@ -46,6 +46,7 @@ GUARD_TOTAL = 200_000   # меньшие суммы раздают и честн
 CHEAP = 0.05            # советуем правку, от которой ложных тревог станет больше не сильнее чем на 5%
 ALMOST = 0.9            # из правок, которые ловят почти одинаково, сравниваем с самой дешёвой
 WORTH = 0.1               # более строгую правку показываем, если она ловит заметно больше: ещё десятую часть ушедших схем
+USEFUL = 0.5   # совет показываем, если он ловит хотя бы половину ушедших схем
 PRICE_SEEDS = range(500, 520)   # не те файлы, по которым судит «Проверка»
 
 
@@ -203,8 +204,8 @@ def prices() -> dict:
     return json.loads(FILE.read_text(encoding="utf-8"))
 
 
-def advise(arena: Arena, slipped: list[dict], tx: pd.DataFrame, context: Context) -> dict | None:
-    """Какая правка поймала бы больше всего ушедших схем почти без новых ложных тревог, и какая ещё строже, но дороже."""
+def advise(arena: Arena, slipped: list[dict], tx: pd.DataFrame, context: Context) -> dict:
+    """Какая правка поймала бы больше всего ушедших схем почти без новых ложных тревог, и какая ещё строже, но дороже. Правку, которая ловит меньше половины, не советуем."""
     past, worlds = _past(arena), []
     for one in slipped:
         rows, ours = make_rows(arena, one["scheme"])
@@ -213,15 +214,13 @@ def advise(arena: Arena, slipped: list[dict], tx: pd.DataFrame, context: Context
     for guard, false in zip(GUARDS, prices()["false"]):   # если правка отметила половину переводов, схема поймана
         caught = sum(len(marked(people, guard) & ours) >= CAUGHT_SHARE * len(ours) for people, ours in worlds)
         options.append({**guard, "caught": caught, "false": false})
-    cheap = [one for one in options if one["false"] <= CHEAP * prices()["now"]]
-    chosen = max(cheap, key=lambda one: (one["caught"], -one["false"]))
-    if not chosen["caught"]:
-        return None
-    most = max(one["caught"] for one in options)
+    cheap = max((one for one in options if one["false"] <= CHEAP * prices()["now"]), key=lambda one: (one["caught"], -one["false"]))
+    most = max(options, key=lambda one: one["caught"])["caught"]
     strict = min((one for one in options if one["caught"] >= ALMOST * most), key=lambda one: (one["false"], -one["caught"]))
-    red = set(tx.loc[tx["risk_score"] >= 70, "transaction_id"])
-    guard = {name: chosen[name] for name in GUARDS[0]}
-    return {**chosen, "in_file": len(marked(new_people(context), guard) - red), "strict": strict if strict["caught"] - chosen["caught"] >= WORTH * len(slipped) else None}
+    useful, more = cheap["caught"] >= USEFUL * len(slipped), strict["caught"] - cheap["caught"] >= WORTH * len(slipped)
+    red, guard = set(tx.loc[tx["risk_score"] >= 70, "transaction_id"]), {name: cheap[name] for name in GUARDS[0]}
+    return {"advice": {**cheap, "in_file": len(marked(new_people(context), guard) - red)} if useful else None,
+            "strict": strict if more and strict["caught"] >= USEFUL * len(slipped) else None}
 
 
 def show(arena: Arena, scheme: Scheme) -> dict:
@@ -243,15 +242,15 @@ def battle(arena: Arena, tx: pd.DataFrame, context: Context, seed: int) -> dict:
     """Ответ для страницы: все схемы по порядку, слабое место, совет и его цена."""
     played = fight(arena, seed)
     slipped = [one for one in played if one["verdict"] == "slipped"]
-    weak = None
+    weak, top = None, max(played, key=_success)
     if slipped:
         plan = Counter(one["scheme"].plan for one in slipped).most_common(1)[0][0]
         same = [one for one in slipped if one["scheme"].plan == plan]
-        best = max(same, key=lambda one: one["arrived"])
-        weak = {"plan": plan, "count": len(same), "people": round(median(one["scheme"].people for one in same)),
-                "covered": sum(one["scheme"].purchases > 0 for one in same), "arrived": best["arrived"], "best": show(arena, best["scheme"])}
+        top = max(same, key=_success)
+        weak = {"plan": plan, "count": len(same), "people": round(median(one["scheme"].people for one in same)), "covered": sum(one["scheme"].purchases > 0 for one in same)}
     return {"seed": seed, "verdicts": [one["verdict"] for one in played], "weak": weak,
-            "advice": advise(arena, slipped, tx, context) if slipped else None, "honest": prices()["honest"], "now": prices()["now"]}
+            "best": {"plan": top["scheme"].plan, "arrived": top["arrived"], **show(arena, top["scheme"])},   # есть всегда: бой не кончается ничем
+            **(advise(arena, slipped, tx, context) if slipped else {"advice": None, "strict": None}), "honest": prices()["honest"], "now": prices()["now"]}
 
 
 def _price(seed: int) -> list:

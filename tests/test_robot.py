@@ -35,16 +35,24 @@ def test_battle(fight):
     verdicts, weak, advice = fight["verdicts"], fight["weak"], fight["advice"]
     assert len(verdicts) == robot.ROUND * robot.ROUNDS == 500 and set(verdicts) == {"caught", "partial", "slipped"}
     assert verdicts[-100:].count("slipped") > verdicts[:100].count("slipped")   # робот учится
-    assert weak["count"] <= verdicts.count("slipped") and all(move["risk"] < 70 for move in weak["best"]["moves"])
+    assert weak["count"] <= verdicts.count("slipped") and all(move["risk"] < 70 for move in fight["best"]["moves"])
     assert 0 < advice["caught"] <= verdicts.count("slipped") and advice["false"] <= robot.CHEAP * fight["now"]
 
 
 def test_strict_guard_suspects_salary(client):
     """В этом бою робот платит быстро, пачкой. Поймать его можно, только подозревая зарплату, и страница показывает эту цену."""
     fight = client.post("/api/robot", json={"seed": 7}).get_json()
-    advice = fight["advice"]
-    assert advice["strict"]["quick"] and not advice["quick"]
-    assert advice["strict"]["caught"] > advice["caught"] and advice["strict"]["false"] > robot.CHEAP * fight["now"]
+    strict, missed = fight["strict"], fight["verdicts"].count("slipped")
+    assert fight["advice"] is None   # дешёвая правка ловит меньше половины: такой совет не показываем
+    assert strict["quick"] and strict["caught"] >= robot.USEFUL * missed and strict["false"] > robot.CHEAP * fight["now"]
+
+
+def test_battle_without_loophole_still_ends(client):
+    """Ни одна схема не ушла незаметно, но лучшая попытка робота есть, и доля пойманных по раундам тоже."""
+    fight = client.post("/api/robot", json={"seed": 14}).get_json()
+    assert "slipped" not in fight["verdicts"] and fight["weak"] is None and fight["advice"] is None
+    assert fight["best"]["arrived"] > 0 and fight["best"]["moves"] and fight["best"]["graph"]
+    assert fight["verdicts"][-50:].count("caught") < fight["verdicts"][:50].count("caught")
 
 
 def test_same_seed_same_battle(client, fight):
