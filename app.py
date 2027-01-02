@@ -33,6 +33,7 @@ from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
 from trace_lite.quality import check, check_honest, check_small
 from trace_lite.lang import kazakh
+from trace_lite.robot import battle
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.search import MAX_QUESTION, answer
@@ -466,6 +467,15 @@ def duel():
 def duel_map():
     _, *setup = duel_setup()
     return jsonify(blind_spots(*setup))
+
+
+@app.post("/api/robot")
+def robot():
+    """Робот сам ищет лазейки в правилах. Бой считается только в ответе: файл и оценки не меняются."""
+    not_too_often()
+    asked = question()
+    work = current(asked.get("file"))
+    return jsonify(battle(work.arena, work.tx, work.context, whole(asked, "seed", 0, 999_999)))
 
 
 @app.post("/api/crypto")

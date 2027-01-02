@@ -989,7 +989,7 @@ document.addEventListener("click", event => { if (!event.target.closest(".nav, .
 document.addEventListener("keydown", event => { if (event.key === "Escape" && tabs.classList.contains("open")) { openMenu(false); menuButton.focus(); } });
 
 /* Переходы и файл */
-const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, live: livePage, duel: duelPage, check: checkPage };
+const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, live: livePage, duel: duelPage, robot: robotPage, check: checkPage };
 function show() {
   if (!state) return;
   let parts;

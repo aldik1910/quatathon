@@ -1,0 +1,18 @@
+/* Робот-мошенник: счёт, поле из 500 точек и цена правки */
+.robot-go { min-height: 52px; min-width: 250px; margin-top: 18px; font-size: var(--lead); }
+.robot-score { display: flex; justify-content: flex-end; gap: clamp(20px, 3vw, 48px); margin: 0; }
+.robot-score dt { color: var(--mute); font-size: 15px; white-space: nowrap; } .robot-score dt::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; background: var(--dot); }
+.robot-score dd { margin: 2px 0 0; font-size: clamp(44px, 4.6vw, 72px); font-weight: 600; letter-spacing: -.055em; line-height: 1; }
+.robot-score .caught { --dot: var(--duel-caught); } .robot-score .partial { --dot: var(--duel-partial); } .robot-score .slipped { --dot: var(--duel-slipped); }
+.robot-field { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 22px); margin-top: 26px; }
+.robot-round > div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; } .robot-round span { display: block; margin-top: 8px; text-align: center; color: var(--mute); font-size: var(--small); }
+.robot-round i { height: clamp(10px, 1.5vw, 20px); border-radius: 4px; background: var(--alt); transition: background .35s; }
+.robot-round .caught { background: var(--duel-caught); } .robot-round .partial { background: var(--duel-partial); } .robot-round .slipped { background: var(--duel-slipped); }
+.robot-note { margin-top: 12px; max-width: 60em; }
+.robot-result { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 22px; margin-block: 28px 18px; scroll-margin: 24px; } .robot-result .card { align-content: start; padding: 26px 28px; gap: 12px; }
+.robot-result h2 { font-size: clamp(24px, 2.3vw, 34px); line-height: 1.12; } .robot-result > :only-child { grid-column: 1 / -1; }
+.robot-price { width: 100%; border-collapse: collapse; font-size: 17px; } .robot-price tbody th { font-size: inherit; color: inherit; } .robot-price :is(th, td) { padding: 9px 0 9px 12px; border-top: 1px solid var(--line); text-align: left; font-weight: 500; } .robot-price :is(th, td):first-child { padding-left: 0; }
+.robot-price td.num { white-space: nowrap; } .robot-price .num { text-align: right; } .robot-price thead th { border: 0; color: var(--mute); font-size: var(--small); } .robot-price .now :is(th, td) { font-weight: 700; }
+@media (max-width: 860px) {
+  .robot-score { justify-content: space-between; gap: 12px; } .robot-score dt { font-size: 13px; } .robot-score dt::before { margin-right: 5px; } .robot-result .card { padding: 20px; } .robot-price { font-size: 15px; } .robot-price :is(th, td) { padding-left: 8px; } .robot-price th { white-space: normal; } .robot-result { grid-template-columns: minmax(0, 1fr); } .robot-field { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 12px; } .robot-round i { height: 11px; } .robot-go { width: 100%; }
+}
