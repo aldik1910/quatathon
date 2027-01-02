@@ -17,10 +17,11 @@ from .assistant import (KAZAKH, ONLY_KAZAKH, PATIENCE, REFUSALS, RETRY_BEFORE, S
 FILE = Path(__file__).parent.parent / "data" / "debate.json"   # ответы к примеру, полученные заранее: на показе не ждём и не зависим от сети
 # Догадки о человеке: в файле только переводы, поэтому помощник «за проверку» о таком писать не может
 GUESS = re.compile(r"давлени|указк|указани|инструкци|третьи\w+ лиц|подозрева|подделать|довер|обман|скрыва|скрыт|қысым|үшінші тұлға|нұсқау|жасыр", re.IGNORECASE)
-NOT_SCHEME = re.compile(r"схем\w* повтор|повтор\w* схем|необычн\w+ сумм\w+[»\"]? (?:это )?схем|схем\w* [«\"]?необычн|әдеттен тыс сома[»\"]? схема", re.IGNORECASE)
+NOT_SCHEME = re.compile(r"схем\w* повтор|повтор\w* схем|необычн\w+ сумм\w+[»\"]? (?:это )?схем|схем\w* [«\"]?необычн|әдеттен тыс сома[»\"]?(?: деп аталатын)? схема|схемаға жат", re.IGNORECASE)
 # А объяснение за клиента всегда догадка, пока его не подтвердили документом
 EXPLAINS = re.compile(r"покуп|оплат|долг|подар|помощ|помог|родств|поездк|услуг|сделк|сатып ал|қарыз|сыйлық|көмек|туыс|төлем", re.IGNORECASE)
 MAYBE = re.compile(r"возможн|может|могл|если|подтверд|документ|чек|договор|мүмкін|раста|құжат|шарт", re.IGNORECASE)
+RUSSIAN = re.compile(r"возможно|получател|отправител|перевод|документ[ао]", re.IGNORECASE)   # слова из указания, которые ИИ иногда забывает перевести
 LONGEST = 900   # знаков. Длиннее аналитик читать не станет
 
 COMMON = """
@@ -61,6 +62,8 @@ def wrong(answer: str, text: str, facts: dict, codes: Codes, lang: str, client: 
     """Что не так с ответом. Пустая строка значит, что ответ можно показать."""
     if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
         return "ответ не на казахском"
+    if lang == "kk" and RUSSIAN.search(answer):
+        return "в казахском ответе русские слова"
     if len(answer) > LONGEST:
         return "ответ слишком длинный"
     if NOT_SCHEME.search(answer):
@@ -76,7 +79,7 @@ def _side(rules: str, facts: dict, spare: str, lang: str, ask) -> Draft:
     started, codes, client = time.monotonic(), Codes(), rules is FOR
     text = message(facts, codes)
     if lang == "kk":
-        rules = rules.replace(" на русском языке", "") + KAZAKH
+        rules = rules.replace(" на русском языке", "").replace("«Возможно»", "«Мүмкін»") + KAZAKH
     try:
         answer = _codes(ask(text, rules, until=started + PATIENCE)).strip()
         bad = wrong(answer, text, facts, codes, lang, client)
