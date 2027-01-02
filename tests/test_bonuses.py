@@ -292,3 +292,13 @@ def test_quick_draft_comes_before_ai(monkeypatch):
     assert client.post("/api/explain", json=body).get_json()["by_ai"] and len(asked) == 1
     monkeypatch.delenv("GEMINI_API_KEY")
     assert "waiting" not in client.post("/api/explain", json={"account": "ACC0060", "quick": True}).get_json()
+
+
+def test_short_day_compares_the_same_files():
+    """Времени только на 10 проверок: у обоих способов одинаковое число проверок, схем и денег."""
+    from trace_lite.quality import short_day
+    day = short_day(worlds=3)
+    for way in (day["cases"], day["biggest"]):
+        assert way["checks"] == 30 and 0 <= way["right"] <= 30
+        assert way["schemes"] <= day["schemes"] and way["money"] <= day["money"]
+    assert day["cases"]["money"] > day["biggest"]["money"] and day["cases"]["right"] > day["biggest"]["right"]

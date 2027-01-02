@@ -33,7 +33,7 @@ from trace_lite.loader import DataError, NeedColumns, load_csv, plain
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
-from trace_lite.quality import check, check_honest, check_small
+from trace_lite.quality import check, check_honest, check_small, short_day
 from trace_lite.lang import kazakh
 from trace_lite.robot import battle
 from trace_lite.rules import BIG_AMOUNT, Context
@@ -594,6 +594,7 @@ def quality() -> dict:
                         for kind, found, planted in table.itertuples(index=False)],
             "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()],
             "hard": hard_check(int(totals["hits"])),
+            "short_day": short_day(),
             "small": {name: [{"kind": kind, "red": red, "yellow": yellow, "total": total} for kind, (red, yellow, total) in table.items()]
                       for name, table in check_small().items()}}
 

@@ -922,6 +922,17 @@ function smallSums(small) {
     h("p", { class: "mute", style: "margin:6px 0 14px" }, `Зря покраснели ${number(add(honest, "red"))} из ${number(add(honest, "total"))} случаев, ещё ${number(add(honest, "yellow"))} стали жёлтыми. Подарки родным выглядят как раздача, поэтому система просит только проверить.`),
     honest.map(bar(true)));
 }
+// Сколько успеет аналитик за 10 проверок: по делам Outflow и по самым крупным суммам из таблицы
+function shortDay(day) {
+  const { cases, transactions } = state, percent = value => `${Math.round(value * 100)}%`, sum = list => list.reduce((all, one) => all + one.amount, 0);
+  const way = (name, one) => h("div", {}, h("h4", {}, name), h("b", {}, percent(one.money / day.money)), h("p", {}, "денег из схем попало в проверку"),
+    h("p", { class: "mute" }, `Найдено ${number(one.schemes)} из ${number(day.schemes)} схем. Не зря: ${percent(one.right / one.checks)} проверок.`));
+  const biggest = [...transactions].sort((a, b) => b.amount - a.amount).slice(0, day.checks).map(row => row.transaction_id);
+  const open = cases.length > day.checks ? h("p", { class: "quality-hard" }, h("b", {}, "В открытом файле. "), `Первые ${day.checks} дел это ${money(sum(cases.slice(0, day.checks)))} из ${money(sum(cases))}. Среди ${day.checks} самых крупных переводов есть деньги только из ${plural(cases.filter(item => item.tx_ids.some(id => biggest.includes(id))).length, "дела", "дел", "дел")}.`) : null;
+  return h("div", { class: "card short-day" }, h("h3", {}, `Если времени хватает только на ${day.checks} проверок`),
+    h("p", { class: "mute" }, "С чего начать: с первых дел Outflow или с самых крупных переводов в таблице? Сравнили на 20 придуманных файлах, где есть и схемы, и похожие на них честные переводы."),
+    h("div", { class: "short-ways" }, way("Первые дела Outflow", day.cases), way("Самые крупные переводы", day.biggest)), open);
+}
 function checkPage(chosen) {
   const result = h("div", {}), signs = h("div", {}), trust = h("div", {}), outside = h("div", {}), compareCard = compareBox();
   // По ссылке с главной сразу показываем чужие данные. Части выше приходят позже и сдвигают страницу, поэтому едем после каждой
@@ -954,6 +965,7 @@ function checkPage(chosen) {
         .map(([name, value, text]) => h("div", { class: "stat" }, h("h3", {}, name), h("b", {}, value), h("span", { class: "mute" }, text)))),
       h("p", { class: "quality-hard" }, h("b", {}, "Схемы целиком. "), `Найдено ${number(schemes.found)} из ${number(schemes.planted)} схем, это ${percent(schemes.found / schemes.planted)}. Схема найдена, если красной стала хотя бы половина её операций. Из ${number(data.planted - data.hits)} пропущенных операций ${number(data.missed_in_found)} относятся к уже найденным схемам.`),
       h("p", { class: "quality-hard" }, h("b", {}, "Проверка труднее. "), `Если добавить честные переводы, похожие на схемы, ложных тревог станет ${number(data.hard.false)}, а точность ${percent(data.hard.precision)}.`)),
+    shortDay(data.short_day),
     h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Здесь система ошибается чаще всего: сколько таких случаев она отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
       honest.slice(0, 5).map(wrongBar)),
     smallSums(data.small),

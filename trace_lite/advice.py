@@ -6,6 +6,8 @@ from __future__ import annotations  # чтобы запись «str | None» п�
 from collections import Counter
 from time import monotonic
 
+import pandas as pd
+
 from .answers import clearing_answers
 from .cases import Case
 from .rules import NIGHT_END_HOUR, SCHEME_MIN_AMOUNT, YOUNG_ACCOUNT_DAYS, Context, duration, money, run_rules
@@ -13,6 +15,7 @@ from .scoring import combine
 
 HIGH = 70
 LIVE_SECONDS = 8   # дольше «Эфир» не считаем: у Vercel есть лимит, а в большом файле хватит самых рискованных дел
+PAUSE_MINUTES = 120   # на столько банк мог бы придержать переводы со счетов дела, пока аналитик звонит клиенту
 LIVED_DAYS = 180   # счёт открыт полгода и больше
 LIVED_OPS = 3      # и в файле у него есть своя жизнь: столько операций вне этого дела
 LIVED_PEOPLE = 2   # со столькими разными счетами
@@ -148,10 +151,20 @@ def live(df, ctx: Context, cases: list[Case]) -> dict:
         part = _near(df[df["timestamp"] <= row.timestamp], {row.sender_account, row.receiver_account})
         score, reasons = combine(run_rules(part, ctx.very_big).transactions.get(row.transaction_id, []))
         if score >= HIGH:
-            extra.append({"tx": row.transaction_id, "time": row.timestamp.isoformat(), "amount": float(row.amount), "account": row.sender_account,
+            extra.append({"tx": row.transaction_id, "time": row.timestamp.isoformat(), "amount": float(row.amount), "account": row.sender_account, "hold": [row.receiver_account],
                           "text": f"{reasons[0]}. Позже по файлу стало видно, что тревога лишняя."})
-    return {"signals": sorted(signals, key=lambda one: one["time"]), "extra": extra,
-            "late": late, "complete": complete}
+    result = {"signals": sorted(signals, key=lambda one: one["time"]), "extra": extra, "late": late, "complete": complete}
+    return {**result, "pause": pause_price(df, cases, signals, extra)} if complete else result
+
+
+def pause_price(df, cases: list[Case], signals: list[dict], extra: list[dict]) -> dict:
+    """Чего стоила бы пауза: сколько обычных переводов ждали бы, если после каждого сигнала, даже лишнего, придержать счета с деньгами."""
+    inside, waited = {i for case in cases for i in case.tx_ids}, set()
+    for one in signals + extra:
+        since = pd.Timestamp(one["time"])
+        held = df["sender_account"].isin(one["hold"]) & (df["timestamp"] > since) & (df["timestamp"] <= since + pd.Timedelta(minutes=PAUSE_MINUTES))
+        waited |= set(df.loc[held, "transaction_id"]) - inside
+    return {"minutes": PAUSE_MINUTES, "accounts": len({account for one in signals + extra for account in one["hold"]}), "transfers": len(waited), "amount": float(df.loc[df["transaction_id"].isin(waited), "amount"].sum())}
 
 
 def _stoppable(case: Case, rows: list, number: int, skip: set) -> float:
@@ -209,7 +222,8 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
     else:
         text = f"Сигнал пришёл бы только после последнего перевода, их было {len(rows)}. Раньше фактов не хватало."
     return {"step": number, "steps": len(rows), "time": now.timestamp.isoformat(), "early": bool(later),
-            "saved": float(saved) if later else 0.0, "text": text, "left": _after(case, rows, number, ctx.only_receive)}
+            "saved": float(saved) if later else 0.0, "text": text, "left": _after(case, rows, number, ctx.only_receive),
+            "hold": [now.sender_account] if case.kind in SERIES else sorted(held)}   # где в этот момент лежат деньги дела
 
 
 def what_clears(df, ctx: Context, case: Case) -> list[dict]:
