@@ -346,6 +346,26 @@ def test_second_try_gets_right_age(facts_of, monkeypatch):
     assert f"{codes.code['С', 'ACC0104']} 30 дн." in seen[1]
 
 
+def test_forgotten_brackets(facts_of, monkeypatch):
+    """Gemini написал код без скобок: справка верная, и в ней всё равно будут настоящие номера."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    facts, codes = facts_of("ACC0104")
+    bare = codes.hide("В операции T000806 счёт ACC0104 получил 310 000 ₸ от ACC0223.").replace("[", "").replace("]", "")
+    for answer in (bare, bare.replace("О", "O").replace("С", "C")):
+        draft = assistant.explain(facts, ask=lambda text: answer)
+        assert draft.by_ai and "T000806" in draft.text and "ACC0104" in draft.text and not draft.fixed
+    assert assistant._codes("[О2–О6] и ACC0104, T000806") == "[О2–О6] и ACC0104, T000806"
+
+
+def test_second_try_without_links(facts_of, monkeypatch):
+    """Забыл сослаться на операции: напоминаем про коды и сразу даём возраст счетов, чтобы не ошибся в нём."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    facts, codes = facts_of("ACC0104")
+    seen = []
+    assistant.explain(facts, ask=lambda text: seen.append(text) or "Деньги быстро ушли дальше.")
+    assert len(seen) == 2 and "в квадратных скобках" in seen[1] and f"{codes.code['С', 'ACC0104']} 30 дн." in seen[1]
+
+
 def test_every_scheme_is_known_to_ai_check():
     """Добавили новую схему: её название должна знать и проверка ответов ИИ, и указание для казахского."""
     assert set(assistant.SCHEMES) == set(search.KINDS) - {"Необычная сумма"}   # это признак, так говорят и обычными словами
