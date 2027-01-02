@@ -135,7 +135,7 @@ function duelAdvice(map, col, row) {
   const cross = map.across.map((_, j) => j).filter(j => other(map.cells[j][col])).sort((a, b) => Math.abs(a - row) - Math.abs(b - row))[0];
   if (pause !== undefined) found.push(`пауза ${pauseText(map.pauses[pause])}`);
   if (cross !== undefined) found.push(map.by === "fee" ? `комиссия ${map.across[cross]}%` : plural(map.across[cross], "получатель", "получателя", "получателей"));
-  if (!found.length) return caught ? "Рядом лазеек нет: ни пауза, ни второй параметр отдельно не помогут." : "Одним параметром это не исправить: здесь правилам нужен новый признак.";
+  if (!found.length) return caught ? "Рядом лазеек нет: ни пауза, ни второй параметр отдельно не помогут." : "Одним параметром это не исправить: здесь нужно новое правило.";
   return caught ? `Ближайший вариант, который поймать уже не получится: ${found.join(" или ")}.` : `Граница правила рядом: здесь бы поймали, если ${found.join(" или ")}.`;
 }
 

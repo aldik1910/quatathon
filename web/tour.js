@@ -70,15 +70,16 @@ function showTip(text, onclick = hideTip, textBelow = text) {
   hideTip();
   const tip = guideTip = h("button", { type: "button", class: "guide-tip", onclick }, text);
   document.body.append(tip);
+  let side = null;
   setTimeout(() => { if (guideTip === tip) hideTip(); }, 12000);
   (function follow() {   // меню на главной и в разделах стоит по-разному, поэтому облачко держится за кнопку
     if (!tip.isConnected) return;
     const place = guideButton.getBoundingClientRect(), middle = place.left + place.width / 2, above = place.top > innerHeight / 2;
     tip.classList.toggle("down", !above);
-    if (tip.textContent !== (above ? text : textBelow)) tip.textContent = above ? text : textBelow;
+    if (side !== above) { side = above; tip.textContent = above ? text : textBelow; }   // сравнивать с текстом нельзя: его мог заменить перевод
     const left = clamp(middle - tip.offsetWidth / 2, 12, document.documentElement.clientWidth - tip.offsetWidth - 12);
     tip.classList.toggle("above", above);
-    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : innerHeight - tip.offsetHeight - 24) + "px";
+    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : innerHeight - tip.offsetHeight - 24 - (document.querySelector(".dock")?.offsetHeight || 0)) + "px";
     tip.style.setProperty("--arrow-x", middle - left + "px");
     requestAnimationFrame(follow);
   })();
