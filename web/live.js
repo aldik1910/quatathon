@@ -5,9 +5,27 @@ const LIVE_MONTH = 25, LIVE_HOLD = 1.8, LIVE_SHORT = 0.5;   // секунд: н�
 
 function livePage() {
   const stage = h("div", {}, h("p", { class: "loading", role: "status" }, "Готовлю эфир…")), mine = drawing;
-  api("live").then(data => { if (mine === drawing) stage.replaceChildren(liveStage(data)); }).catch(error => stage.replaceChildren(h("p", {}, error.message)));
+  api("live").then(data => { if (mine === drawing) stage.replaceChildren(...[liveVerdict(data), liveStage(data)].filter(Boolean)); }).catch(error => stage.replaceChildren(h("p", {}, error.message)));
   return h("section", { class: "page live" }, h("div", { class: "wrap" },
-    pageHead("Эфир", h("p", { class: "lead" }, "Проиграем файл так, будто переводы идут прямо сейчас. Так видно, успел бы сотрудник банка остановить деньги. Система не знает, что будет дальше, и поднимает тревогу, когда хватает фактов."), null), stage));
+    pageHead("Эфир", h("p", { class: "lead" }, "Это как повтор матча. Переводы из файла идут заново по порядку, и видно, когда Outflow поднял бы тревогу. Система при этом не знает, что будет дальше."), null), stage));
+}
+
+// Сразу главный ответ: в скольких делах сигнал пришёл вовремя и сколько денег ещё не ушло. Ниже можно посмотреть, как это было
+function liveVerdict(data) {
+  const signals = new Map(data.signals.map(one => [one.key, one])), early = data.signals.filter(one => one.early), { cases } = state;
+  if (!data.complete || !early.length) return null;
+  const all = cases.reduce((sum, item) => sum + item.amount, 0), saved = early.reduce((sum, one) => sum + one.saved, 0), late = cases.length - early.length;
+  const top = Math.sqrt(Math.max(...cases.map(item => item.amount)));
+  const order = [...cases].sort((a, b) => (signals.get(b.key)?.saved || 0) - (signals.get(a.key)?.saved || 0) || b.amount - a.amount);
+  return h("section", { class: "card live-verdict" },
+    h("div", {}, h("h2", {}, "Успел бы банк остановить деньги?"),
+      h("p", { class: "live-score" }, `Да, в ${early.length} из ${plural(cases.length, "дела", "дел", "дел")}`),
+      h("p", {}, `Сигнал пришёл, пока деньги ещё не ушли. Так можно было остановить ${money(saved)} из ${money(all)}.`),
+      late ? h("p", { class: "mute small-text" }, `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`) : null),
+    h("div", {}, h("div", { class: "live-bars", role: "group", "aria-label": "Дела: сколько денег можно было остановить" }, order.map(item => {
+      const kept = Math.min(signals.get(item.key)?.saved || 0, item.amount), text = `${item.kind}, ${money(item.amount)}: ${kept ? `можно было остановить ${money(kept)}` : "сигнал пришёл поздно"}`;
+      return h("a", { href: "#cases/" + encodeURIComponent(item.key), title: text, "aria-label": text, style: `height:${Math.round(18 + 82 * Math.sqrt(item.amount) / top)}%` }, h("i", { style: `height:${Math.round(kept / item.amount * 100)}%` }));
+    })), h("ul", { class: "live-legend" }, h("li", {}, h("i", { class: "hot" }), "можно было остановить"), h("li", {}, h("i", { class: "gone" }), "уже ушло"), h("li", {}, "Столбик это дело, нажмите на него"))));
 }
 
 function liveStage(data) {

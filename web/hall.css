@@ -1,7 +1,7 @@
 /* Дуэль с жюри: большой экран и телефон судьи. Меню, подвал и подсказка гида здесь не нужны */
-body:has(.hall) :is(.nav, footer), body:has(.hall) > .guide-tip { display: none; }
+body:has(.hall) :is(.nav, .dock, footer), body:has(.hall) > .guide-tip { display: none; }
 :root[data-page=work]:has(.hall) { --side-w: 0px; --pad: max(20px, calc((100vw - 1420px) / 2)); }
-:root[data-page=work] body:has(.hall) { display: block; background: var(--sheet); }
+:root[data-page=work] body:has(.hall) { display: block; padding-bottom: 0; background: var(--sheet); }
 .duel-hall { margin-top: 18px; }
 .hall { padding-block: 20px 40px; }
 .hall-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; } .hall-top .row { gap: 22px; }

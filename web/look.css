@@ -240,3 +240,20 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 
 /* Телефон: подпись стоит под рисунком, а не поверх него */
 @media (max-width: 860px) { .page-head .living canvas { height: calc(100% - 24px); } }
+
+/* «Эфир»: сначала ответ, успел бы банк или нет. Столбик это дело, красная часть это деньги, которые ещё можно было остановить */
+.live-verdict { display: grid; grid-template-columns: 1fr 1.1fr; gap: 20px 48px; align-items: end; margin-bottom: 32px; padding: 26px 30px; } .live-verdict h2 { font-size: 24px; letter-spacing: -.03em; } .live-verdict p { margin-top: 10px; max-width: 34em; }
+.live-verdict .live-score { margin: 14px 0 12px; font: 900 clamp(46px, 5vw, 76px)/.9 var(--poster); letter-spacing: -.01em; color: var(--high); }
+.live-bars { display: flex; align-items: flex-end; gap: 5px; height: 150px; } .live-bars a { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 5px; background: var(--edge); overflow: hidden; transition: transform .2s var(--soft); } .live-bars a:hover, .live-bars a:focus-visible { transform: translateY(-5px); } .live-bars i { width: 100%; background: #ff3a1d; }
+.live-verdict .live-legend { margin-top: 12px; } .live-legend .gone { background: var(--edge); }
+@media (max-width: 860px) { .live-verdict { grid-template-columns: 1fr; padding: 22px 18px; } .live-bars { gap: 3px; height: 120px; } .live-bars a { border-radius: 3px; } }
+/* Телефон: нижнее меню и слова под каждым разделом */
+.dock { display: none; }
+@media (max-width: 860px) {
+  body { padding-bottom: calc(62px + env(safe-area-inset-bottom)); } .menu-button { display: none; }
+  .dock { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5px 6px calc(5px + env(safe-area-inset-bottom)); background: #0b0d10; }
+  .dock :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 0; border: 0; border-radius: 12px; background: none; color: #a7b2b8; font: 550 12px/1.2 Onest, sans-serif; letter-spacing: -.01em; text-decoration: none; }
+  .dock .tab-icon { width: 21px; height: 21px; opacity: 1; } .dock i { height: 21px; font: 700 17px/21px Onest, sans-serif; letter-spacing: 1px; } .dock :is([aria-current], .here, [aria-expanded=true]) { background: #232a2f; color: #fff; } .dock [aria-current] .tab-icon { color: #ff3a1d; }
+  .tabs.open { max-height: calc(100svh - 125px); } .tabs.open a { flex-wrap: wrap; align-content: center; gap: 2px 10px; padding-block: 9px; } .tabs.open a::after { content: attr(title); width: 100%; color: var(--mute); font-size: 13px; font-weight: 450; line-height: 1.25; } .under-night .tabs.open a::after { color: #a7b2b8; }
+  .tour { bottom: calc(74px + env(safe-area-inset-bottom)); }
+}
