@@ -376,7 +376,7 @@ function numbersBand() {
       .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
     liveBand(), h("div", { class: "row", style: "margin-top:32px" }, summaryButton("btn"), cases.length ? h("button", { type: "button", class: "btn quiet", onclick: startTour }, "Показать за минуту") : null)));
 }
-// Польза в цифрах: что показал «Эфир». Считаем, только когда человек долистал, и только если успели проверить весь файл
+// Польза в цифрах: что показал повтор переводов. Считаем, только когда человек долистал, и только если успели проверить весь файл
 function liveBand() {
   const box = h("div", { class: "band-live" }), { cases } = state, all = cases.reduce((sum, c) => sum + c.amount, 0);
   if (!cases.length) return box;
@@ -388,7 +388,7 @@ function liveBand() {
     box.append(h("h3", {}, "Если бы Outflow работал в те дни"),
       h("dl", {}, h("div", {}, h("dt", {}, "Дел, где сигнал пришёл бы ещё по ходу схемы"), h("dd", {}, `${early.length} из ${cases.length}`)),
         h("div", {}, h("dt", {}, `Можно было успеть остановить, всего в делах ${money(all)}`), h("dd", {}, money(early.reduce((sum, one) => sum + one.saved, 0))))),
-      h("p", {}, ownFile ? "Посчитано по вашему файлу." : "Это учебные данные кейса, а не настоящий банк.", " ", h("a", { class: "linkish", href: "#live" }, "Посмотреть в «Эфире»")));
+      h("p", {}, ownFile ? "Посчитано по вашему файлу." : "Это учебные данные кейса, а не настоящий банк.", " ", h("a", { class: "linkish", href: "#live" }, "Посмотреть, как это было")));
   }, { rootMargin: "600px" });
   watcher.observe(box);
   return box;

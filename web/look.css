@@ -6,7 +6,7 @@
 :root[data-theme=dark] { --sheet: #0f1316; --card: #171c20; --alt: #242b30; --line: #283036; --field: #101417; --seg-on: #3a454c; --dots: #262e34;
   --lift: inset 0 1px 0 rgb(255 255 255 / .035); --lift-up: inset 0 1px 0 rgb(255 255 255 / .06), 0 18px 40px -16px #000; }
 :root[data-page=home] { --sheet: var(--bg); } :root[data-page=home]:not([data-theme=dark]) { --card: #f8fafb; --line: #c9d3d8; --alt: #d9e0e4; }
-.page-head, :root[data-page=work] .nav, .decision { --alt: #20272c; --seg-on: #eef2f4; --line: #262e34; }
+.page-head, :root[data-page] .nav, .decision { --alt: #20272c; --seg-on: #eef2f4; --line: #262e34; }
 ::selection { background: #ff3a1d; color: #0b0d10; }
 h1, h2, h3, .brand { font-kerning: normal; } p { text-wrap: pretty; }
 
@@ -27,13 +27,13 @@ h1, h2, h3, .brand { font-kerning: normal; } p { text-wrap: pretty; }
 /* Меню слева: значок, название и метка открытого раздела */
 .tab-icon { display: none; flex: none; } .brand { letter-spacing: .005em; }
 @media (min-width: 1241px) {
-  :root[data-page=work] .tab-icon { display: block; opacity: .62; transition: opacity .18s; }
-  :root[data-page=work] .tabs { gap: 3px; } :root[data-page=work] .tabs a { position: relative; display: flex; align-items: center; gap: 12px; padding-inline: 12px; }
-  :root[data-page=work] .tabs a:hover .tab-icon, :root[data-page=work] [aria-current] .tab-icon { opacity: 1; }
-  :root[data-page=work] .tabs a:hover { background: #171c20; } :root[data-page=work] .tabs a[aria-current=page] { background: #232a2f; }
-  :root[data-page=work] .tabs a[aria-current=page]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: #ff3a1d; }
-  :root[data-page=work] .tab-split { font-size: 13.5px; letter-spacing: -.005em; }
-  :root[data-page=work] .right { padding-top: 16px; border-top: 1px solid var(--line); }
+  :root[data-page] .tab-icon { display: block; opacity: .62; transition: opacity .18s; }
+  :root[data-page] .tabs { gap: 3px; } :root[data-page] .tabs a { position: relative; display: flex; align-items: center; gap: 12px; padding-inline: 12px; }
+  :root[data-page] .tabs a:hover .tab-icon, :root[data-page] [aria-current] .tab-icon { opacity: 1; }
+  :root[data-page] .tabs a:hover { background: #171c20; } :root[data-page] .tabs a[aria-current=page] { background: #232a2f; }
+  :root[data-page] .tabs a[aria-current=page]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: #ff3a1d; }
+  :root[data-page] .tab-split { font-size: 13.5px; letter-spacing: -.005em; }
+  :root[data-page] .right { padding-top: 16px; border-top: 1px solid var(--line); }
 }
 /* На ночной сцене кнопка языка была белой на белом */
 .under-night .nav .lang { background: #20272d; } .under-night .nav .lang button[aria-pressed=true] { background: #eef2f4; color: #0b0d10; }
@@ -156,11 +156,11 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .case[aria-current=true].done { background: #c9d3d8 !important; } .list .badge { width: 52px; height: 52px; font: 900 32px/1 var(--poster); letter-spacing: 0; }
 
 /* Главная: плакат на весь экран */
-:is(.city-hero, .flow-title) h1 { max-width: none; white-space: nowrap; font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 21.5svh); margin-left: -.02em; } h1 em { font-style: normal; color: var(--flood-text); }
+:is(.city-hero, .flow-title) h1 { max-width: none; white-space: nowrap; font-size: min(calc((var(--room) - 2 * var(--side)) / var(--fit, 6.75)), 21.5svh); margin-left: -.02em; } h1 em { font-style: normal; color: var(--flood-text); }
 .city-hero { inset: 0; top: 0; padding: 104px var(--side) 0; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: start; align-items: center; gap: 14px 48px; } .city-hero h1 { grid-column: 1 / -1; grid-row: auto; } .city-hero > p, .flow-intro > p { font-size: 18px; line-height: 1.45; max-width: 37em; }
 .city-hero .row, .flow-intro .row { display: flex; flex-wrap: nowrap; margin: 0; gap: 10px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { width: auto; min-height: 54px; padding-inline: 22px; font-size: 17px; white-space: nowrap; }
 .flow-title { display: grid; align-content: start; gap: 14px; } .flow-intro { position: static; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 48px; align-items: center; }
-.hero-stats { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: flex; justify-content: space-between; gap: 20px 40px; margin: 0; padding-top: 16px; border-top: 5px solid var(--ink); } .hero-stats dt { font-size: 17px; font-weight: 600; } .hero-stats dd { margin: 10px 0 0; font-size: min(7.4vw, 12.5svh, 124px); white-space: nowrap; } .hero-stats > div:nth-child(2) dd { color: var(--flood-text); }
+.hero-stats { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: flex; justify-content: space-between; gap: 20px 40px; margin: 0; padding-top: 16px; border-top: 5px solid var(--ink); } .hero-stats dt { font-size: 17px; font-weight: 600; } .hero-stats dd { margin: 10px 0 0; font-size: min(calc(var(--room) * .074), 12.5svh, 124px); white-space: nowrap; } .hero-stats > div:nth-child(2) dd { color: var(--flood-text); }
 .city-caption h2 { font-size: clamp(56px, min(8.4vw, 13.5svh), 136px); } .flow-caption h2 { font-size: min(10.5vw, 19svh); } .city-caption { width: min(620px, 88vw); } .city-caption p { max-width: 27em; font-size: 20px; } .city-days h2, .city-lobby h2 { font-size: 64px; }
 /* Итог после ночной сцены: красное поле во всю ширину */
 .band { padding: 96px 0 84px; background: var(--flood); color: #0b0d10; --line: #0b0d10; --mute: #0b0d10; --btn: #0b0d10; --btn-text: #fff; } .band h2 { max-width: none; font-size: clamp(72px, 10.6vw, 176px); }
@@ -184,17 +184,17 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (max-width: 860px) { .work { padding: 20px 18px; } .decision .to-note { margin-left: 0; width: 100%; } }
 @media (min-width: 861px) { .decision .row { order: 2; } .decision .hint { order: 3; } .decision { gap: 10px 14px; } }
 @media (min-width: 861px) and (max-width: 1560px) { .decision { padding-left: 16px; } .decision .seg button { padding-inline: 11px; } .decision .to-note { padding-inline: 14px; } }
-@media (min-width: 861px) and (max-height: 840px) { .city-hero { row-gap: 8px; padding-top: 92px; } .city-hero h1 { font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 20svh); } .hero-stats { bottom: 18px; padding-top: 12px; } .hero-stats dt { font-size: 15px; } .hero-stats dd { margin-top: 6px; font-size: min(6.4vw, 10svh); } }
+@media (min-width: 861px) and (max-height: 840px) { .city-hero { row-gap: 8px; padding-top: 92px; } .city-hero h1 { font-size: min(calc((var(--room) - 2 * var(--side)) / var(--fit, 6.75)), 20svh); } .hero-stats { bottom: 18px; padding-top: 12px; } .hero-stats dt { font-size: 15px; } .hero-stats dd { margin-top: 6px; font-size: min(6.4vw, 10svh); } }
 @media (min-width: 861px) and (max-height: 840px) { :root:lang(kk) .city-hero { padding-top: 102px; row-gap: 0; } }
-@media (min-width: 861px) and (max-height: 720px) { .city-hero > p { max-width: 50em; font-size: 15px; line-height: 1.4; } .city-hero h1 { font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 18svh); } :root:lang(kk) .city-hero { padding-top: 92px; } }
+@media (min-width: 861px) and (max-height: 720px) { .city-hero > p { max-width: 50em; font-size: 15px; line-height: 1.4; } .city-hero h1 { font-size: min(calc((var(--room) - 2 * var(--side)) / var(--fit, 6.75)), 18svh); } :root:lang(kk) .city-hero { padding-top: 92px; } }
 @media (max-width: 860px) { :root:lang(kk) .page-head h1 { font-size: min(15.4vw, 80px); } :root:lang(kk) .city-caption h2, :root:lang(kk) .flow-caption h2 { font-size: min(14vw, 64px); } }
 @media (min-width: 861px) { :root:lang(kk) .page-head h1 { font-size: clamp(64px, 6.7vw, 116px); } :root:lang(kk) .facts dd { font-size: clamp(40px, 4.2vw, 68px); } }
 @media (max-width: 860px) { .band h2 { font-size: 17.2vw; } :root:lang(kk) .band h2 { font-size: 15.6vw; } }
 
 /* Ноутбук с невысоким экраном: в меню видны все разделы, а числа дела помещаются на первый экран */
 @media (min-width: 1241px) and (max-height: 840px) {
-  :root[data-page=work] .top { gap: 10px; padding-block: 14px 12px; } :root[data-page=work] .tabs { gap: 1px; } :root[data-page=work] .tabs a { min-height: 36px; } :root[data-page=work] .tab-split { margin: 8px 12px 2px; }
-  :root[data-page=work] .right { gap: 6px; padding-top: 10px; } :root[data-page=work] .right :is(.btn, .guide-button) { min-height: 38px; } :root[data-page=work] .right .theme { height: 38px; }
+  :root[data-page] .top { gap: 10px; padding-block: 14px 12px; } :root[data-page] .tabs { gap: 1px; } :root[data-page] .tabs a { min-height: 36px; } :root[data-page] .tab-split { margin: 8px 12px 2px; }
+  :root[data-page] .right { gap: 6px; padding-top: 10px; } :root[data-page] .right :is(.btn, .guide-button) { min-height: 38px; } :root[data-page] .right .theme { height: 38px; }
 }
 @media (min-width: 861px) and (max-height: 920px) {
   .page-head { padding-block: 16px 16px; } .page-head h1 { font-size: 72px; } :root:lang(kk) .page-head h1 { font-size: 60px; } .page-head .lead { margin-top: 8px; font-size: 16px; } .done-line { margin-top: 10px; } .page > .wrap > .page-head + * { margin-top: 16px; }
@@ -271,3 +271,11 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
   .decision .row { display: contents; } .decision .row .btn.quiet { grid-column: 1 / -1; min-height: 36px; } .decision :is(.to-note, .row .btn) { width: 100%; min-height: 44px; padding-inline: 8px; font-size: 14.5px; white-space: nowrap; }
 }
 @media (max-width: 860px) and (max-height: 700px) { .city-hero > p, .flow-intro > p { font-size: 15px; line-height: 1.38; } .flow-intro, .hero-actions { gap: 8px; } .hero-proof.hero-proof { font-size: 13px; } .flow-title .hero-stats { display: none; } }
+
+/* Меню на всех страницах стоит в одном месте: на широком экране слева, на главной тоже */
+@media (min-width: 1241px) {
+  :root[data-page] { --room: calc(100vw - var(--side-w)); } :root[data-page=home] body { --sheet: var(--bg); } .city, .flow { margin-top: 0; } .city-hero, .flow-title, .flow-caption { margin-top: -64px; }
+  :root[data-page] .tabs a { line-height: 1.15; } :root[data-page] .tab-split { line-height: 1.2; }
+}
+@media (min-width: 861px) and (max-width: 1240px) { .tabs.tabs a { padding-inline: 7.5px; } .tabs.tabs a:first-child { margin-left: -7.5px; } .tab-split { margin-inline: 5px; } }
+@media (min-width: 1241px) and (max-width: 1399px) { :root[data-page]:lang(kk) .guide-button { padding-inline: 8px; font-size: 14.5px; } }

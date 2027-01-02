@@ -1,13 +1,13 @@
-// Эфир: проигрываем файл так, будто переводы идут прямо сейчас. Сигналы считает сервер, и правила при этом не видят будущего.
+// Раздел «Успели бы остановить?»: проигрываем файл так, будто переводы идут прямо сейчас. Сигналы считает сервер, и правила при этом не видят будущего.
 "use strict";
 
 const LIVE_MONTH = 25, LIVE_HOLD = 1.8, LIVE_SHORT = 0.5;   // секунд: на весь файл, пауза на схеме и на одиночной операции
 
 function livePage() {
-  const stage = h("div", {}, h("p", { class: "loading", role: "status" }, "Готовлю эфир…")), mine = drawing;
+  const stage = h("div", {}, h("p", { class: "loading", role: "status" }, "Готовлю повтор…")), mine = drawing;
   api("live").then(data => { if (mine === drawing) stage.replaceChildren(...[liveVerdict(data), liveStage(data)].filter(Boolean)); }).catch(error => stage.replaceChildren(h("p", {}, error.message)));
   return h("section", { class: "page live" }, h("div", { class: "wrap" },
-    pageHead("Эфир", h("p", { class: "lead" }, "Это как повтор матча. Переводы из файла идут заново по порядку, и видно, когда Outflow поднял бы тревогу. Система при этом не знает, что будет дальше."), null), stage));
+    pageHead("Успели бы остановить?", h("p", { class: "lead" }, "Это как повтор матча. Переводы из файла идут заново по порядку, и видно, когда Outflow поднял бы тревогу. Система при этом не знает, что будет дальше."), null), stage));
 }
 
 // Сразу главный ответ: в скольких делах сигнал пришёл вовремя и сколько денег ещё не ушло. Ниже можно посмотреть, как это было
@@ -50,7 +50,7 @@ function liveStage(data) {
     h("p", { class: "small-text mute" }, "«Можно было успеть остановить» это деньги, которые в момент сигнала ещё лежали на счетах схемы или ещё не были отправлены. Считаем только схемы, где после сигнала были другие переводы. Остановить перевод может только сотрудник банка."));
 
   function eventCard(event) {
-    if (!event) return [h("h3", {}, "Как пользоваться"), h("ol", { class: "live-how" }, h("li", {}, "Нажмите «Начать эфир». Месяц пройдёт за минуту."), h("li", {}, "На каждом сигнале эфир сам остановится на пару секунд. Здесь появится, что случилось и что спросить у клиента."), h("li", {}, "Нажмите «Пауза» и «Открыть дело», чтобы разобраться подробно."))];
+    if (!event) return [h("h3", {}, "Как пользоваться"), h("ol", { class: "live-how" }, h("li", {}, "Нажмите «Начать повтор». Месяц пройдёт за минуту."), h("li", {}, "На каждом сигнале повтор сам остановится на пару секунд. Здесь появится, что случилось и что спросить у клиента."), h("li", {}, "Нажмите «Пауза» и «Открыть дело», чтобы разобраться подробно."))];
     if (!event.real) return [h("h3", {}, "Лишняя тревога"), h("p", {}, `${event.account}, ${money(event.amount)}. ${event.text}`), h("p", {}, h("a", { class: "linkish", href: "#risks" }, `Операция ${event.tx}`))];
     return [h("div", { class: "row" }, badge(event.risk), h("h3", {}, event.kind)), h("p", { class: "mute" }, `${event.account}, ${money(event.amount)}`), signalLine(event), h("p", {}, event.text), h("p", {}, h("b", {}, "Что сделать. "), event.ask), h("p", {}, h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(event.key) }, "Открыть дело"))].filter(Boolean);
   }
@@ -75,7 +75,7 @@ function liveStage(data) {
     seen.textContent = number(times.filter(time => time <= at).length);
     slider.value = Math.round((at - first) / span * 1000);
     slider.setAttribute("aria-valuetext", moment(text));
-    play.textContent = playing ? "Пауза" : at >= last ? "Ещё раз" : at > first ? "Дальше" : "Начать эфир";
+    play.textContent = playing ? "Пауза" : at >= last ? "Ещё раз" : at > first ? "Дальше" : "Начать повтор";
     next.disabled = passed >= events.length;
   }
   function draw() {
