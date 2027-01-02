@@ -16,6 +16,7 @@
 .zamer .clock-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 32px; }
 .zamer .wrong { margin-top: 12px; color: var(--high); font-weight: 600; } .zamer .wrong:empty { display: none; }
 .zamer ol { margin: 0; padding-left: 1.3em; } .zamer li + li { margin-top: 10px; }
+.zamer ul { margin: 0; padding-left: 1.3em; } .zamer .links { margin-top: 16px; } .zamer .links a { color: inherit; overflow-wrap: anywhere; } .zamer .links button { margin-left: 8px; } .zamer .after { margin-top: 32px; }
 .zamer .scroll { margin: 24px 0 0; overflow-x: auto; }
 .zamer table { width: 100%; border-collapse: collapse; } .zamer th { font-weight: 600; font-size: var(--small); color: var(--mute); }
 .zamer th, .zamer td { padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

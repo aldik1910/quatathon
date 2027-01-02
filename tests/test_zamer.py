@@ -76,3 +76,10 @@ def test_excel_file_has_the_same_operations_and_no_scores():
         assert abs(moment - datetime.fromisoformat(row[1])) < timedelta(seconds=1)
         assert float(ours[4]) == float(row[4]) and ours[7] == row[7]
         assert [ours[i] for i in (0, 2, 3, 5, 6)] == [row[i] for i in (0, 2, 3, 5, 6)]
+
+
+def test_personal_links_share_the_orders_evenly():
+    orders = re.search(r"const ORDERS = \[\n(.+?)\n\];", SCRIPT, re.S)[1].strip().splitlines()
+    links = int(re.search(r"LINKS = (\d+)", SCRIPT)[1])
+    assert links % len(orders) == 0 and f"/^[1-{links}]$/" in SCRIPT
+    assert "order: (NUMBER - 1) % ORDERS.length" in SCRIPT
