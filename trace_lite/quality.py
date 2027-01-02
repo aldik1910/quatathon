@@ -389,6 +389,8 @@ def check(worlds: int = 20, first: int = FRESH) -> tuple[dict, pd.DataFrame]:
     share = planted.groupby(["label", "seed"])["flag"].mean().reset_index()
     share["kind"] = share["label"].str.split("|").str[0]
     share["found"] = share["flag"] >= 0.5
+    known = planted.merge(share[["label", "seed", "found"]], on=["label", "seed"])
+    totals["missed_in_found"] = int((~known["flag"] & known["found"]).sum())   # пропущены, но сама схема найдена
     table = share.groupby("kind")["found"].agg(["sum", "count"]).reindex(list(SCHEMES)).reset_index()
     table.columns = ["Схема", "Нашли", "Подбросили"]
     return totals, table

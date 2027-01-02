@@ -928,11 +928,13 @@ function checkPage(chosen) {
     const data = state.check, percent = value => `${Math.round(value * 100)}%`;
     const honest = [...data.honest].sort((a, b) => b.wrong / b.total - a.wrong / a.total);   // худшие сверху, их не прячем
     const wrongBar = one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`));
+    const schemes = data.schemes.reduce((sum, one) => ({ found: sum.found + one.found, planted: sum.planted + one.planted }), { found: 0, planted: 0 });
     result.replaceChildren(h("section", { class: "card quality", "aria-labelledby": "quality" }, h("h2", { id: "quality" }, "Качество проверки"),
       h("p", { class: "mute" }, `Придумали 20 файлов, в них ${plural(data.operations, "операция", "операции", "операций")}. Мы знаем, какие из них подозрительные, поэтому можем посчитать ошибки.`),
       h("div", { class: "quality-row" }, [["Найдено", `${number(data.hits)} из ${number(data.planted)}`, "подозрительных операций"], ["Ложные тревоги", number(data.false), "обычных операций отметили зря"],
         ["Точность", percent(data.precision), "отмеченных операций и правда были из схем"], ["Полнота", percent(data.recall), "спрятанных подозрительных операций нашли"]]
         .map(([name, value, text]) => h("div", { class: "stat" }, h("h3", {}, name), h("b", {}, value), h("span", { class: "mute" }, text)))),
+      h("p", { class: "quality-hard" }, h("b", {}, "Схемы целиком. "), `Найдено ${number(schemes.found)} из ${number(schemes.planted)} схем, это ${percent(schemes.found / schemes.planted)}. Схема найдена, если красной стала хотя бы половина её операций. Из ${number(data.planted - data.hits)} пропущенных операций ${number(data.missed_in_found)} относятся к уже найденным схемам.`),
       h("p", { class: "quality-hard" }, h("b", {}, "Проверка труднее. "), `Если добавить честные переводы, похожие на схемы, ложных тревог станет ${number(data.hard.false)}, а точность ${percent(data.hard.precision)}.`)),
     h("div", { class: "card", style: "margin-top:22px" }, h("h3", {}, "Честные переводы, похожие на схемы"), h("p", { class: "mute", style: "margin:6px 0 14px" }, "Здесь система ошибается чаще всего: сколько таких случаев она отметила зря. Крупный перевод новому человеку по одной таблице не отличить от кражи, поэтому здесь нужен звонок клиенту, и решение принимает человек."),
       honest.slice(0, 5).map(wrongBar)),
