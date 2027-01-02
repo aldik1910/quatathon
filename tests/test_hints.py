@@ -77,6 +77,17 @@ def test_debate_checks_both_sides(monkeypatch):
     assert not against.by_ai and "мошенник" not in against.text and "не прошёл проверку" in against.note
 
 
+@pytest.mark.parametrize("client, text, good", [
+    (True, "Это перевод [О1], он был оплатой услуг.", False), (True, "Возможно, перевод [О1] был оплатой услуг.", True),
+    (False, "Перевод [О1] сделан под давлением.", False), (False, "У перевода [О1] новый получатель.", True),
+    (False, "Перевод [О1] похож на схему «Необычная сумма».", False)])
+def test_guess_is_not_a_fact(client, text, good):
+    work = app_module.demo()
+    facts, codes = work.case_facts(next(c for c in work.cases if c.key == CALM)), assistant.Codes()
+    message = assistant._facts(facts, codes)
+    assert (debate.wrong(text, message, facts, codes, "ru", client) == "") == good
+
+
 def test_debate_survives_silence(monkeypatch):
     def answer(text, rules, until):
         raise TimeoutError
@@ -95,5 +106,5 @@ def test_prepared_answers_are_still_true():
             facts, codes = work.case_facts(case), assistant.Codes()
             text = assistant._facts(facts, codes)
             assert len(both) == 2
-            for one in both:
-                assert one["by_ai"] and not debate.wrong(codes.hide(one["text"]), text, facts, codes, lang)
+            for client, one in enumerate(both):
+                assert one["by_ai"] and not debate.wrong(codes.hide(one["text"]), text, facts, codes, lang, bool(client))
