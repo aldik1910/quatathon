@@ -154,3 +154,22 @@ def test_near_cities_are_checked_by_car(time, caught):
     """Караганда и Астана рядом: за полчаса не доехать, за два с половиной часа можно."""
     risk = scored("C1,2026-01-08 12:00:00,A,SHOP,20000,card,Астана,500", f"C2,2026-01-08 {time}:00,A,SHOP,60000,card,Караганда,500")
     assert (risk["C2"] >= 70) == caught
+
+
+def test_money_melts_while_bank_waits():
+    """Чем позже банк ответит на сигнал, тем меньше денег можно остановить. В момент сигнала сумма та же, что и раньше."""
+    import app as site
+    signals = site.app.test_client().get("/api/live").get_json()["signals"]
+    early = [one for one in signals if one["early"]]
+    assert len(early) == 14
+    for one in signals:
+        if not one["early"]:
+            assert one["left"] == []
+            continue
+        seconds, sums = zip(*one["left"])
+        assert one["left"][0] == [0, one["saved"]] and sums[-1] == 0
+        assert list(seconds) == sorted(seconds) and list(sums) == sorted(sums, reverse=True)
+
+    def total(minutes):
+        return round(sum([left for after, left in one["left"] if not after or after <= minutes * 60][-1] for one in early))
+    assert [total(minutes) for minutes in (0, 15, 30, 60, 120, 240)] == [5143600, 4949900, 4087000, 2154300, 49700, 0]
