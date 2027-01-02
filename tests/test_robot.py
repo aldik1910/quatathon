@@ -37,6 +37,13 @@ def test_battle(fight):
     assert verdicts[-100:].count("slipped") > verdicts[:100].count("slipped")   # робот учится
     assert weak["count"] <= verdicts.count("slipped") and all(move["risk"] < 70 for move in weak["best"]["moves"])
     assert 0 < advice["caught"] <= verdicts.count("slipped") and advice["false"] <= robot.CHEAP * fight["now"]
+
+
+def test_strict_guard_suspects_salary(client):
+    """В этом бою робот платит быстро, пачкой. Поймать его можно, только подозревая зарплату, и страница показывает эту цену."""
+    fight = client.post("/api/robot", json={"seed": 7}).get_json()
+    advice = fight["advice"]
+    assert advice["strict"]["quick"] and not advice["quick"]
     assert advice["strict"]["caught"] > advice["caught"] and advice["strict"]["false"] > robot.CHEAP * fight["now"]
 
 
