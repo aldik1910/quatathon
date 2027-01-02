@@ -109,7 +109,7 @@ const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", n
 const heroText = () => [h("b", {}, "Для аналитика банка."), " ", "Outflow находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.", " ", ownFile ? "Открыт ваш файл." : "Сейчас открыт пример."];
 // Проверка на данных, которые придумали не мы. Числа приходят из data/outside.json
 function heroProof() {
-  const [one, two] = (state.outside || []).filter(set => !set.tuned).map(({ now }) => `${Math.round(now.hits / now.bad * 100)}%`);   // только наборы, по которым правила не настраивали
+  const [one, two] = (state.outside || []).filter(set => !set.tuned).map(({ now, what }) => `${Math.round(now.hits / now.bad * 100)}% плохих ${what}`);   // только наборы, по которым правила не настраивали
   return one && two ? h("p", { class: "hero-proof" }, `На чужих данных нашли ${one} и ${two}.`, " ", h("a", { class: "linkish", href: "#check/outside" }, "Как проверяли")) : null;
 }
 function heroButtons() {

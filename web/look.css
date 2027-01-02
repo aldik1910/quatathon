@@ -241,11 +241,13 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (max-width: 860px) { .page-head .living canvas { height: calc(100% - 24px); } }
 
 /* «Эфир»: сначала ответ, успел бы банк или нет. Столбик это дело, красная часть это деньги, которые ещё можно было остановить */
-.live-verdict { display: grid; grid-template-columns: 1fr 1.1fr; gap: 20px 48px; align-items: end; margin-bottom: 32px; padding: 26px 30px; } .live-verdict h2 { font-size: 24px; letter-spacing: -.03em; } .live-verdict p { margin-top: 10px; max-width: 34em; }
+.live-verdict { display: grid; grid-template-columns: 1fr 1.1fr; grid-template-rows: auto 1fr auto; gap: 0 48px; margin-bottom: 32px; padding: 26px 30px; } .live-verdict h2 { font-size: 24px; letter-spacing: -.03em; } .live-verdict p { margin-top: 10px; max-width: 34em; }
 .live-verdict .live-score { margin: 14px 0 12px; font: 900 clamp(46px, 5vw, 76px)/.9 var(--poster); letter-spacing: -.01em; color: var(--high); }
 .live-bars { display: flex; align-items: flex-end; gap: 5px; height: 150px; } .live-bars a { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 5px; background: var(--edge); overflow: hidden; transition: transform .2s var(--soft); } .live-bars a:hover, .live-bars a:focus-visible { transform: translateY(-5px); } .live-bars i { width: 100%; background: #ff3a1d; }
+.live-chart { grid-area: 1 / 2 / 3 / 3; align-self: end; } .live-answer { min-height: 190px; } :root:lang(kk) .live-answer { min-height: 276px; }
+.live-wait { grid-column: 1 / -1; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--edge); } .live-wait .row { flex-wrap: nowrap; justify-content: space-between; align-items: baseline; } .live-wait label { font-weight: 600; } .live-wait output { white-space: nowrap; font: 900 30px/1 var(--poster); color: var(--high); } .live-wait input { height: 44px; } .live-ends { display: flex; justify-content: space-between; font-size: 14px; color: var(--mute); } .live-wait .small-text { max-width: none; } .live-bars i { transition: height .35s var(--soft); }
 .live-verdict .live-legend { margin-top: 12px; } .live-legend .gone { background: var(--edge); }
-@media (max-width: 860px) { .live-verdict { grid-template-columns: 1fr; padding: 22px 18px; } .live-bars { gap: 3px; height: 120px; } .live-bars a { border-radius: 3px; } }
+@media (max-width: 860px) { .live-verdict { display: flex; flex-direction: column; gap: 0; padding: 22px 18px; } .live-verdict > h2 { order: -2; } .live-wait { order: -1; margin-top: 12px; padding-top: 0; border-top: 0; } .live-wait .row { flex-direction: column; align-items: flex-start; gap: 6px; } .live-verdict .live-answer { margin-bottom: 18px; } .live-answer { min-height: 212px; } :root:lang(kk) .live-answer { min-height: 280px; } .live-bars { gap: 3px; height: 120px; } .live-bars a { border-radius: 3px; } }
 /* Телефон: нижнее меню и слова под каждым разделом */
 .dock { display: none; }
 @media (max-width: 860px) {
@@ -283,4 +285,4 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 /* Суммы и счета на пути денег первого экрана */
 .hero-sign { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1; will-change: transform; } .hero-sign.sum { font-family: var(--poster); font-weight: 900; color: #fff; } .hero-sign.account { font-weight: 600; color: var(--ink); }
 @media (max-width: 860px) { .city-caption { bottom: 92px; } .city-lobby { bottom: 84px; } }   /* нижнее меню не закрывает кнопку и этажи */
-.modes { margin-top: 18px; } .modes:first-child { margin: 14px 0 18px; } .modes .seg { max-width: 100%; }   /* переключатель внутри раздела */
+.modes { margin-top: 18px; } .modes:first-child { margin: 14px 0 18px; } .modes .seg { max-width: 100%; } @media (max-width: 480px) { .modes .seg { flex-wrap: nowrap; } .modes .seg button { flex: 0 1 auto; padding: 6px 10px; font-size: min(14.5px, 3.8vw); line-height: 1.15; white-space: normal; } }   /* переключатель внутри раздела */

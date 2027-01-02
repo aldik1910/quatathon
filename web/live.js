@@ -10,22 +10,42 @@ function livePage() {
     pageHead("Успели бы остановить?", h("p", { class: "lead" }, "Это как повтор матча. Переводы из файла идут заново по порядку, и видно, когда Outflow поднял бы тревогу. Система при этом не знает, что будет дальше."), null), stage));
 }
 
-// Сразу главный ответ: в скольких делах сигнал пришёл вовремя и сколько денег ещё не ушло. Ниже можно посмотреть, как это было
+// За сколько банк ответил на сигнал, в минутах. Деньги за это время продолжают уходить
+const LIVE_WAITS = [0, 5, 10, 15, 30, 60, 120, 240];
+const waitText = minutes => !minutes ? "сразу" : minutes < 60 ? `через ${minutes} мин` : `через ${minutes / 60} ч`;
+// Сколько денег дела ещё можно остановить спустя столько минут после сигнала
+const stillThere = (signal, minutes) => signal?.early ? signal.left.filter(([after]) => !after || after <= minutes * 60).at(-1)[1] : 0;
+
+// Сразу главный ответ: в скольких делах банк успел бы и сколько денег ещё не ушло. Ползунок меняет скорость ответа. Ниже можно посмотреть, как это было
 function liveVerdict(data) {
-  const signals = new Map(data.signals.map(one => [one.key, one])), early = data.signals.filter(one => one.early), { cases } = state;
-  if (!data.complete || !early.length) return null;
-  const all = cases.reduce((sum, item) => sum + item.amount, 0), saved = early.reduce((sum, one) => sum + one.saved, 0), late = cases.length - early.length;
-  const top = Math.sqrt(Math.max(...cases.map(item => item.amount)));
-  const order = [...cases].sort((a, b) => (signals.get(b.key)?.saved || 0) - (signals.get(a.key)?.saved || 0) || b.amount - a.amount);
+  const signals = new Map(data.signals.map(one => [one.key, one])), { cases } = state;
+  if (!data.complete || !data.signals.some(one => one.early)) return null;
+  const all = cases.reduce((sum, item) => sum + item.amount, 0), top = Math.sqrt(Math.max(...cases.map(item => item.amount)));
+  const order = [...cases].sort((a, b) => stillThere(signals.get(b.key), 0) - stillThere(signals.get(a.key), 0) || b.amount - a.amount);
+  const score = h("p", { class: "live-score" }), sum = h("p", {}), rest = h("p", { class: "mute small-text" }), said = h("output", { for: "wait" });
+  const bars = order.map(item => h("a", { href: "#cases/" + encodeURIComponent(item.key), style: `height:${Math.round(18 + 82 * Math.sqrt(item.amount) / top)}%` }, h("i")));
+  const slider = h("input", { type: "range", id: "wait", min: 0, max: LIVE_WAITS.length - 1, step: 1, value: 0, oninput: show });
+  function show() {
+    const minutes = LIVE_WAITS[slider.value], kept = order.map(item => Math.min(stillThere(signals.get(item.key), minutes), item.amount));
+    const inTime = kept.filter(Boolean).length, late = cases.length - inTime, total = kept.reduce((one, two) => one + two, 0);
+    said.textContent = waitText(minutes); slider.setAttribute("aria-valuetext", waitText(minutes));
+    score.textContent = inTime ? `Да, в ${inTime} из ${plural(cases.length, "дела", "дел", "дел")}` : "Нет, уже поздно";
+    sum.textContent = !inTime ? "За это время все деньги ушли дальше." : minutes ? `Если банк ответит на сигнал ${waitText(minutes)}, можно остановить ${money(total)} из ${money(all)}.` : `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(total)} из ${money(all)}.`;
+    rest.hidden = !late || !inTime;
+    rest.textContent = minutes ? `В остальных делах, их ${late}, деньги уже ушли или сигнал пришёл поздно.` : `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`;
+    order.forEach((item, i) => {
+      const text = `${item.kind}, ${money(item.amount)}: ${kept[i] ? `можно было остановить ${money(kept[i])}` : signals.get(item.key)?.early ? "банк ответил поздно" : "сигнал пришёл поздно"}`;
+      bars[i].title = text; bars[i].setAttribute("aria-label", text); bars[i].firstChild.style.height = `${Math.round(kept[i] / item.amount * 100)}%`;
+    });
+  }
+  show();
   return h("section", { class: "card live-verdict" },
-    h("div", {}, h("h2", {}, "Успел бы банк остановить деньги?"),
-      h("p", { class: "live-score" }, `Да, в ${early.length} из ${plural(cases.length, "дела", "дел", "дел")}`),
-      h("p", {}, `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(saved)} из ${money(all)}.`),
-      late ? h("p", { class: "mute small-text" }, `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`) : null),
-    h("div", {}, h("div", { class: "live-bars", role: "group", "aria-label": "Дела: сколько денег можно было остановить" }, order.map(item => {
-      const kept = Math.min(signals.get(item.key)?.saved || 0, item.amount), text = `${item.kind}, ${money(item.amount)}: ${kept ? `можно было остановить ${money(kept)}` : "сигнал пришёл поздно"}`;
-      return h("a", { href: "#cases/" + encodeURIComponent(item.key), title: text, "aria-label": text, style: `height:${Math.round(18 + 82 * Math.sqrt(item.amount) / top)}%` }, h("i", { style: `height:${Math.round(kept / item.amount * 100)}%` }));
-    })), h("ul", { class: "live-legend" }, h("li", {}, h("i", { class: "hot" }), "можно было остановить"), h("li", {}, h("i", { class: "gone" }), "уже ушло"), h("li", {}, "Столбик это дело, нажмите на него"))));
+    h("h2", {}, "Успел бы банк остановить деньги?"), h("div", { class: "live-answer", "aria-live": "polite" }, score, sum, rest),
+    h("div", { class: "live-chart" }, h("div", { class: "live-bars", role: "group", "aria-label": "Дела: сколько денег можно было остановить" }, bars),
+      h("ul", { class: "live-legend" }, h("li", {}, h("i", { class: "hot" }), "можно было остановить"), h("li", {}, h("i", { class: "gone" }), "уже ушло"), h("li", {}, "Столбик это дело, нажмите на него"))),
+    h("div", { class: "live-wait" }, h("div", { class: "row" }, h("label", { for: "wait" }, "Когда банк ответит на сигнал"), said), slider,
+      h("div", { class: "live-ends", "aria-hidden": "true" }, h("span", {}, "сразу"), h("span", {}, waitText(LIVE_WAITS.at(-1)))),
+      h("p", { class: "mute small-text" }, "Двигайте ползунок. Время переводов взято из файла: всё, что ушло до ответа банка, уже не вернуть.")));
 }
 
 function liveStage(data) {

@@ -154,6 +154,26 @@ def live(df, ctx: Context, cases: list[Case]) -> dict:
             "late": late, "complete": complete}
 
 
+def _stoppable(case: Case, rows: list, number: int, skip: set) -> float:
+    """Сколько денег дела можно остановить, когда прошли первые number переводов."""
+    return float(sum(row.amount for row in rows[number:]) if case.kind in SERIES else sum(_balance(rows[:number], skip).values()))
+
+
+def _after(case: Case, rows: list, number: int, skip: set) -> list[list]:
+    """Как тает сумма, если банк отвечает на сигнал не сразу: [секунды после сигнала, сколько ещё можно остановить].
+
+    После последнего перевода считаем ноль. Пришли новые деньги, а банк ещё молчит: это не заслуга сигнала, сумма не растёт.
+    """
+    if number >= len(rows):
+        return []
+    start, best, steps = rows[number - 1].timestamp, _stoppable(case, rows, number, skip), []
+    steps.append([0, best])
+    for done in range(number + 1, len(rows) + 1):
+        best = min(best, _stoppable(case, rows, done, skip)) if done < len(rows) else 0.0
+        steps.append([(rows[done - 1].timestamp - start).total_seconds(), best])
+    return steps
+
+
 def first_signal(df, ctx: Context, case: Case) -> dict:
     """Проигрываем файл заново: после какого перевода система впервые дала бы 70 баллов, если бы работала в тот день.
 
@@ -176,7 +196,7 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
     now, later = rows[number - 1], rows[number:]
     held = _balance(rows[:number], ctx.only_receive)
     # У серии считаем только то, что ещё не ушло. В цепочке одни и те же деньги идут дальше, поэтому берём остаток на счетах
-    saved = sum(row.amount for row in later) if case.kind in SERIES else sum(held.values())
+    saved = _stoppable(case, rows, number, ctx.only_receive)
     where = max(held, key=held.get) if held else ""
     count = f"после {number}-го перевода из {len(rows)}"
     if later:
@@ -189,7 +209,7 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
     else:
         text = f"Сигнал пришёл бы только после последнего перевода, их было {len(rows)}. Раньше фактов не хватало."
     return {"step": number, "steps": len(rows), "time": now.timestamp.isoformat(), "early": bool(later),
-            "saved": float(saved) if later else 0.0, "text": text}
+            "saved": float(saved) if later else 0.0, "text": text, "left": _after(case, rows, number, ctx.only_receive)}
 
 
 def what_clears(df, ctx: Context, case: Case) -> list[dict]:
