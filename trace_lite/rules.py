@@ -40,6 +40,7 @@ RING_MAX_LENGTH = 10          # больше счетов в кольце не �
 SPLIT_WINDOW = timedelta(hours=3)          # за столько сумму раздали, и за столько же каждую часть переслали
 SPLIT_EMPTY_WINDOW = timedelta(hours=24)    # через пустые счета части ищем дольше
 SPLIT_PART_SHARE = (0.75, 1.00)
+SPLIT_EMPTY_SHARE = 0.6       # а если все посредники только передали эти деньги, видно и большую комиссию, и паузы до PASSING_WINDOW
 FAN_IN_SENDERS = 5
 YOUNG_FAN_IN_SENDERS = 3      # если счёт новый
 CASH_OUT_WINDOW = timedelta(hours=24)  # за столько собранное вывели частями
@@ -77,6 +78,8 @@ EMPTY_PART = 10_000              # части от этой суммы, а вс�
 EMPTY_RECEIVERS = 3              # и трёх человек
 PAYROLL_PAUSE = timedelta(minutes=15)  # выплаты пачкой, одна за другой, похожи на зарплату
 SCATTER_WINDOW = timedelta(hours=72)       # за такое время
+DOUBT_SCATTER_WINDOW = timedelta(days=7)   # части небольшие или паузы длиннее: так дарят и подарки, поэтому только средний риск
+DOUBT_PART = 4_000               # части от этой суммы, а все вместе от 50 000 и в SPREAD_RATIO раз выше обычной
 SERIES_LIMIT_SHARE = 0.95     # серия сумм от 95% порога, одиночная сумма от 98%
 ROUND_LIMITS = (50_000, 100_000, 200_000, 500_000, 1_000_000)
 NIGHT_END_HOUR = 6
@@ -146,7 +149,7 @@ def duration(start, end) -> str:
         return f"{total} мин"
     if total < 48 * 60:
         return f"{total / 60:.0f} ч"
-    return f"{total / 1440:.0f} дн."
+    return f"{total / 1440:.0f} дн"   # без точки, как «мин» и «ч»: в конце предложения получалось «дн..»
 
 
 def plural(number: int, one: str, few: str, many: str) -> str:
@@ -472,7 +475,7 @@ def find_slow_chains(ctx: Context, out: Findings):
     """Продолжение правила цепочки: паузы до суток или большая комиссия. Чем дальше от обычной, тем меньше баллов."""
     # Самый ясный случай: посредники только передали эти деньги и больше ничего не делали. Тут не важно, что они ждали
     known = {i for scheme in out.schemes for i in scheme.tx_ids}
-    passing = {i: near for i, options in _links(ctx, PASSING_WINDOW, CHAIN_SHARE, known, SCHEME_MIN_AMOUNT).items()
+    passing = {i: near for i, options in _links(ctx, PASSING_WINDOW, CHAIN_SHARE, known).items()
                if (near := [other for other in options if other.sender_account in ctx.passing])}
     for chain, forks in _longest_chains(ctx, passing):
         _add_slow_chain(ctx, chain, forks, out, PASSING_POINTS)
@@ -570,28 +573,34 @@ def find_rings(ctx: Context, out: Findings):
 def find_split_and_collect(ctx: Context, out: Findings):
     """Свой признак: сумму разделили на части, а потом собрали на одном счёте."""
     for source in ctx.rows:
-        if source.amount < BIG_AMOUNT:
+        if source.amount < SCHEME_MIN_AMOUNT:
             continue
         hub = source.receiver_account
-        parts = [part for part in ctx.sent_after(hub, source.timestamp, SPLIT_EMPTY_WINDOW)
+        # Самый ясный случай: тот, кто делил, и все посредники больше ничего не делали. Небольшие суммы делят и честные люди, поэтому их ищем только так
+        clear = len(ctx.received[hub]) == 1 and all(part.receiver_account in ctx.passing for part in ctx.sent.get(hub, ()))
+        if source.amount < BIG_AMOUNT and not clear:
+            continue
+        patience = PASSING_WINDOW if clear else SPLIT_EMPTY_WINDOW
+        least_part, least_sum = (SPLIT_EMPTY_SHARE,) * 2 if clear else (SPLIT_PART_SHARE[0], 0.7)
+        parts = [part for part in ctx.sent_after(hub, source.timestamp, patience)
                  if part.timestamp - source.timestamp <= SPLIT_WINDOW or part.receiver_account in ctx.passing]
-        whole = 0.7 <= sum(p.amount for p in parts) / source.amount <= 1.05
+        whole = least_sum <= sum(p.amount for p in parts) / source.amount <= 1.05
         collectors = defaultdict(list)
         for part in parts:
             tried = set()  # каждую часть могли переслать нескольким людям: проверяем всех
-            wait = SPLIT_EMPTY_WINDOW if part.receiver_account in ctx.passing else SPLIT_WINDOW
+            wait = patience if part.receiver_account in ctx.passing else SPLIT_WINDOW
             for row in ctx.sent_after(part.receiver_account, part.timestamp, wait, MAX_OPTIONS):
-                if SPLIT_PART_SHARE[0] <= row.amount / part.amount <= SPLIT_PART_SHARE[1] and row.receiver_account not in tried:
+                if least_part <= row.amount / part.amount <= SPLIT_PART_SHARE[1] and row.receiver_account not in tried:
                     tried.add(row.receiver_account)
                     collectors[row.receiver_account].append((part, row))
         taken = set()
         for collector, pairs in sorted(collectors.items(), key=lambda item: -len(item[1])):
             pairs = [(part, row) for part, row in pairs if part.transaction_id not in taken]
             middle = [part.receiver_account for part, _ in pairs]
-            if len(set(middle)) < 2 or collector == hub:
+            if len(set(middle)) < 2 or collector == hub or clear and collector in ctx.shops:
                 continue
             # Посторонняя покупка с того же счёта не должна прятать схему, поэтому хватает и суммы собранных частей
-            if not whole and not 0.7 <= sum(part.amount for part, _ in pairs) / source.amount <= 1.05:
+            if not whole and not least_sum <= sum(part.amount for part, _ in pairs) / source.amount <= 1.05:
                 continue
             taken.update(part.transaction_id for part, _ in pairs)
             text = (f"{money(source.amount)} разделили на {plural(len(pairs), 'часть', 'части', 'частей')} через {hub} "
@@ -841,7 +850,31 @@ def find_scatter(ctx: Context, out: Findings):
                 out.transactions[row.transaction_id].append(signal)
             signals.append(signal)
             out.schemes.append(Scheme("Раздача", [r.transaction_id for r in group], [sender, *(r.receiver_account for r in group)]))
-        add_account_series(out, sender, signals)
+        add_account_series(out, sender, signals or _doubtful_scatter(out, rows, empty, known))
+
+
+def _doubtful_scatter(out: Findings, rows: list, empty: set, known: set) -> list[Signal]:
+    """Каждая часть обычная, но за неделю деньги ушли трём и более новым пустым счетам, и вместе это намного больше обычного.
+
+    Так выглядят и подарки родным в другой банк, поэтому это средний риск, и дела нет.
+    """
+    parts = [(i, row) for i, row in enumerate(rows) if i >= 4 and row.receiver_account in empty and row.amount >= DOUBT_PART and row.transaction_id not in known]
+    signals = []
+    while parts:
+        index, first = parts[0]
+        group = [row for _, row in parts if row.timestamp - first.timestamp <= DOUBT_SCATTER_WINDOW]
+        total = sum(row.amount for row in group)
+        if len(group) >= EMPTY_RECEIVERS and total >= 0.99 * max(SCHEME_MIN_AMOUNT, SPREAD_RATIO * median(row.amount for row in rows[:index])):   # 50 000 на шестерых это 6 раз по 8333
+            signal = Signal("scatter", DOUBT_POINTS, f"Счёт за {duration(group[0].timestamp, group[-1].timestamp)} отправил {money(total)} "
+                            f"{plural(len(group), 'новому получателю', 'новым получателям', 'новым получателям')}. "
+                            "Других операций у этих счетов в файле нет. Похоже на раздачу, но так дарят и подарки")
+            for row in group:
+                out.transactions[row.transaction_id].append(signal)
+            signals.append(signal)
+            parts = parts[len(group):]
+        else:
+            parts = parts[1:]
+    return signals
 
 
 def _handovers(ctx: Context) -> dict:

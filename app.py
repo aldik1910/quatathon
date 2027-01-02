@@ -14,7 +14,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, Response, abort, jsonify, redirect, request
+from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory
 from werkzeug import serving
 
 from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
@@ -31,7 +31,7 @@ from trace_lite.loader import DataError, NeedColumns, load_csv
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
-from trace_lite.quality import check, check_honest
+from trace_lite.quality import check, check_honest, check_small
 from trace_lite.lang import kazakh
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
@@ -65,7 +65,18 @@ HEAVY_PER_VISITOR = (60, 60)     # загрузок файлов и отчёто
 LONG_LIVED = ("/three.js", "/fonts/")  # меняются редко, браузер может не спрашивать о них каждый раз
 MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
-app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
+
+class Site(Flask):
+    def send_static_file(self, filename):
+        """Метку версии считаем по содержимому. На Vercel у всех файлов одна дата, и по дате с размером браузер оставил бы себе старый файл."""
+        response = send_from_directory(self.static_folder, filename, conditional=False, etag=False)
+        response.direct_passthrough = False
+        response.headers.pop("Last-Modified", None)
+        response.set_etag(file_id(response.get_data()))
+        return response.make_conditional(request, accept_ranges=True, complete_length=response.content_length)
+
+
+app = Site(__name__, static_folder=str(ROOT / "web"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE
 app.json.ensure_ascii = False
 app.json.sort_keys = False
@@ -210,10 +221,11 @@ def current(key: str | None) -> Workspace:
     if sent:
         try:
             content = unpack(sent.read())
+            if file_id(content) == key:
+                not_too_often()   # это такая же загрузка, как на главной
+                return open_file(content)
         except DataError as error:
             abort(400, str(error))
-        if file_id(content) == key:
-            return open_file(content)
     abort(410, "Сервер перезапускался и забыл этот файл. Загрузите CSV ещё раз.")
 
 
@@ -367,7 +379,7 @@ def within(*limits) -> bool:
     now = time.monotonic()
     with _lock:
         if len(_asked_ai) > 5000:
-            for name in [name for name, times in _asked_ai.items() if name != "все" and now - times[-1] > AI_PER_VISITOR[1]]:
+            for name in [name for name, times in _asked_ai.items() if name != "все" and (not times or now - times[-1] > AI_PER_VISITOR[1])]:
                 del _asked_ai[name]
         for name, (_, seconds) in limits:
             while _asked_ai[name] and now - _asked_ai[name][0] > seconds:
@@ -459,6 +471,7 @@ def duel_map():
 @app.post("/api/crypto")
 def crypto():
     """Второй CSV: криптопереводы. Файл не храним, ответ сразу со всеми графами."""
+    not_too_often()
     work = current(request.form.get("file"))
     sample = request.files.get("crypto")
     content = sample.read() if sample else (ROOT / "data" / "crypto_demo.csv").read_bytes()
@@ -545,7 +558,9 @@ def quality() -> dict:
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
                         for kind, found, planted in table.itertuples(index=False)],
             "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()],
-            "hard": hard_check(int(totals["hits"]))}
+            "hard": hard_check(int(totals["hits"])),
+            "small": {name: [{"kind": kind, "red": red, "yellow": yellow, "total": total} for kind, (red, yellow, total) in table.items()]
+                      for name, table in check_small().items()}}
 
 
 def hard_check(hits: int) -> dict:

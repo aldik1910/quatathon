@@ -1,6 +1,8 @@
 """Слабые места признаков: чего они раньше не видели и что не должно стать красным."""
 import pytest
 
+import app
+from trace_lite import duel
 from trace_lite.loader import REQUIRED, load_csv
 from trace_lite.scoring import analyze
 
@@ -150,3 +152,64 @@ def test_relatives_pass_the_whole_sum(amount, calm):
     """Передали целиком: семья. Каждый оставил себе часть: посредники."""
     score, reasons = risk(("C1", "10 10:00", "A", "F1", 300000), ("C2", "10 12:00", "F1", "F2", amount), ("C3", "10 14:00", "F2", "F3", amount * .95 if not calm else amount))
     assert (max(score[["C1", "C2", "C3"]]) < 70) == calm
+
+
+def small_split(amount=60000, life=(), age=14):
+    parts = [(f"M{i}", f"01 10:{30 + i}", "HUB", f"MID{i}", amount * 0.3) for i in range(3)]
+    return risk(("S", "01 10:00", "A", "HUB", amount), *parts,
+                *[(f"C{i}", f"01 11:0{i}", f"MID{i}", "END", amount * 0.27) for i in range(3)], *life, age=age)[0]
+
+
+def test_small_split_through_empty_accounts():
+    """Меньше 100 000 ₸, но посредники ничего больше не делали. Если у них или у того, кто делил, есть своя жизнь, это не схема."""
+    assert min(small_split()[["S", "M0", "M2", "C0", "C2"]]) >= 70
+    assert small_split(45000)["M0"] < 70
+    for life in ([("L", "01 09:00", "B", "HUB", 7000)], [("L", "02 09:00", "MID1", "B", 3000)]):
+        assert small_split(life=life)["M0"] < 70
+
+
+def test_slow_chain_may_shrink_below_50_000():
+    """Начали с 50 000 ₸, посредники берут долю и ждут 8 часов: следующие звенья меньше 50 000, но путь тот же."""
+    score, _ = risk(("C1", "01 09:00", "A", "N1", 50000), ("C2", "01 17:00", "N1", "N2", 45000),
+                    ("C3", "02 01:00", "N2", "N3", 40500), ("C4", "02 09:00", "N3", "N4", 36500))
+    assert min(score[["C1", "C2", "C3", "C4"]]) >= 70
+
+
+@pytest.mark.parametrize("plan", ["chain", "split", "ring"])
+def test_duel_catches_small_sums(plan):
+    """50 000 ₸ и обычные ползунки «Дуэли»: маленькая сумма не должна прятать схему."""
+    arena = app.demo().arena
+    assert all(duel.play(arena, plan, 50000, people, 30, 10)["verdict"] == "caught" for people in range(2, duel.PEOPLE[plan][1] + 1))
+
+
+def test_split_is_seen_with_big_fee_and_long_waits():
+    """Посредники только передали эти деньги: ни два дня ожидания, ни комиссия 30% схему не прячут."""
+    rows = [("S", "01 10:00", "A", "HUB", 300000)]
+    for i in range(3):
+        rows += [(f"M{i}", f"03 09:0{i}", "HUB", f"MID{i}", 70000), (f"C{i}", f"05 08:0{i}", f"MID{i}", "END", 49000)]
+    assert min(risk(*rows)[0][["S", "M0", "C0", "C2"]]) >= 70
+
+
+@pytest.mark.parametrize("count, amount, seen", [(4, 12500, True), (12, 4200, True), (2, 25000, False), (4, 9000, False)])
+def test_small_parts_to_empty_accounts_are_only_medium(count, amount, seen):
+    """50 000 ₸ раздали по 12 500: каждая часть обычная, вместе в 5 раз больше обычного. Так дарят и подарки, поэтому жёлтый, а не красный."""
+    score, reasons = risk(*[(f"D{i}", f"01 1{i // 4}:{i % 4 * 15:02}", "A", f"N{i}", amount) for i in range(count)])
+    parts = score[[f"D{i}" for i in range(count)]]
+    assert (parts >= 40).all() == seen and parts.max() < 70
+    assert ("подарки" in " ".join(reasons["D0"])) == seen
+
+
+def test_duel_has_no_all_blind_maps():
+    """Ни при какой сумме карта не должна быть сплошной слепой зоной, но выиграть всё ещё можно."""
+    arena, slipped = app.demo().arena, 0
+    for plan, (low, _) in duel.PEOPLE.items():
+        for amount in duel.AMOUNTS:
+            cells = [cell["verdict"] for line in duel.blind_spots(arena, plan, amount, low)["cells"] for cell in line]
+            assert cells.count("slipped") <= len(cells) / 3, (plan, amount)
+            slipped += cells.count("slipped")
+    assert slipped
+
+
+def test_duel_draw_when_rules_only_doubt():
+    game = duel.play(app.demo().arena, "spread", 50000, 4, 30, 0)
+    assert game["verdict"] == "partial" and game["caught"] == 0 and all(40 <= move["risk"] < 70 for move in game["moves"])

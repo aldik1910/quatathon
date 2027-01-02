@@ -304,10 +304,11 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 
 /* Дуэль */
 .duel-board { display: flex; justify-content: flex-end; gap: clamp(24px, 4vw, 56px); margin: 0; } .duel-board dt { color: var(--mute); font-size: 15px; } .duel-board dd { margin: 2px 0 0; font-size: 64px; font-weight: 600; letter-spacing: -.055em; line-height: 1; } .duel-board div:first-child dd { color: var(--red-text); }
-.duel-setup { gap: 16px; position: sticky; top: 94px; } .duel-setup .seg { display: grid; grid-template-columns: 1fr 1fr; } .duel-setup .btn { width: 100%; }
+.duel-setup { gap: 16px; position: sticky; top: 94px; } .duel-setup .seg { display: grid; grid-template-columns: 1fr 1fr; } .duel-setup .btn { width: 100%; } .duel-wrong { scroll-margin-block: 90px; color: var(--red-text); font-weight: 500; } .duel-wrong:empty { display: none; }
+@media (max-height: 780px) { .duel-setup { position: static; } }   /* карточка выше экрана: пусть листается вместе со страницей */
 .duel-slider { display: block; font-weight: 500; font-size: 15px; } .duel-slider output { font-size: 18px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; } .duel-slider .row { flex-wrap: nowrap; }
 .duel-go { min-height: 52px; font-size: var(--lead); }
-.terrain { height: clamp(380px, 40vw, 540px); margin: 4px 0 10px; touch-action: pan-y; } .terrain .living-hint { right: auto; left: 0; top: 4px; bottom: auto; }
+.terrain { height: clamp(380px, 40vw, 540px); margin: 4px 0 10px; touch-action: pan-y; user-select: none; } .terrain canvas { cursor: grab; } .terrain.turning canvas { cursor: grabbing !important; } .terrain .living-hint { right: auto; left: 0; top: 4px; bottom: auto; }
 .duel-map .small-text { margin-top: 12px; } .duel-sum { margin: 6px 0 14px; min-height: 1.5em; } .duel-sum b { font-weight: 600; }
 .duel-result { margin-top: 16px; padding: 0; background: none; scroll-margin-top: 20px; }
 .duel-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 40px; padding: 26px 28px; border-radius: var(--r); background: var(--card); } .caught .duel-verdict { background: var(--high-soft); } .partial .duel-verdict { background: var(--mid-soft); }
@@ -330,7 +331,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
   :root[data-page=work] .tab-split { align-self: stretch; width: auto; height: auto; margin: 20px 12px 6px; background: none; font-size: 14px; color: var(--mute); } :root[data-page=work] .tabs a.extra:not([aria-current]) { color: var(--ink); }
   :root[data-page=work] .tab-mark { display: none; } :root[data-page=work] .right .btn { flex: 1; padding-inline: 8px; font-size: var(--small); }
   :root[data-page=work] .page-head::after { border-radius: 22px 0 0 0; }
-  :root[data-page=work] :is(.side, .queue, .duel-setup) { top: 24px; max-height: calc(100vh - 48px); }
+  :root[data-page=work] :is(.side, .queue, .duel-setup) { top: 24px; } :root[data-page=work] :is(.side, .queue) { max-height: calc(100vh - 48px); }
 }
 @media (min-width: 1400px) { :root[data-page=work] { --side-w: 232px; --pad: max(40px, calc((100vw - var(--side-w) - 1420px) / 2)); } :root[data-page=work] .top { padding-inline: 16px; } }
 
@@ -403,7 +404,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 .sign summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 20px; } .sign summary::after { content: "+"; font-size: 24px; line-height: 1; } .sign[open] summary::after { content: "–"; }
 .sign-name { flex: 1; } .sign-points { white-space: nowrap; font-size: 16px; } .sign > p { margin-top: 8px; max-width: 46em; }
 .sign-why { margin: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px 28px; } .sign-why dt { font-weight: 600; } .sign-why dd { margin: 4px 0 0; }
-.sweep { max-width: 640px; } .sweep th { white-space: normal; } .sweep .now { background: var(--low-soft); } .progress.wrong i { background: var(--high); }
+.sweep { max-width: 640px; } .sweep th { white-space: normal; } .sweep .now { background: var(--low-soft); } .progress.wrong i { background: var(--high); } .progress.two { display: flex; } .progress.two i { border-radius: 0; } .progress.two .doubt { background: var(--duel-partial); } @media (min-width: 861px) { .bar.small-sum { grid-template-columns: 290px 1fr 116px; } }
 .done-line { flex-wrap: wrap; }
 /* Эфир */
 .live-box { display: grid; gap: 20px; } .live-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 40px; } .live-clock { font: 800 64px/1 var(--head); font-variant-numeric: tabular-nums; }

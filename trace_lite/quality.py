@@ -319,6 +319,76 @@ class World:
             self.add(when, child, receiver, total * r.uniform(0.3, 0.45), label)
             when += timedelta(hours=r.randint(5, 40))
 
+    # ---------- небольшие суммы: отдельная проверка, в общие числа не входит ----------
+    def small_chain(self, label):
+        r, when, amount, sender = self.random, self.moment(), self.random.randint(40, 99) * 1000, self.person()
+        for _ in range(r.randint(3, 6)):
+            receiver = self.drop()
+            self.add(when, sender, receiver, amount, label)
+            sender, amount = receiver, amount * r.uniform(0.7, 0.99)
+            when += timedelta(minutes=r.randint(5, 2880))
+
+    def small_ring(self, label):
+        r, when, amount, first = self.random, self.moment(), self.random.randint(40, 99) * 1000, self.person()
+        accounts = [first, *(self.drop() for _ in range(r.randint(2, 4)))]
+        for sender, receiver in zip(accounts, accounts[1:] + accounts[:1]):
+            self.add(when, sender, receiver, amount, label)
+            amount *= r.uniform(0.8, 1)
+            when += timedelta(minutes=r.randint(5, 2000))
+
+    def small_split(self, label):
+        r, when, amount = self.random, self.moment(), self.random.randint(40, 99) * 1000
+        hub, collector, parts = self.drop(), self.drop(), r.randint(2, 5)
+        self.add(when, self.person(), hub, amount, label)
+        for _ in range(parts):
+            middle, part = self.drop(), amount / parts * r.uniform(0.7, 1)
+            sent = when + timedelta(minutes=r.randint(5, 2000))
+            self.add(sent, hub, middle, part, label)
+            self.add(sent + timedelta(minutes=r.randint(10, 2000)), middle, collector, part * r.uniform(0.7, 1), label)
+
+    def small_scatter(self, label):
+        r, sender, amount, parts = self.random, self.person(), self.random.randint(40, 150) * 1000, self.random.randint(2, 10)
+        self.usual_payments(sender, 5)
+        when = self.moment(9, 12) + timedelta(days=7)
+        for _ in range(parts):
+            self.add(when, sender, self.drop(), amount / parts * r.uniform(0.8, 1.2), label)
+            when += timedelta(minutes=r.randint(2, 1500))
+
+    def small_change(self, label):
+        """Попросил двух знакомых передать мастеру 50-95 тысяч: у всех обычная жизнь."""
+        r, when, amount = self.random, self.moment(9, 12), self.random.randint(50, 95) * 1000
+        sender, friend, one, two, master = r.sample([p for p in self.people if p[0] == "P"], 5)
+        self.add(when, sender, friend, amount, label)
+        for middle in (one, two):
+            self.add(when + timedelta(minutes=r.randint(10, 60)), friend, middle, amount / 2, label)
+            self.add(when + timedelta(minutes=r.randint(70, 170)), middle, master, amount / 2 * r.uniform(0.9, 1), label)
+
+    def small_family(self, label):
+        """Семья передаёт 50-95 тысяч друг другу с паузами до двух суток."""
+        r, when, amount = self.random, self.moment(9, 12), self.random.randint(50, 95) * 1000
+        family = r.sample([p for p in self.people if p[0] == "P"], 4)
+        for sender, receiver in zip(family, family[1:]):
+            self.add(when, sender, receiver, amount, label)
+            when, amount = when + timedelta(hours=r.randint(1, 44)), amount * r.uniform(0.8, 1)
+
+    def far_gifts(self, label):
+        """Подарки родным в другие банки: в файле эти счета видны один раз."""
+        r, sender = self.random, self.random.choice([p for p in self.people if p[0] == "P"])
+        self.usual_payments(sender, 5)
+        when = self.moment(9, 12) + timedelta(days=7)
+        for _ in range(r.randint(3, 5)):
+            self.add(when, sender, self.stranger(), self.people[sender]["usual"] * r.uniform(1, 3.2), label)
+            when += timedelta(minutes=r.randint(10, 200))
+
+    def repair(self, label):
+        """Неделя ремонта: три-пять мастеров в других банках, каждому по 15-60 тысяч."""
+        r, sender = self.random, self.random.choice([p for p in self.people if p[0] == "P"])
+        self.usual_payments(sender, 5)
+        when = self.moment(9, 12) + timedelta(days=7)
+        for _ in range(r.randint(3, 5)):
+            self.add(when, sender, self.stranger(), r.randint(15, 60) * 1000, label)
+            when += timedelta(hours=r.randint(20, 50))
+
 
 def r_hour(number: int) -> int:
     return 10 + 30 * number
@@ -338,6 +408,11 @@ HONEST = {
     "Вторая карта у родственника": World.family_card, "Подарки к празднику": World.holiday, "Аренда, ремонт, материалы": World.rent,
     "Курьеры сдают выручку": World.couriers, "Родители помогают студенту": World.student,
 }
+
+# Новые правила видят и небольшие схемы. Основные числа считаем на прежнем наборе, иначе их не сравнить с прошлыми
+SMALL = {"Цепочка посредников": World.small_chain, "Кольцо": World.small_ring, "Разделили и собрали": World.small_split, "Раздача": World.small_scatter}
+SMALL_HONEST = {"Знакомые передали мастеру": World.small_change, "Семья передала деньги по цепочке": World.small_family,
+                "Подарки родным в другие банки": World.far_gifts, "Оплата мастерам за неделю": World.repair}
 
 
 def make_world(seed: int, plants: dict = SCHEMES) -> pd.DataFrame:
@@ -405,6 +480,28 @@ def check_honest(worlds: int = 20, first: int = FRESH) -> dict:
         for kind, (wrong, total) in cases_with_high_risk(data, scores, share=1e-9).items():
             result[kind][0] += wrong
             result[kind][1] += total
+    return result
+
+
+SMALL_FRESH = 900  # на эти файлы не смотрели, когда подбирали правила для небольших сумм
+
+
+def check_small(worlds: int = 20, first: int = SMALL_FRESH) -> dict:
+    """Схемы от 40 до 150 тысяч и похожие честные переводы: {"schemes" | "honest": {вид: [красные, жёлтые, всего]}}.
+
+    Схема красная, если 70+ у половины её операций, и жёлтая, если у половины хотя бы 40. Честному случаю хватает одной операции.
+    """
+    result = {}
+    for name, plants, share in (("schemes", SMALL, 0.5), ("honest", SMALL_HONEST, 1e-9)):
+        table = result.setdefault(name, {kind: [0, 0, 0] for kind in plants})
+        for seed in range(first, first + worlds):
+            data = make_world(seed, plants)
+            risk = analyze(data.drop(columns="label")).transactions["risk_score"].to_numpy()
+            for label, part in data.assign(red=risk >= 70, seen=risk >= 40).query("label != ''").groupby("label"):
+                line, red, seen = table[label.split("|")[0]], part["red"].mean() >= share, part["seen"].mean() >= share
+                line[0] += int(red)
+                line[1] += int(seen and not red)
+                line[2] += 1
     return result
 
 

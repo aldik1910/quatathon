@@ -31,7 +31,7 @@ def graph_picture(graph: nx.DiGraph, places: dict, levels: dict) -> io.BytesIO:
                            edge_color=[COLORS["высокий"] if r else "#a9b8d0" for r in risky],
                            width=[1.8 if r else 0.8 for r in risky])
     for node, (x, y) in points.items():
-        axes.text(x, y, node, ha="center", va="center", fontsize=8, color="white",
+        axes.text(x, y, node, parse_math=False, ha="center", va="center", fontsize=8, color="white",
                   bbox={"boxstyle": "round,pad=0.45", "facecolor": COLORS[levels[node]], "edgecolor": "none"})
     if len(graph.edges) <= 12:
         nx.draw_networkx_edge_labels(
