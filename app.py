@@ -21,10 +21,11 @@ from werkzeug import serving
 
 from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
 from trace_lite.ai_check import FILE as AI_CHECK, lessons
-from trace_lite.assistant import Draft, by_rules, collect, explain, has_key
+from trace_lite.assistant import MAX_OPERATIONS, Draft, by_rules, collect, explain, has_key
 from trace_lite.cases import NEED_PAPERS, OUTCOMES, STATUSES, build_cases, known_history
 from trace_lite.compare import compare
 from trace_lite.crypto import study
+from trace_lite.debate import debate, prepared
 from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_arena, play, weak_spot
 from trace_lite.field import field_test
 from trace_lite.groups import build_groups
@@ -33,13 +34,14 @@ from trace_lite.loader import DataError, NeedColumns, load_csv, plain
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
-from trace_lite.quality import check, check_honest, check_small, short_day
+from trace_lite.quality import check, check_habits, check_honest, check_small, short_day
 from trace_lite.lang import kazakh
 from trace_lite.robot import battle
 from trace_lite.rules import BIG_AMOUNT, Context
 from trace_lite.scoring import analyze, level, results_csv
 from trace_lite.search import MAX_QUESTION, answer
 from trace_lite.second import second_look
+from trace_lite.style import find_alike
 from trace_lite.trace import Tracer
 
 ROOT = Path(__file__).parent
@@ -106,6 +108,7 @@ class Workspace:
         self.graph = build_graph(self.tx)
         self.scores = dict(zip(self.accounts["account"], self.accounts["risk_score"]))
         self.groups = build_groups(self.tx, self.cases, self.scores)
+        self.alike = find_alike(self.tx, self.cases)
         self.drafts = {}
         self.context = Context(self.tx)
         self.advice = {case.key: advise(self.context, case) for case in self.cases}
@@ -117,6 +120,16 @@ class Workspace:
         """Посчитанные факты о счёте для справки ИИ."""
         info = next(self.accounts[self.accounts["account"] == account].itertuples(index=False))
         return collect(account, info, self.account_rows(account), self.cases, self.advice)
+
+    def case_facts(self, case) -> dict:
+        """То же, но только об одном деле: о его первом отправителе и его операциях."""
+        account = self.advice[case.key]["first"]
+        info = next(self.accounts[self.accounts["account"] == account].itertuples(index=False))
+        facts = collect(account, info, self.account_rows(account), [case], self.advice)
+        return {**facts, "rows": list(self.rows(case.tx_ids).nlargest(MAX_OPERATIONS, "amount").sort_values("timestamp").itertuples(index=False))}
+
+    def main_reasons(self, case) -> list[str]:
+        return list(max(self.rows(case.tx_ids).itertuples(index=False), key=lambda row: row.risk_score).reasons)
 
     def account_rows(self, account):
         return self.tx[(self.tx["sender_account"] == account) | (self.tx["receiver_account"] == account)]
@@ -258,8 +271,10 @@ def as_json(work: Workspace) -> Response:
         big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS, field=field_result(), outside=json.loads(OUTSIDE.read_text(encoding="utf-8"))["sets"],
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
-                "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"]}
+                "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"],
+                "plain": not work.advice[c.key]["empty"], "alike": work.alike.get(c.key)}
                for c in work.cases],
+        habits=json.loads(CHECK.read_text(encoding="utf-8"))["habits"]["types"],
         groups=[{"cases": [c.key for c in g.cases], "accounts": g.accounts,
                  "links": [{"account": link.account, "roles": link.roles} for link in g.links]}
                 for g in work.groups])
@@ -438,6 +453,24 @@ def explain_account():
     return jsonify(text=draft.text, by_ai=draft.by_ai, note=draft.note, checked=draft.checked, fixed=draft.fixed)
 
 
+@app.post("/api/debate")
+def debate_case():
+    """Спорное дело: один ответ ИИ за проверку, другой за клиента. Ответы к делам примера получены заранее."""
+    asked = question()
+    work, key = current(asked.get("file")), asked.get("case")
+    case = next((c for c in work.cases if c.key == key), None) or abort(404, "Такого дела нет в этом файле.")
+    ready = prepared(work.id).get(lang(), {}).get(key)
+    if ready:
+        return jsonify(sides=ready, ready=True)
+    sides = work.drafts.get(("спор", key, lang()))
+    if not sides:
+        found = debate(work.case_facts(case), work.advice[key], work.main_reasons(case), lang(), ai_allowed())
+        sides = [{"text": one.text, "by_ai": one.by_ai, "note": one.note, "checked": one.checked} for one in found]
+        if all(one.by_ai for one in found) and len(work.drafts) < MAX_DRAFTS:
+            work.drafts["спор", key, lang()] = sides
+    return jsonify(sides=sides, ready=False)
+
+
 @app.post("/api/trap")
 def trap():
     """Учебный пример: в верное предложение вписываем ошибку и показываем, что ответила та же проверка, через которую идёт ИИ."""
@@ -590,6 +623,7 @@ def quality() -> dict:
     table["Схема"] = table["Схема"].replace("Медленная цепочка", "Цепочка посредников")
     table = table.groupby("Схема", sort=False).sum().reset_index()
     return {**{name: float(value) for name, value in totals.items()},
+            "habits": check_habits(),
             "schemes": [{"kind": kind, "found": int(found), "planted": int(planted)}
                         for kind, found, planted in table.itertuples(index=False)],
             "honest": [{"kind": kind, "wrong": wrong, "total": total} for kind, (wrong, total) in check_honest().items()],

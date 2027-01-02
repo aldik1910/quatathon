@@ -131,7 +131,7 @@ function remember() {
 function recall() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("trace-work-" + state.file)); } catch (error) { /* начинаем заново */ }
-  work = { statuses: {}, outcomes: {}, notes: {}, marked: [], history: {}, ...saved };
+  work = { statuses: {}, outcomes: {}, notes: {}, marked: [], history: {}, lowered: [], skipped: [], ...saved };
 }
 
 /* Общие части */
@@ -398,10 +398,12 @@ function casesPage(key) {
   if (!cases.length) return simple("Дел нет", "Операций с высоким риском в этом файле не найдено. Средний риск смотрите в разделе «Операции».");
   const item = cases.find(c => c.key === key) || cases[0];
   const sorter = segmented("Порядок дел", [[false, "По риску"], [true, "По остатку денег"]], !!state.byMoney, value => { state.byMoney = value; show(); });
-  const list = h("div", { class: "list" }), bar = h("i"), counter = h("b", {});
+  const list = h("div", { class: "list" }), tip = h("div", { class: "tip" }), bar = h("i"), counter = h("b", {});
   function refresh() {
     const place = list.scrollTop, closed = cases.filter(c => work.statuses[c.key] === "Закрыто").length;
-    list.replaceChildren(...cases.map(c => caseCard(c, c === item)));
+    const order = inOrder(cases), low = order.filter(c => isLowered(c) && isOpen(c)), lesson = lessonView(cases, refresh);
+    list.replaceChildren(...order.flatMap(c => c === low[0] ? [loweredLine(low.length, refresh), caseCard(c, c === item)] : [caseCard(c, c === item)]));
+    tip.replaceChildren(...(lesson ? [lesson] : []));
     list.scrollTop = place;
     bar.style.width = `${closed / cases.length * 100}%`;
     dossier.classList.toggle("done", work.statuses[item.key] === "Закрыто");   // красное досье гаснет, когда дело закрыто
@@ -422,7 +424,10 @@ function casesPage(key) {
   const signs = h("div", { style: "margin-top:12px" }, legend(true));
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
-  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), signs] : []), adviceView(data.advice, item.risk, item.tx_ids)]).then(() => { graph.style.minHeight = ""; if (signs.isConnected) { signs.after(about); pin(signs); } else pin(dossier.lastChild); });
+  let advice = null;
+  const alike = alikeView(item), disputeBox = h("div", { class: "dispute" });
+  const drawDispute = () => disputeBox.replaceChildren(...(advice && isDisputed(item) ? [debateView(item, advice)] : []));
+  fill(graph, api("case", { key: item.key }), data => { advice = data.advice; drawDispute(); return [...(many ? [moneyGraph(data, { onNode: openAccount }), signs] : []), adviceView(data.advice, item.risk, item.tx_ids)]; }).then(() => { graph.style.minHeight = ""; if (signs.isConnected) { signs.after(...[about, alike].filter(Boolean)); pin(signs); } else pin(dossier.lastChild); });
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
   const noteBox = h("div", { class: "work" },
@@ -441,12 +446,12 @@ function casesPage(key) {
     if (before !== after) (work.history[item.key] ||= []).push({ at: clockNow(), before, after, who: analyst() });
     work.statuses[item.key] = nextStatus;
     if (outcome) work.outcomes[item.key] = outcome; else delete work.outcomes[item.key];
-    remember(); refresh(); drawDecision(); drawHistory();
+    remember(); refresh(); drawDecision(); drawHistory(); drawDispute();
     if (nextStatus === "Закрыто" && !wasClosed) stampOn(list.querySelector("[aria-current]"));
   }
   function drawDecision() {
     const outcome = work.outcomes[item.key], inside = outcomeBox.contains(document.activeElement), pressed = inside && document.activeElement.textContent;
-    const next = cases.find(c => c !== item && status(c) !== "Закрыто");
+    const next = inOrder(cases).find(c => c !== item && status(c) !== "Закрыто");
     outcomeBox.classList.toggle("decided", !!outcome || status() !== state.statuses[0]);   // на телефоне остальные кнопки видны после вывода
     outcomeBox.replaceChildren(...[h("span", { class: "label" }, "Ваш вывод"), segmented("Ваш вывод", state.outcomes.map(s => [s, s]), outcome, value => decide(value === state.need_papers ? "В работе" : "Закрыто", value)), toNote,
       h("p", { class: "small-text mute hint" + (outcome ? "" : " first"), role: "status" }, outcome ? (outcome === state.need_papers ? "Дело осталось в работе." : "Дело закрыто. Вывод попадёт в отчёт PDF.") : "Дело закроется само, а с «Нужны документы» останется в работе."),
@@ -464,9 +469,9 @@ function casesPage(key) {
   drawDecision(); drawHistory();
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
     pageHead("Дела", h("div", {}, h("p", { class: "lead" }, "Каждое дело описывает один подозрительный случай. Начните с верхнего: посмотрите путь денег, прочитайте факты за и против и выберите вывод."), h("div", { class: "done-line" }, counter, h("div", { class: "progress" }, bar), shiftButton())), drawerScene(), true),
-    h("div", { class: "split" }, h("div", { class: "queue" }, sorter, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
+    h("div", { class: "split" }, h("div", { class: "queue" }, sorter, tip, list, mediumLink()), h("article", { class: "card detail", id: "detail" },
       dossier, ...(many ? [graph, about] : [about, links, graph]),   // путь денег сразу под досье; пояснение потом встаёт под граф
-      outcomeBox,
+      outcomeBox, disputeBox,
       noteBox, historyBox,
       h("div", { class: "row actions" }, explainRiskiest(item.accounts), reportButton(() => ({ case: item.key, status: status(), outcome: work.outcomes[item.key] || "", note: note.value, history: work.history[item.key] || [] }))),
       fold("Операции по порядку времени", h("div", { style: "margin-top:8px" }, rowsTable(item.tx_ids)))))));

@@ -4,13 +4,16 @@
 Это не точность на данных жюри, а проверка, что правила работают на новых данных.
 """
 import random
+from collections import Counter
 from datetime import datetime, timedelta
 
 import pandas as pd
 
-from .rules import CITIES
+from .advice import lives
+from .rules import CITIES, Context
 from .cases import build_cases
 from .scoring import analyze
+from .style import FAN, LINE, find_alike
 
 START = datetime(2026, 3, 1)
 
@@ -510,6 +513,27 @@ def short_day(worlds: int = 20, first: int = FRESH) -> dict:
             way["schemes"] += len(found)
             way["money"] += float(worth[sorted(found)].sum())
     return {"checks": CHECKS, **total, **ways}
+
+
+def check_habits(worlds: int = 20, first: int = FRESH) -> dict:
+    """На чём держатся две подсказки в «Делах»: {"types": какие красные дела чаще честные, "pairs" и "same": как часто разные схемы случайно похожи почерком}.
+
+    Вид дела делим надвое: у всех счетов дела есть другие операции (plain) или хотя бы один счёт в файле только ради него.
+    """
+    types, pairs, same = {}, 0, 0
+    for seed in range(first, first + worlds):
+        data = make_world(seed, {**SCHEMES, **HONEST})
+        label = dict(zip(data["transaction_id"], data["label"]))
+        analysis = analyze(data.drop(columns="label"))
+        ctx, cases = Context(analysis.transactions), [case for case in build_cases(analysis) if case.risk >= 70]
+        planted = {case.key: {label[i] for i in case.tx_ids if label[i].split("|")[0] in SCHEMES} for case in cases}
+        for case in cases:
+            one = types.setdefault((case.kind, lives(ctx, case)), {"honest": 0, "schemes": 0})
+            one["schemes" if planted[case.key] else "honest"] += 1
+        alike, count = find_alike(analysis.transactions, cases), Counter(case.kind for case in cases if case.kind in LINE + FAN)
+        pairs += sum(number * (number - 1) // 2 for number in count.values())
+        same += sum(len(one["cases"]) for one in alike.values()) // 2   # каждая пара названа у обоих дел
+    return {"types": [{"kind": kind, "plain": plain, **one} for (kind, plain), one in sorted(types.items())], "pairs": pairs, "same": same}
 
 
 SMALL_FRESH = 900  # на эти файлы не смотрели, когда подбирали правила для небольших сумм
