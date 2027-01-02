@@ -134,7 +134,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 32px; justify-content: s
 .frames { position: relative; aspect-ratio: 10 / 7; max-height: calc(100vh - 120px); } .frames canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lanes { display: grid; grid-template-columns: minmax(0, 480px) 1fr; gap: 60px; align-items: center; padding: 90px 0 60px max(32px, calc((100vw - 1220px) / 2)); overflow: clip; }
 .pick-info { margin-top: 26px; min-height: 290px; } .pick-info > * + * { margin-top: 12px; } .pick-info .huge { font: 900 clamp(64px, 7.4vw, 108px)/.9 var(--head); color: var(--high); white-space: nowrap; } .pick-info .row { flex-wrap: nowrap; }
-.lane { display: flex; justify-content: flex-end; padding: 3px 0; text-decoration: none; } .lane i { display: block; height: 32px; background: var(--ink); font-style: normal; transition: height .18s, background .18s; }
+.lane { display: flex; justify-content: flex-end; padding: 3px 0; text-decoration: none; } .lane i { display: block; min-width: max-content; height: 32px; background: var(--ink); font-style: normal; transition: height .18s, background .18s; }
 .lane span { display: block; padding: 0 14px; line-height: 32px; color: var(--bg); font-weight: 600; white-space: nowrap; transition: line-height .18s; } .lane.lit i { height: 58px; background: var(--red); } .lane.lit span { line-height: 58px; color: #0b0d10; }
 .still .flow, .still .days { height: auto !important; } .still .stage { position: relative; } .still .days .stage { height: auto; } .still .flow-caption { display: none; } .still .days-grid { padding-block: 60px; }
 
@@ -357,7 +357,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
   :root { --pad: 18px; } .page { padding: 0 0 52px; } .wrap.page { padding: 48px 18px 56px; } .split > .detail { scroll-margin-top: 14px; } .card { padding: 16px; } .page-head { padding-top: 18px; } .player { grid-template-columns: 1fr; }
   .flow { margin-top: -61px; --side: 18px; } .flow-title { padding: 80px 18px 0; } .flow-title h1 { font-size: min(15vw, 9svh); } .flow-intro { position: static; width: auto; margin-top: 16px; } .flow-intro .row { gap: 8px; margin-top: 14px; } .flow-intro .btn { width: auto; padding-inline: 10px; font-size: 14.5px; }
   .flow-caption { padding: 78px 18px 0; } .flow-caption h2 { font-size: min(10vw, 8svh); } .days-grid { padding-top: 74px; } .days dl { margin: 8px 0; } .days dd { font-size: 28px; } .counter { margin-top: 2px; } .counter b { font-size: 84px; } .marks { font-size: 14px; grid-template-columns: 1fr; gap: 3px; } .marks li::before { top: 4px; } .frames { max-height: 32vh; }
-  .lanes { padding: 56px 0 40px 18px; } .pick-info { min-height: 330px; padding-right: 18px; } .facts dd { font-size: 30px; } .facts div:nth-child(n+3) { grid-column: 1 / -1; } .brand { font-size: 29px !important; }
+  .lanes { padding: 56px 0 40px 18px; } .lanes .lead { padding-right: 18px; } .pick-info { min-height: 330px; padding-right: 18px; } .facts dd { font-size: 30px; } .facts div:nth-child(n+3) { grid-column: 1 / -1; } .brand { font-size: 29px !important; }
   .duel-board { justify-content: space-between; } .duel-board dd { font-size: 44px; } .living.terrain { height: 310px; } .duel-verdict h2 { font-size: 40px; }
   .band { padding: 40px 0 48px; } .tools .field { width: 100%; }
   .quality-row { grid-template-columns: 1fr 1fr; } .quality-row > :first-child { grid-column: 1 / -1; }
@@ -436,7 +436,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 }
 
 /* Проверка ответов ИИ */
-.draft-check { padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--small); } .ai-check { gap: 22px; margin: 44px 0; } .ai-check .bar { grid-template-columns: 290px 1fr 74px; }
+.draft-check { padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--small); } .ai-check { gap: 22px; margin: 44px 0; } .ai-check .bar { grid-template-columns: 290px 1fr 104px; }
 .trap { margin-top: 28px; gap: 18px; } .trap-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .trap-side { display: grid; gap: 10px; align-content: start; padding: 18px 20px; border-radius: var(--r-s); background: var(--sheet); border-left: 5px solid var(--edge); overflow-wrap: anywhere; }
 .trap-side.caught { border-left-color: var(--red); } .trap-verdict { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; } .caught .trap-verdict { color: var(--high); }
 .trap mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: var(--low-soft); } .trap mark.false { color: var(--high); background: var(--high-soft); }
@@ -459,7 +459,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 /* Чужие данные и сверка с ответами */
 #why-outside, #why-compare { margin-top: 56px; scroll-margin-top: 90px; } #why-compare { margin-top: 32px; } .outside { padding-block: 6px; }
 .outside-row { display: grid; grid-template-columns: 240px 1fr 210px; gap: 14px 36px; align-items: center; padding: 20px 0; border-top: 1px solid var(--line); } .outside-row:first-child { border-top: 0; } .outside-row h3 { font-size: 18px; } .outside-row .label { margin-bottom: 0; }
-.outside-row .bar { grid-template-columns: 66px 1fr 48px; padding: 5px 0; } .progress.old i { background: var(--edge); } .outside-row dl { display: grid; gap: 10px; margin: 0; } .outside-row dt { font-size: 14px; color: var(--mute); } .outside-row dd { margin: 2px 0 0; white-space: nowrap; }
+.outside-row .bar { grid-template-columns: 116px 1fr 48px; padding: 5px 0; } .outside-row .bar > :first-child { white-space: nowrap; } .progress.old i { background: var(--edge); } .outside-row dl { display: grid; gap: 10px; margin: 0; } .outside-row dt { font-size: 14px; color: var(--mute); } .outside-row dd { margin: 2px 0 0; white-space: nowrap; }
 .compare-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 28px; margin-top: 8px; } .compare-stats .stat b { font-size: 40px; }
 @media (max-width: 1080px) { .outside-row { grid-template-columns: 1fr; } .outside-row dl { grid-template-columns: auto auto; justify-content: start; gap: 10px 32px; } .compare-stats { grid-template-columns: 1fr 1fr; } }
 .outside { margin-top: 10px; } .compare-stats + .scroll { margin-top: 12px; }

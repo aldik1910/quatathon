@@ -6,7 +6,7 @@ const LEVELS = { "высокий": "high", "средний": "mid", "низки�
 const LIMITS = { "высокий": "70–100", "средний": "40–69", "низкий": "0–39" };
 const TODO = { "высокий": "Проверить в первую очередь", "средний": "Проверить после высокого риска", "низкий": "Срочно проверять не нужно" };
 const CHANNELS = { mobile: "мобильное приложение", web: "сайт банка", card: "карта", atm: "банкомат" };
-const PAGE_SIZE = 100;
+const PAGE_SIZE = innerWidth > 860 ? 100 : 30;   // на телефоне каждая строка это карточка
 // Что значит название схемы. Пороги и сами признаки описаны в trace_lite/rules.py
 const KINDS = {
   "Цепочка посредников": "Деньги быстро передают со счёта на счёт. Так труднее понять, кому они достались.",
@@ -191,8 +191,10 @@ function questionsView(people) {
   return h("div", { class: "to-client" }, people.length > 1 ? segmented("Кому пишем", people.map(p => [p, `${p.role} ${p.account}`]), one, value => { one = value; draw(); }) : null,
     h("div", { class: "row" }, copy, status), look, h("p", { class: "small-text mute" }, "В тексте только операции этого клиента. Баллов риска, названия схемы и чужих переводов там нет."));
 }
-function adviceView(advice, risk) {
-  const { signal, left, bad, good, ask, calm } = advice, side = (title, list, empty) => h("div", {}, h("h4", {}, title), list.length ? h("ul", { class: "reasons" }, list.map(text => h("li", {}, text))) : h("p", { class: "mute" }, empty));
+// Отдельных фактов нет, но у операций дела есть и другие причины, например сумма в 41 раз выше обычной: не говорим, что ничего больше нет
+const moreReasons = ids => [...new Map(ids.map(id => state.byId.get(id)).sort((a, b) => b.risk_score - a.risk_score).flatMap(row => row.reasons.slice(1).map(text => [text, `${row.transaction_id}: ${text}`]))).values()].slice(0, 2);
+function adviceView(advice, risk, ids) {
+  const { signal, left, good, ask, calm } = advice, bad = advice.bad.length ? advice.bad : moreReasons(ids), side = (title, list, empty) => h("div", {}, h("h4", {}, title), list.length ? h("ul", { class: "reasons" }, list.map(text => h("li", {}, text))) : h("p", { class: "mute" }, empty));
   const dots = signalLine(signal);
   const total = left.reduce((sum, one) => sum + one.amount, 0);
   return h("section", { class: "advice", "aria-label": "Помощь аналитику" },
@@ -420,7 +422,7 @@ function casesPage(key) {
   const signs = h("div", { style: "margin-top:12px" }, legend(true));
   const graph = h("div", { style: "min-height:460px" });   // место под граф заранее, чтобы вывод под ним не прыгал
   const many = item.tx_ids.length > 1, links = many ? null : h("div", { class: "row" }, item.accounts.map(a => h("button", { type: "button", class: "btn quiet", onclick: () => openAccount(a) }, `Показать связи ${a}`)));
-  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), signs] : []), adviceView(data.advice, item.risk)]).then(() => { graph.style.minHeight = ""; if (signs.isConnected) { signs.after(about); pin(signs); } else pin(dossier.lastChild); });
+  fill(graph, api("case", { key: item.key }), data => [...(many ? [moneyGraph(data, { onNode: openAccount }), signs] : []), adviceView(data.advice, item.risk, item.tx_ids)]).then(() => { graph.style.minHeight = ""; if (signs.isConnected) { signs.after(about); pin(signs); } else pin(dossier.lastChild); });
   const note = h("textarea", { id: "note", maxlength: 2000, placeholder: "Например: позвонил клиенту, он вернул долг брату и пришлёт расписку", oninput: () => { work.notes[item.key] = note.value; remember(); noteLink(); } });
   note.value = work.notes[item.key] || "";
   const noteBox = h("div", { class: "work", hidden: onPhone() && !note.value.trim() },   // на телефоне поле открывает кнопка «Написать заметку»

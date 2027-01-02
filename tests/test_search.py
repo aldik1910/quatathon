@@ -30,23 +30,23 @@ def read(question, tx):
 
 
 @pytest.mark.parametrize("question, expected", [
-    ("Покажи ночные переводы больше 50 тысяч", dict(hour_from=0, hour_to=6, min_amount=50_000)),
+    ("Покажи ночные переводы больше 50 тысяч", dict(hour_from=0, hour_to=6, min_amount=50_000, over=True)),
     ("Кому ACC0188 отправил больше всего денег?", dict(account="ACC0188", side="sent", show="receivers", sort="amount")),
     ("Сколько денег получил acc60?", dict(account="ACC0060", side="received", show="total")),
     ("Подозрительные операции 24 ноября", dict(risk="высокий", date_from="2026-11-24", date_to="2026-11-24")),
     ("от кого получил деньги счёт 137", dict(account="ACC0137", side="received", show="senders")),
     ("ACC0188 түнде кімге ақша жіберді?", dict(account="ACC0188", side="sent", show="receivers", hour_from=0, hour_to=6)),
     ("Переводы с ACC0217 на ACC0223", dict(account="ACC0217", side="sent", partner="ACC0223")),
-    ("Есть ли переводы после 28 ноября больше 100 000?", dict(date_from="2026-11-29", min_amount=100_000)),
+    ("Есть ли переводы после 28 ноября больше 100 000?", dict(date_from="2026-11-29", min_amount=100_000, over=True)),
     ("сумма от 300 тысяч до 1 млн тенге", dict(min_amount=300_000, max_amount=1_000_000)),
     ("оплаты картой в Шымкенте", dict(channel="card", city="Шымкент")),
     ("кто получил больше всех денег", dict(show="receivers", sort="amount")),
-    ("50 мыңнан асатын түнгі аударымдар", dict(hour_from=0, hour_to=6, min_amount=50_000)),
+    ("50 мыңнан асатын түнгі аударымдар", dict(hour_from=0, hour_to=6, min_amount=50_000, over=True)),
     ("ACC0188 ақшаның ең көбін кімге жіберді?", dict(account="ACC0188", side="sent", show="receivers", sort="amount")),
     ("24 қарашадағы күдікті операциялар", dict(risk="высокий", date_from="2026-11-24", date_to="2026-11-24")),
     ("ACC0060 қанша ақша алды?", dict(account="ACC0060", side="received", show="total")),
-    ("Қарағандыдағы 100 000 теңгеден көп аударымдар", dict(city="Караганда", min_amount=100_000)),
-    ("күндіз 100 мыңнан асатын аударымдар", dict(hour_from=12, hour_to=18, min_amount=100_000)),
+    ("Қарағандыдағы 100 000 теңгеден көп аударымдар", dict(city="Караганда", min_amount=100_000, over=True)),
+    ("күндіз 100 мыңнан асатын аударымдар", dict(hour_from=12, hour_to=18, min_amount=100_000, over=True)),
     ("ACC0188 шотынан кімге ақша жіберілді", dict(account="ACC0188", side="sent", show="receivers")),
     ("3 последних перевода ACC0188", dict(account="ACC0188", limit=3, sort="new")),
     ("кто больше всех получил денег", dict(show="receivers", sort="amount")),
@@ -57,7 +57,7 @@ def read(question, tx):
     ("кто прислал деньги на ACC0137", dict(account="ACC0137", side="received", show="senders")),
     ("какие счета моложе месяца с высоким риском", dict(show="senders", max_age=30, risk="высокий")),
     ("новые счета с высоким риском", dict(show="senders", max_age=30, risk="высокий")),
-    ("переводы со счетов младше 10 дней больше 50 тысяч", dict(show="senders", max_age=10, min_amount=50_000)),
+    ("переводы со счетов младше 10 дней больше 50 тысяч", dict(show="senders", max_age=10, min_amount=50_000, over=True)),
     ("счета старше 2 лет", dict(show="senders", min_age=730)),
     ("бір айдан жас күдікті шоттар", dict(show="senders", max_age=30, risk="высокий")),
     ("счета, которым прислали деньги больше трёх отправителей", dict(show="receivers", min_people=4)),
@@ -142,6 +142,14 @@ def test_many_senders(demo):
             right.add(name)
     day = search.answer("какие счета получили деньги от пяти разных людей за день", tx, cases)
     assert {one["account"] for one in day["people"]} == right and "ACC0089" in right
+
+
+def test_less_is_without_the_number_itself(demo):
+    tx, cases = demo
+    for question, right, words in (("переводы меньше 1000 тенге", tx["amount"] < 1000, "меньше 1\u00a0000\u00a0₸"), ("переводы до 1000 тенге", tx["amount"] <= 1000, "до 1\u00a0000\u00a0₸"),
+                                   ("переводы больше 10 тысяч", tx["amount"] > 10_000, "больше 10\u00a0000\u00a0₸"), ("переводы от 10 тысяч", tx["amount"] >= 10_000, "от 10\u00a0000\u00a0₸")):
+        result = search.answer(question, tx, cases)
+        assert result["found"] == right.sum() and result["understood"] == [words]
 
 
 def test_lost_condition_is_not_hidden(demo, monkeypatch):

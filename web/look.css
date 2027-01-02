@@ -151,7 +151,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .page-head h1 { font-size: clamp(76px, 8vw, 132px); margin-left: -.02em; } .page-head .lead { margin-top: 14px; font-size: 17px; } .page > .wrap > .page-head + * { margin-top: 24px; }
 
 /* Открытое дело: красное поле, имя схемы и риск во всю высоту */
-.head-about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; } .head-about > p { flex: 1 1 320px; max-width: 42em; font-size: 17px; } .head-about .head-links { margin: 0; }
+* + .head-about { margin-top: 14px; } .head-about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; } .head-about > p { flex: 1 1 320px; max-width: 42em; font-size: 17px; } .head-about .head-links { margin: 0; }
 /* В списке открытое дело того же цвета, что и досье */
 .case strong { font-size: 17px; } .case[aria-current=true], :root[data-theme=dark] .case[aria-current=true] { background: var(--flood); color: #0b0d10; box-shadow: none; } .case[aria-current=true] small { color: #0b0d10; } .case[aria-current=true] .badge, .case[aria-current=true] .badge.high { background: #0b0d10; color: #fff; } .case[aria-current=true] .state { background: #0b0d10; color: #fff; }
 .case[aria-current=true].done { background: #c9d3d8 !important; } .list .badge { width: 52px; height: 52px; font: 900 32px/1 var(--poster); letter-spacing: 0; }
@@ -219,7 +219,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .more > .stack { margin-top: 14px; } .more > summary { padding: 10px 0; } .more .card .card { padding: 0; }
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; } .fold > summary::-webkit-details-marker { display: none; } .fold > summary::after { content: "+"; font-size: 26px; font-weight: 400; line-height: 1; } .fold[open] > summary::after { content: "−"; }
 .work[hidden] { display: none; }
-@media (max-width: 860px) { .decision .seg { grid-template-columns: repeat(3, 1fr); } .decision .seg button { padding: 8px 4px; font-size: 14px; white-space: normal; line-height: 1.2; }
+@media (max-width: 860px) { .decision .seg { grid-template-columns: max-content 1fr 1fr; } .decision .seg button { padding: 8px 6px; font-size: 13.5px; white-space: normal; overflow-wrap: normal; line-height: 1.2; }
   .detail > .fold { padding-top: 6px; border-top: 1px solid var(--line); } .advice > .fold { margin-block: -8px; }
 }
 /* Досье дела узкой полосой: под ней сразу путь денег */
@@ -232,3 +232,11 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .strip-facts { display: grid; gap: 6px; margin: 0; padding-left: 24px; border-left: 2px solid #0b0d10; } .strip-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; } .strip-facts dt { font-size: 14px; font-weight: 600; } .strip-facts dd { margin: 0; font: 900 26px/1 var(--poster); white-space: nowrap; }
 @media (max-width: 860px) { .strip { grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; padding: 16px 18px; margin-inline: -6px; } .strip-score b { font-size: 72px; } .strip-score span { max-width: 6em; } .strip h2 { font-size: 30px; } .strip h2 .own { margin: 6px 0 0; display: table; } .strip .story { font-size: 16px; }
   .strip-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0 0; border-left: 0; border-top: 2px solid #0b0d10; } .strip-facts div { gap: 8px; } .strip-facts dd { font-size: 22px; } }
+
+/* «Дуэль»: текст, граф и таблица итога не прилипают к краям карточки */
+.card.duel-result { padding: 0 0 26px; }
+.duel-result > :not(.duel-verdict) { margin-inline: 28px; }
+@media (max-width: 860px) { .duel-result > :not(.duel-verdict) { margin-inline: 16px; } .duel-verdict { padding-inline: 16px; } }
+
+/* Телефон: подпись стоит под рисунком, а не поверх него */
+@media (max-width: 860px) { .page-head .living canvas { height: calc(100% - 24px); } }

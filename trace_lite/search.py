@@ -94,6 +94,8 @@ class Query:
     kind: str | None = None
     max_age: int | None = None   # возраст счёта отправителя в днях, модель этих полей не знает: их читает только программа
     min_age: int | None = None
+    over: bool | None = None     # «больше 1000» это без самой тысячи, а «от 1000» вместе с ней
+    under: bool | None = None
     min_people: int | None = None   # счета, у которых столько разных людей на другой стороне
     within: int | None = None       # и все они уложились в столько дней
     show: str = "list"
@@ -235,16 +237,16 @@ class Reader:
         # По-казахски сравнение стоит после числа: «50 мыңнан асатын», «100 000 теңгеден аз»
         kazakh = r"(\d[\d ]*(?:[.,]\d+)?) ?(мың|млн|миллион)?(?:нан|нен|дан|ден|тан|тен)?(?: ?(?:теңге|тг|₸)(?:ден)?)? (?:{})\w*"
         if found := self.take(kazakh.format("көп|артық|астам|аса|жоғары")):
-            q.min_amount = _value(found[1], found[2])
+            q.min_amount, q.over = _value(found[1], found[2]), True
         if found := self.take(kazakh.format("аз|төмен|кем")):
-            q.max_amount = _value(found[1], found[2])
+            q.max_amount, q.under = _value(found[1], found[2]), True
         if found := self.take(rf"\b(?:от|между) {number} (?:до|и) {number}"):
             q.min_amount, q.max_amount = _value(found[1], found[2] or found[4]), _value(found[3], found[4])
             return
-        if found := self.take(rf"(?:\bбольше|\bболее|\bсвыше|\bвыше|\bот|\bкрупнее|\bдороже|>)(?: чем)? {number}"):
-            q.min_amount = _value(found[1], found[2])
-        if found := self.take(rf"(?:\bменьше|\bменее|\bниже|\bдо|<)(?: чем)? {number}"):
-            q.max_amount = _value(found[1], found[2])
+        if found := self.take(rf"(\bбольше|\bболее|\bсвыше|\bвыше|\bот|\bкрупнее|\bдороже|>)(?: чем)? {number}"):
+            q.min_amount, q.over = _value(found[2], found[3]), found[1] != "от" or None
+        if found := self.take(rf"(\bменьше|\bменее|\bниже|\bдо|<)(?: чем)? {number}"):
+            q.max_amount, q.under = _value(found[2], found[3]), found[1] != "до" or None
 
     def places(self):
         for city in sorted(self.tx["city"].dropna().unique()):
@@ -301,7 +303,7 @@ class Reader:
         return self.query, re.sub(r"\s+", " ", FILLER.sub(" ", self.text)).strip()
 
 
-OWN_FIELDS = ("max_age", "min_age", "min_people", "within")   # это читает только программа
+OWN_FIELDS = ("over", "under", "max_age", "min_age", "min_people", "within")   # это читает только программа
 
 
 def _checked(raw: dict, tx: pd.DataFrame, real: dict) -> Query:
@@ -359,6 +361,10 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
             setattr(q, name, getattr(sure, name))
     for name in OWN_FIELDS:
         setattr(q, name, getattr(sure, name))
+    if q.min_amount != sure.min_amount:   # «больше» относилось к другому числу
+        q.over = None
+    if q.max_amount != sure.max_amount:
+        q.under = None
     if q.min_people:
         q.show = sure.show
     if (q.max_age or q.min_age) and q.show == "list":
@@ -391,9 +397,9 @@ def understood(q: Query) -> list[str]:
     if q.within:
         parts.append("за сутки" if q.within == 1 else f"за {q.within} дней")
     if q.min_amount is not None:
-        parts.append(f"от {money(q.min_amount)}")
+        parts.append(f"{'больше' if q.over else 'от'} {money(q.min_amount)}")
     if q.max_amount is not None:
-        parts.append(f"до {money(q.max_amount)}")
+        parts.append(f"{'меньше' if q.under else 'до'} {money(q.max_amount)}")
     if q.date_from and q.date_from == q.date_to:
         parts.append(day(q.date_from))
     else:
@@ -449,9 +455,9 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
     if q.min_age:
         rows = rows[rows["sender_account_age_days"] > q.min_age]
     if q.min_amount is not None:
-        rows = rows[rows["amount"] >= q.min_amount]
+        rows = rows[rows["amount"] > q.min_amount if q.over else rows["amount"] >= q.min_amount]
     if q.max_amount is not None:
-        rows = rows[rows["amount"] <= q.max_amount]
+        rows = rows[rows["amount"] < q.max_amount if q.under else rows["amount"] <= q.max_amount]
     if q.date_from:
         rows = rows[rows["timestamp"] >= pd.Timestamp(q.date_from)]
     if q.date_to:
