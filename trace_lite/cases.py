@@ -110,7 +110,10 @@ def _story(kind: str, rows: pd.DataFrame, accounts: list[str]) -> tuple[str, flo
 
 
 def build_cases(analysis: Analysis) -> list[Case]:
-    """Одна схема - одно дело. Высокий риск вне схем становится отдельным делом."""
+    """Одна схема - одно дело. Высокий риск вне схем становится отдельным делом.
+
+    Крупная сумма обычному человеку это средний риск, но дело о ней тоже есть, в конце списка: решает аналитик.
+    """
     by_id = analysis.transactions.set_index("transaction_id", drop=False)
     cases, used = [], set()
     for index, scheme in enumerate(analysis.schemes):
@@ -125,7 +128,7 @@ def build_cases(analysis: Analysis) -> list[Case]:
             f"{scheme.kind}-{rows.index[0]}", scheme.kind, int(rows["risk_score"].max()), amount,
             list(dict.fromkeys(first + scheme.accounts)), list(rows.index),
             rows["timestamp"].min(), rows["timestamp"].max(), story, index))
-    for row in by_id[(by_id["risk_score"] >= 70) & ~by_id.index.isin(used)].itertuples(index=False):
+    for row in by_id[((by_id["risk_score"] >= 70) | by_id.index.isin(analysis.doubts)) & ~by_id.index.isin(used)].itertuples(index=False):
         kind = "Карта в двух городах" if row.reasons[0].startswith("Карта:") else "Необычная сумма"
         cases.append(Case(
             f"Операция-{row.transaction_id}", kind, row.risk_score, row.amount,

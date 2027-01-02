@@ -3,6 +3,7 @@ import pytest
 
 import app
 from trace_lite import duel
+from trace_lite.cases import build_cases
 from trace_lite.loader import REQUIRED, load_csv
 from trace_lite.scoring import analyze
 
@@ -70,13 +71,14 @@ def test_big_amount_is_not_new_for_the_account():
     before = ("OLD", "01 12:00", "A", "SHOP", 80000)
     score, _ = risk(before, ("NEW", "05 12:00", "A", "F1", 150000))
     assert score["NEW"] < 70
-    score, _ = risk(("NEW", "05 12:00", "A", "F1", 150000))
+    score, reasons = risk(("NEW", "05 12:00", "A", "F1", 150000))
+    assert 40 <= score["NEW"] < 70 and "за залог" in reasons["NEW"][0]
+    score, _ = risk(("NEW", "05 12:00", "A", "NOBODY", 150000))
     assert score["NEW"] >= 70
 
 
 def test_gathering_case_is_named_after_the_collector():
     """В списке дел «Сбор и вывод» аналитик видит счёт, где собрали деньги, а не случайного отправителя."""
-    from trace_lite.cases import build_cases
     lines = [f"I{i},2026-02-01 1{i}:00:00,P{i},HUB,50000,mobile,Актобе,500" for i in range(5)]
     lines.append("OUT,2026-02-01 20:00:00,HUB,END,240000,mobile,Актобе,400")
     cases = build_cases(analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0]))
@@ -128,8 +130,8 @@ def test_student_pays_from_money_parents_keep_sending():
     assert 40 <= score["RENT"] < 70 and "постоянно присылают" in " ".join(reasons["RENT"])
     score, _ = risk(*help_, ("RENT", "20 12:00", "A", "NEW", 200000))   # счёт без прошлого: помощь родителей не оправдание
     assert score["RENT"] >= 70
-    score, _ = risk(*help_[:2], ("RENT", "20 12:00", "A", "F1", 200000))   # присылали всего дважды
-    assert score["RENT"] >= 70
+    score, reasons = risk(*help_[:2], ("RENT", "20 12:00", "A", "F1", 200000))   # присылали всего дважды
+    assert 40 <= score["RENT"] < 70 and "постоянно" not in " ".join(reasons["RENT"])
 
 
 def test_flatmates_send_the_same_sum():
@@ -222,3 +224,51 @@ def test_duel_has_no_all_blind_maps():
 def test_duel_draw_when_rules_only_doubt():
     game = duel.play(app.demo().arena, "spread", 50000, 4, 30, 0)
     assert game["verdict"] == "partial" and game["caught"] == 0 and all(40 <= move["risk"] < 70 for move in game["moves"])
+
+
+def test_big_sum_to_an_ordinary_person_is_yellow_and_still_a_case():
+    """Машина, залог, возврат долга. Получатель живёт обычной жизнью, поэтому дело есть, но жёлтое и после красных."""
+    people = ["A", "F1", "B"]
+    lines = [f"L{a}{d},2026-01-0{d} 12:00:00,{a},SHOP,9000,mobile,Актобе,500" for a in people for d in range(1, 7)]
+    lines += ["CAR,2026-02-05 12:00:00,A,F1,4500000,mobile,Актобе,500", "OUT,2026-02-06 12:00:00,B,NOBODY,300000,mobile,Актобе,500"]
+    result = analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0])
+    assert [(case.tx_ids, case.risk >= 70) for case in build_cases(result)] == [(["OUT"], True), (["CAR"], False)]
+
+
+@pytest.mark.parametrize("more", [
+    [("ON", "05 12:30", "F1", "F2", 145000)],                                          # за час ушли дальше
+    [("ON", "07 12:00", "F1", "NOBODY", 90000)],                                        # за трое суток ушли на пустой счёт
+    [("IN", "05 10:00", "P1", "A", 155000)],                                            # отправитель сам только что их получил
+])
+def test_second_fact_keeps_it_red(more):
+    score, _ = risk(("X", "05 12:00", "A", "F1", 150000), *more)
+    assert score["X"] >= 70
+    assert risk(("X", "05 02:00", "A", "F1", 150000))[0]["X"] >= 70   # или ночь
+
+
+def test_account_that_only_hands_out_this_money_is_not_ordinary():
+    """Лазейка, которую нашёл «Робот»: делитель раздал полученное через неделю, и его переводы выглядели как своя жизнь."""
+    score, _ = risk(("X", "01 12:00", "A", "HUB", 900000), *[(f"D{i}", f"09 1{i}:00", "HUB", f"F{i}", 180000) for i in range(5)])
+    assert score["X"] >= 70
+
+
+def gift(shop_channel="card", same=True):
+    lines = [f"L{a}{d},2026-01-0{d} 12:00:00,{a},SHOP,9000,mobile,Актобе,500" for a in [*(f"P{i}" for i in range(8)), "HOST"] for d in range(1, 7)]
+    lines += [f"G{i},2026-02-01 10:1{i}:00,P{i},HOST,{15000 if same else 11000 + 1000 * i},mobile,Актобе,500" for i in range(8)]
+    lines.append(f"BUY,2026-02-01 18:00:00,HOST,NEWSHOP,112000,{shop_channel},Актобе,500")
+    result = analyze(load_csv("\n".join([",".join(REQUIRED), *lines]).encode())[0]).transactions.set_index("transaction_id")
+    return result["risk_score"][["G0", "G7", "BUY"]], result["reasons"]["BUY"]
+
+
+def test_friends_buy_a_gift_in_a_new_shop():
+    score, reasons = gift()
+    assert score.between(40, 69).all() and "складчину" in " ".join(reasons)
+    assert gift(same=False)[0].min() >= 70 and gift(shop_channel="mobile")[0].min() >= 70   # разные суммы или простой перевод: сбор и вывод
+
+
+def test_tiny_chain_through_empty_accounts():
+    """30 000 ₸ через счета, которые больше ничего не делали. Если у них есть своя жизнь, красным это не станет."""
+    path = [("C1", "01 08:00", "A", "N1", 30000), ("C2", "01 08:30", "N1", "N2", 29100), ("C3", "01 09:00", "N2", "N3", 28200)]
+    assert risk(*path)[0][["C1", "C2", "C3"]].min() >= 70
+    friends = [(i, when, a.replace("N", "F"), b.replace("N", "F"), amount) for i, when, a, b, amount in path]
+    assert risk(*friends)[0][["C1", "C2", "C3"]].max() < 70

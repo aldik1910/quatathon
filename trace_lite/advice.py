@@ -138,6 +138,7 @@ def _near(df, accounts: set):
 def live(df, ctx: Context, cases: list[Case]) -> dict:
     """Весь файл по порядку времени: когда пришёл бы каждый сигнал и какие тревоги потом оказались бы лишними."""
     until, signals, late, complete = monotonic() + LIVE_SECONDS, [], 0, True
+    cases = [case for case in cases if case.risk >= HIGH]   # жёлтые дела сигналом не считаем
     for case in cases:   # сверху самый высокий риск
         if monotonic() > until:
             complete = False
@@ -158,7 +159,7 @@ def live(df, ctx: Context, cases: list[Case]) -> dict:
         score, reasons = combine(run_rules(part, ctx.very_big).transactions.get(row.transaction_id, []))
         if score >= HIGH:
             extra.append({"tx": row.transaction_id, "time": row.timestamp.isoformat(), "amount": float(row.amount), "account": row.sender_account, "hold": [row.receiver_account],
-                          "text": f"{reasons[0]}. Позже по файлу стало видно, что тревога лишняя."})
+                          "text": f"{reasons[0]}. Позже по файлу стало видно, что {'риск средний' if row.risk_score >= 40 else 'тревога лишняя'}."})
     result = {"signals": sorted(signals, key=lambda one: one["time"]), "extra": extra, "late": late, "complete": complete}
     return {**result, "pause": pause_price(df, cases, signals, extra)} if complete else result
 
@@ -207,6 +208,8 @@ def first_signal(df, ctx: Context, case: Case) -> dict:
         if any(combine(findings.transactions.get(i, []))[0] >= HIGH for i in case.tx_ids):
             break
     else:
+        if case.risk < HIGH:
+            return {"step": 0, "steps": len(rows), "time": None, "early": False, "saved": 0.0, "text": "Срочного сигнала нет: риск средний. Такое дело проверяют после красных."}
         if case.kind == "Карта в двух городах":
             return {"step": 0, "steps": len(rows), "time": None, "early": False, "saved": 0.0,
                     "text": "Сигнал пришёл бы после следующей оплаты, когда карта сработала в другом городе."}
@@ -249,8 +252,8 @@ def advise(ctx: Context, case: Case) -> dict:
             "ages": {a: age_span(ctx.sent.get(a, [])) for a in case.accounts}}
 
 
-def advice_lines(advice: dict) -> list[str]:
-    """Те же факты строками для PDF по делу."""
+def advice_lines(advice: dict, risk: int = HIGH) -> list[str]:
+    """Те же факты строками для PDF по делу. Ответ помог, если красное дело перестало быть красным, а у жёлтого баллов стало меньше."""
     left = advice["left"]
     lines = [advice["signal"]["text"]]
     if left:
@@ -258,4 +261,4 @@ def advice_lines(advice: dict) -> list[str]:
                      + ". Это не остаток в банке, его нужно проверить.")
     lines += [f"Настораживает: {text}" for text in advice["bad"]] + [f"В пользу клиента: {text}" for text in advice["good"]]
     lines.append(f"Что спросить: {advice['ask']}")
-    return lines + [f"Если подтвердится, станет {one['score']} баллов: {one['text']}. Документ: {one['paper']}" for one in advice["answers"] if one["score"] < HIGH]
+    return lines + [f"Если подтвердится, станет {one['score']} баллов: {one['text']}. Документ: {one['paper']}" for one in advice["answers"] if one["score"] < min(HIGH, risk)]

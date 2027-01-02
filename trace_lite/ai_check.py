@@ -247,6 +247,11 @@ def version() -> str:
     return _hash(search.RULES, assistant.MODELS, [one["text"] for one in QUESTIONS])
 
 
+def drafts_by_account(every: list[dict], lang: str = "ru") -> dict:
+    """Метка каждой справки отдельно: если факты изменились у двух счетов, остальные справки спрашивать заново не нужно."""
+    return {facts["account"]: _hash(assistant.RULES, assistant.KAZAKH if lang == "kk" else "", assistant._facts(facts, assistant.Codes())) for facts in every}
+
+
 def version_drafts(every: list[dict], lang: str = "ru") -> str:
     """То же для справок: они зависят от своих указаний и от фактов, которые получает модель. Вопросов это не касается."""
     return _hash(assistant.RULES, assistant.KAZAKH if lang == "kk" else "", [assistant._facts(facts, assistant.Codes()) for facts in every])
@@ -268,6 +273,10 @@ def build(saved: dict | None = None) -> dict:
     before = {name: list(saved.get(name) or []) if saved else [] for name in ("past_ru", "past_kk")}
     for lang, drafts, rules in (("ru", "drafts", "rules"), ("kk", "drafts_kk", "rules_kk")):
         if old and old.get(rules) != version_drafts(every, lang):
+            now, then = drafts_by_account(every, lang), old.get(f"facts_{lang}", {})
+            if kept := {name: one for name, one in old.get(drafts, {}).items() if name in now and then.get(name) == now[name]}:
+                old[drafts] = kept
+                continue
             if asked := [one for one in old.get(drafts, {}).values() if one["status"] != "silent"]:
                 before[f"past_{lang}"].append({"date": old["date"], "passed": sum(bool(one["text"]) for one in asked), "asked": len(asked),
                                                "missed": sum(map(bool, recheck(every, old[drafts]).values()))})
@@ -305,6 +314,7 @@ def ask_gemini(data: dict, pause: float = PAUSE, ask=assistant.ask_model):
     tx, cases, every, marked = load_demo()
     ai = data["ai"] = data["ai"] or {"date": "", "drafts": {}, "questions": {}}
     ai["round"], ai["rules"], ai["rules_kk"] = ROUND, version_drafts(every), version_drafts(every, "kk")
+    ai["facts_ru"], ai["facts_kk"] = drafts_by_account(every), drafts_by_account(every, "kk")
     for part in ("drafts_kk", "questions_kk"):
         ai.setdefault(part, {})
     some = every[::3]   # казахские справки: каждый третий счёт, чтобы были и высокий, и средний, и низкий риск

@@ -573,7 +573,7 @@ def report():
     outcome = asked.get("outcome") if asked.get("outcome") in OUTCOMES else ""
     if "case" in asked:
         case = next((c for c in work.cases if c.key == asked["case"]), None) or abort(404, "Такого дела нет.")
-        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story, *advice_lines(work.case_advice(case))], work.rows(case.tx_ids)
+        title, score, lines, rows = f"{case.kind}: {case.accounts[0]}", case.risk, [case.story, *advice_lines(work.case_advice(case), case.risk)], work.rows(case.tx_ids)
         graph = build_graph(rows)
         places = layout_flow(graph)
     else:

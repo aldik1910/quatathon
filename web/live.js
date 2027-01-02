@@ -18,7 +18,7 @@ const stillThere = (signal, minutes) => signal?.early ? signal.left.filter(([aft
 
 // Сразу главный ответ: в скольких делах банк успел бы и сколько денег ещё не ушло. Ползунок меняет скорость ответа. Ниже можно посмотреть, как это было
 function liveVerdict(data) {
-  const signals = new Map(data.signals.map(one => [one.key, one])), { cases } = state;
+  const signals = new Map(data.signals.map(one => [one.key, one])), cases = redCases();
   if (!data.complete || !data.signals.some(one => one.early)) return null;
   const all = cases.reduce((sum, item) => sum + item.amount, 0), top = Math.sqrt(Math.max(...cases.map(item => item.amount)));
   const order = [...cases].sort((a, b) => stillThere(signals.get(b.key), 0) - stillThere(signals.get(a.key), 0) || b.amount - a.amount);
@@ -37,7 +37,7 @@ function liveVerdict(data) {
     score.textContent = inTime ? `Да, в ${inTime} из ${plural(cases.length, "дела", "дел", "дел")}` : "Нет, уже поздно";
     sum.textContent = paused ? `${minutes ? "Пауза закончилась раньше, чем банк ответил." : "На время паузы деньги остались на счетах."} Можно остановить ${money(total)} из ${money(all)}.` : !inTime ? "За это время все деньги ушли дальше." : minutes ? `Если банк ответит на сигнал ${waitText(minutes)}, можно остановить ${money(total)} из ${money(all)}.` : `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(total)} из ${money(all)}.`;
     rest.hidden = !late || !inTime;
-    rest.textContent = minutes ? `В остальных делах, их ${late}, деньги уже ушли или сигнал пришёл поздно.` : `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`;
+    rest.textContent = minutes ? `В остальных делах, их ${late}, деньги уже ушли или сигнал пришёл поздно. Жёлтые дела сигналом не считаем.` : `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было. Жёлтые дела сигналом не считаем.`;
     price.hidden = !paused;
     order.forEach((item, i) => {
       const text = `${item.kind}, ${money(item.amount)}: ${kept[i] ? `можно было остановить ${money(kept[i])}` : signals.get(item.key)?.early ? "банк ответил поздно" : "сигнал пришёл поздно"}`;

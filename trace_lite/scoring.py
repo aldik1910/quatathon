@@ -1,5 +1,5 @@
 """Складывает сигналы в оценку 0-100, уровень и 1-3 причины."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -16,6 +16,7 @@ class Analysis:
     transactions: pd.DataFrame
     accounts: pd.DataFrame
     schemes: list[Scheme]
+    doubts: list[str] = field(default_factory=list)
 
 
 def level(score: int) -> str:
@@ -59,7 +60,7 @@ def analyze(df: pd.DataFrame, without: tuple = ()) -> Analysis:
             "received_count": int(in_count), "received_sum": in_sum,
         })
     accounts = pd.DataFrame(rows).sort_values("risk_score", ascending=False, kind="stable")
-    return Analysis(transactions, accounts.reset_index(drop=True), findings.schemes)
+    return Analysis(transactions, accounts.reset_index(drop=True), findings.schemes, findings.doubts)
 
 
 def results_csv(analysis: Analysis) -> str:

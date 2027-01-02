@@ -167,13 +167,14 @@ const leftOf = item => item.left.reduce((sum, one) => sum + one.amount, 0);
 const signalLine = signal => signal.steps > 1 && signal.steps <= 24 ? h("ol", { class: "signal-line", "aria-hidden": "true" }, Array.from({ length: signal.steps }, (_, i) => h("li", { class: !signal.step || i + 1 < signal.step ? "" : i + 1 === signal.step ? "now" : "after" }, i + 1 === signal.step ? h("span", {}, `сигнал в ${signal.time.slice(11, 16)}`) : null))) : null;
 /* Что говорит за и против клиента и успели бы остановить деньги */
 // Ответы клиента: сервер добавил в данные один факт и посчитал дело заново
+const calmBelow = risk => Math.min(70, risk);   // ответ помог, если красное дело перестало быть красным, а у жёлтого баллов стало меньше
 function answersView(answers, risk) {
-  const clears = answers.filter(one => one.score < 70), rest = answers.filter(one => one.score >= 70);
+  const limit = calmBelow(risk), clears = answers.filter(one => one.score < limit), rest = answers.filter(one => one.score >= limit);
   return fold("Какой ответ снимет подозрение",
     h("p", { class: "small-text mute" }, "Представили, что клиент это подтвердил документом, и посчитали дело заново. Без документа баллы остаются прежними."),
     clears.length ? h("ul", { class: "answers-list" }, clears.map(one => h("li", {}, h("span", { class: "was-now" }, badge(risk, true), h("span", { "aria-hidden": "true" }, "→"), badge(one.score, true)),
       h("div", {}, h("b", {}, one.text), h("small", {}, `Документ: ${one.paper}`)))))
-      : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется высоким. Попросите документы по каждому переводу."),
+      : h("p", {}, "Одного ответа здесь мало: даже если он правда, риск останется прежним. Попросите документы по каждому переводу."),
     rest.length ? h("details", { class: "glossary" }, h("summary", {}, "Что не поможет само по себе"), h("ul", { class: "reasons" }, rest.map(one => h("li", {}, `${one.text}: останется ${one.score}`)))) : null);
 }
 // Текст для клиента собирает сервер по правилам. Здесь только показываем его и кладём в буфер обмена, сами ничего не отправляем
@@ -211,13 +212,13 @@ function adviceView(advice, risk, ids) {
     fold("Успели бы остановить?", dots, h("p", {}, signal.text)),
     left.length ? h("div", {}, h("h3", {}, "Где деньги сейчас"), h("p", {}, `По файлу ${money(total)} ещё не ушли дальше. Больше всего на счёте `, accountLink(left[0].account), `: ${money(left[0].amount)}. Начните с него.`), h("p", { class: "small-text mute" }, "Мы видим только операции из файла. Настоящий остаток посмотрите в системе банка.")) : null,
     h("div", { class: "sides" }, side("Настораживает", bad, "Кроме главной причины, других фактов нет."), side("В пользу клиента", good, "В файле таких фактов не нашлось.")),
-    calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
+    calm ? h("p", { class: "calm-note" }, h("b", {}, "Возможно, это обычный перевод. "), risk < 70 ? "Поэтому риск средний, а не высокий. Совсем убрать дело нельзя: старый счёт мошенник тоже может купить. Один звонок клиенту, скорее всего, его закроет." : "Баллы мы не снижаем: старый счёт мошенник тоже может купить. Но один звонок клиенту, скорее всего, закроет дело.") : null,
     h("div", {}, h("h3", {}, "Что спросить"), h("p", {}, ask), questionsView(advice.questions)), answersView(advice.answers, risk));
 }
 function caseCard(item, current) {
   const status = work.outcomes[item.key] || work.statuses[item.key];
   const facts = state.byMoney ? (leftOf(item) ? `На счетах ещё ${money(leftOf(item))}` : "Денег на счетах уже нет") : `${money(item.amount)}, ${plural(item.tx_ids.length, "операция", "операции", "операций")}`;
-  return h("a", { class: "case" + (work.statuses[item.key] === "Закрыто" ? " done" : ""), href: "#cases/" + encodeURIComponent(item.key), "aria-current": current ? "true" : null },
+  return h("a", { class: "case" + (item.risk < 70 ? " yellow" : "") + (work.statuses[item.key] === "Закрыто" ? " done" : ""), href: "#cases/" + encodeURIComponent(item.key), "aria-current": current ? "true" : null },
     badge(item.risk), h("span", {}, h("strong", {}, item.kind), h("small", {}, item.accounts[0]), h("small", {}, facts), item.calm ? h("span", { class: "state calm" }, "Возможно, обычный") : null,
       status && status !== state.statuses[0] ? h("span", { class: "state" }, status) : null));
 }
@@ -374,8 +375,9 @@ function numbersBand() {
     liveBand(), h("div", { class: "row", style: "margin-top:32px" }, summaryButton("btn"), cases.length ? h("button", { type: "button", class: "btn quiet", onclick: startTour }, "Показать за минуту") : null)));
 }
 // Польза в цифрах: что показал повтор переводов. Считаем, только когда человек долистал, и только если успели проверить весь файл
+const redCases = () => state.cases.filter(item => item.risk >= 70);   // жёлтые дела срочного сигнала не дают
 function liveBand() {
-  const box = h("div", { class: "band-live" }), { cases } = state, all = cases.reduce((sum, c) => sum + c.amount, 0);
+  const box = h("div", { class: "band-live" }), cases = redCases(), all = cases.reduce((sum, c) => sum + c.amount, 0);
   if (!cases.length) return box;
   const watcher = new IntersectionObserver(async ([entry]) => {
     if (!entry.isIntersecting) return;
@@ -419,7 +421,7 @@ function casesPage(key) {
   const inGroup = state.groups.findIndex(g => g.cases.includes(item.key));
   const time = item.tx_ids.length > 1 ? `${moment(item.start)} – ${moment(item.end)}` : moment(item.start);
   // Досье узкой полосой: риск, что случилось и главные числа. Под ней сразу путь денег, его видно без прокрутки
-  const dossier = h("div", { class: "strip" }, h("p", { class: "strip-score" }, h("b", {}, String(item.risk)), h("span", {}, `из 100, ${levelOf(item.risk)} риск`)),
+  const dossier = h("div", { class: item.risk < 70 ? "strip yellow" : "strip" }, h("p", { class: "strip-score" }, h("b", {}, String(item.risk)), h("span", {}, `из 100, ${levelOf(item.risk)} риск`)),
     h("div", { class: "strip-what" }, h("h2", {}, item.kind), h("p", { class: "story" }, item.story), h("p", { class: "strip-time" }, time)),
     h("dl", { class: "strip-facts" }, [["Сумма", money(item.amount)], ["Операций", number(item.tx_ids.length)], ["Счетов", number(item.accounts.length)]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))));
   const about = h("div", { class: "head-about" }, KINDS[item.kind] ? h("p", { class: "mute" }, KINDS[item.kind]) : null,
@@ -965,7 +967,7 @@ function checkPage(chosen) {
     state.checking = false;
   }
   function show() {
-    const data = state.check, percent = value => `${Math.round(value * 100)}%`;
+    const data = state.check, percent = value => value < 1 && value >= 0.995 ? `${String(Math.floor(value * 1000) / 10).replace(".", ",")}%` : `${Math.round(value * 100)}%`;   // 99,8% не округляем до 100%
     const honest = [...data.honest].sort((a, b) => b.wrong / b.total - a.wrong / a.total);   // худшие сверху, их не прячем
     const wrongBar = one => h("div", { class: "bar" }, h("span", {}, one.kind), h("div", { class: "progress wrong" }, h("i", { style: `width:${one.wrong / one.total * 100}%` })), h("span", {}, `${one.wrong} из ${one.total}`));
     const schemes = data.schemes.reduce((sum, one) => ({ found: sum.found + one.found, planted: sum.planted + one.planted }), { found: 0, planted: 0 });
