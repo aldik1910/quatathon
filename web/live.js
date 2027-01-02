@@ -20,7 +20,7 @@ function liveVerdict(data) {
   return h("section", { class: "card live-verdict" },
     h("div", {}, h("h2", {}, "Успел бы банк остановить деньги?"),
       h("p", { class: "live-score" }, `Да, в ${early.length} из ${plural(cases.length, "дела", "дел", "дел")}`),
-      h("p", {}, `Сигнал пришёл, пока деньги ещё не ушли. Так можно было остановить ${money(saved)} из ${money(all)}.`),
+      h("p", {}, `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(saved)} из ${money(all)}.`),
       late ? h("p", { class: "mute small-text" }, `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`) : null),
     h("div", {}, h("div", { class: "live-bars", role: "group", "aria-label": "Дела: сколько денег можно было остановить" }, order.map(item => {
       const kept = Math.min(signals.get(item.key)?.saved || 0, item.amount), text = `${item.kind}, ${money(item.amount)}: ${kept ? `можно было остановить ${money(kept)}` : "сигнал пришёл поздно"}`;
