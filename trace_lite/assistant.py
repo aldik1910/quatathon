@@ -120,6 +120,7 @@ OTHER_DATES = ((re.compile(r"\b\d{4}-(\d{2})-(\d{2})\b"), r"\2.\1"), (re.compile
 NO_GOOD = re.compile(r"(?:пайдасына|пайдаға)[^.]{0,60}\bжоқ\b|\bв\s+пользу[^.]{0,60}\b(?:нет|не найдено|отсутств\w+)\b|\b(?:фактов|данных)\s+в\s+пользу", re.IGNORECASE)
 IN_HOURS = re.compile(r"\d\s*(?:сағат\s+ішінде|ч\b|час)", re.IGNORECASE)
 LATIN_CODE = re.compile(r"\[\s*([CСOО])\s*(\d+)\s*\]")   # Gemini иногда пишет [C1] латинской буквой
+BARE_CODE = re.compile(r"(?<![\w\[])([CСOО])(\d{1,3})(?![\w\]])")   # или забывает скобки: «в операции О1»
 IS_LIVED = re.compile(r"(\[С\d+\])(?:\s+шот\w*)?(?:\s*[-–—]|\s+это|\s+является)?\s+(?:кәдімгі\s+шот|(?:обычн|стар)\w*\s+сч[её]т)", re.IGNORECASE)
 KAZAKH_OPERATION = re.compile(r"(\[О\d+\])\s+операция\w*(?:\s+(?:бойынша|арқылы))?[^,;\[]*$", re.IGNORECASE)
 # «Новый получатель» значит, что ему не платил этот отправитель, а не что он сам никому не платил
@@ -318,6 +319,7 @@ def _numbers(text: str) -> set[str]:
     return {re.sub(r"\s", "", found) for found in AMOUNT.findall(CODE.sub(" ", text))}
 
 
+NO_LINKS = "в ответе нет ссылок на операции"
 WRONG_AGE, WRONG_EMPTY = "возраст счёта указан неверно", "сказано, что других операций нет, а они есть"
 
 
@@ -330,14 +332,14 @@ def _people(facts: dict, codes: Codes) -> tuple[dict, list[dict]]:
 
 
 def _right(wrong: str, facts: dict, codes: Codes) -> str:
-    """Чтобы со второй попытки ИИ не гадал, вместе с ошибкой присылаем верные данные."""
+    """Чтобы со второй попытки ИИ не гадал и не сделал другую ошибку, вместе с отказом присылаем верные данные."""
     ages, cases = _people(facts, codes)
-    if wrong == WRONG_AGE:
-        known = [f"{code} {span[1]} дн." for code, span in ages.items() if span and span[1] < 365]
-        return f" Возраст новых счетов: {', '.join(known)} О возрасте других счетов не пиши." if known else " О возрасте счетов в днях не пиши."
-    if wrong == WRONG_EMPTY:
-        return "".join(f" Другие операции есть у {', '.join(case['busy'])}. Нет у {', '.join(case['empty']) or 'никого'}." for case in cases if case["busy"])
-    return ""
+    known = [f"{code} {span[1]} дн." for code, span in ages.items() if span and span[1] < 365]
+    parts = [f"Возраст новых счетов: {', '.join(known)} О возрасте других счетов не пиши." if known else "О возрасте счетов в днях не пиши."]
+    parts += [f"Другие операции есть у {', '.join(case['busy'])}. Нет у {', '.join(case['empty']) or 'никого'}." for case in cases if case["busy"]]
+    if wrong == NO_LINKS:
+        parts.append("Каждую операцию называй её кодом в квадратных скобках, например [О1].")
+    return " " + " ".join(parts)
 
 
 def mixed_up(answer: str, facts: dict, codes: Codes) -> str:
@@ -525,7 +527,8 @@ def _cities(text: str) -> set[str]:
 
 
 def _codes(answer: str) -> str:
-    """Буквы в кодах делаем русскими: по виду латинские такие же."""
+    """Буквы в кодах делаем русскими: по виду латинские такие же. Забытые скобки возвращаем."""
+    answer = BARE_CODE.sub(r"[\1\2]", answer)
     return LATIN_CODE.sub(lambda code: f"[{'С' if code[1] in 'CС' else 'О'}{code[2]}]", answer)
 
 
@@ -537,7 +540,7 @@ def problem(answer: str, facts: str, codes: Codes) -> str:
     if used - set(codes.real) or "[" in CODE.sub("", answer):   # «[О2–О6]» в настоящие номера не превратить
         return "ответ ссылается на операцию или счёт, которых нет в данных"
     if not any(code.startswith("[О") for code in used) and any(code.startswith("[О") for code in codes.real):
-        return "в ответе нет ссылок на операции"
+        return NO_LINKS
     if {n for n in _numbers(without_minutes(answer)) if len(n) >= 3} - _numbers(facts):
         return "в ответе есть число, которого нет в данных"
     if set(CLOCK.findall(answer)) - set(CLOCK.findall(facts)):
