@@ -224,7 +224,8 @@ def open_file(content: bytes) -> Workspace:
 
 
 def demo() -> Workspace:
-    return open_file((ROOT / "data" / "transactions.csv").read_bytes())
+    # Git на Windows меняет концы строк. Приводим их к одним, чтобы номер файла везде был тем же: по нему находим готовые ответы ИИ
+    return open_file((ROOT / "data" / "transactions.csv").read_bytes().replace(b"\r\n", b"\n"))
 
 
 def current(key: str | None) -> Workspace:
