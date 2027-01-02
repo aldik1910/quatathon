@@ -6,11 +6,32 @@ import pytest
 
 import app as app_module
 from trace_lite import ai_check, assistant, search
+from trace_lite.advice import advise
+from trace_lite.cases import build_cases
+from trace_lite.loader import load_csv
+from trace_lite.rules import Context
+from trace_lite.scoring import analyze
 
 
 @pytest.fixture(scope="module")
 def demo():
     return ai_check.load_demo()
+
+
+@pytest.fixture(scope="module")
+def facts_of():
+    """Факты о любом счёте из файла кейса, а не только о тридцати из замера."""
+    analysis = analyze(load_csv((ai_check.ROOT / "data" / "transactions.csv").read_bytes())[0])
+    tx, accounts, cases, ctx = analysis.transactions, analysis.accounts, build_cases(analysis), Context(analysis.transactions)
+    advice = {case.key: advise(ctx, case) for case in cases}
+
+    def collect(account):
+        info = next(accounts[accounts["account"] == account].itertuples(index=False))
+        facts = assistant.collect(account, info, tx[(tx["sender_account"] == account) | (tx["receiver_account"] == account)], cases, advice)
+        codes = assistant.Codes()
+        assistant._facts(facts, codes)
+        return facts, codes
+    return collect
 
 
 @pytest.fixture(autouse=True)
@@ -294,6 +315,35 @@ def test_sly_words(demo, text, good):
 def test_time_between_operations(demo, account, text, good):
     verdict = ai_check.recheck(demo[2], {account: {"text": text}})[account]
     assert (not verdict) is good, verdict
+
+
+@pytest.mark.parametrize("account, text, good", [
+    # Возраст другого счёта: 26 дней не ACC0104, а ACC0223, от которого пришли деньги
+    ("ACC0104", "Счёту ACC0104 всего 26 дней.", False), ("ACC0104", "Счёт открыт 26 дней назад.", False), ("ACC0104", "ACC0104 шотына небәрі 26 күн.", False),
+    ("ACC0104", "Счёту ACC0104 всего 30 дней.", True), ("ACC0104", "Счёт ACC0223 открыт 26 дней назад.", True), ("ACC0104", "ACC0223 шоты 26 күн бұрын ашылған.", True),
+    ("ACC0104", "Счёт новый, ему менее 30 дней.", True), ("ACC0043", "Счёту ACC0043 31 день.", True), ("ACC0197", "Счёт ACC0197 открыт всего 7–8 дней назад.", True),
+    # У первого отправителя ACC0217 есть другие операции, у остальных в этом деле нет
+    ("ACC0217", "У всех участников цепочки нет других операций.", False), ("ACC0217", "Никто из участников не совершал других операций.", False),
+    ("ACC0217", "У ACC0217 нет других операций.", False), ("ACC0217", "Барлық қатысушыларда басқа операция жоқ.", False), ("ACC0217", "ACC0217 шотында басқа операциялар жоқ.", False),
+    ("ACC0217", "У всех получателей цепочки нет других операций.", True), ("ACC0217", "Барлық алушыларда басқа операциялар жоқ.", True),
+    ("ACC0054", "С этого счета началась цепочка переводов через пустые счета.", True), ("ACC0054", "ACC0141 перевёл деньги дальше, не совершая других операций.", True),
+    # Остальные короткие числа
+    ("ACC0104", "ACC0104 получил 48 переводов.", False), ("ACC0104", "ACC0104 48 аударым алды.", False), ("ACC0104", "Он отправил 37% полученного.", False),
+    ("ACC0058", "ACC0058 получил 16 переводов и отправил 5.", True)])
+def test_short_numbers_and_empty_accounts(facts_of, account, text, good):
+    facts, codes = facts_of(account)
+    verdict = assistant.mixed_up(codes.hide(text), facts, codes)
+    assert (not verdict) is good, verdict
+
+
+def test_second_try_gets_right_age(facts_of, monkeypatch):
+    """Ошибся в возрасте: вместе с отказом модель получает верный."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    facts, codes = facts_of("ACC0104")
+    seen, first = [], codes.hide("Смотрите T000808. Счёту ACC0104 всего 26 дней.")
+    draft = assistant.explain(facts, ask=lambda text: seen.append(text) or (first if len(seen) == 1 else first.replace("26", "30")))
+    assert draft.by_ai and "30 дней" in draft.text and draft.fixed == assistant.WRONG_AGE
+    assert f"{codes.code['С', 'ACC0104']} 30 дн." in seen[1]
 
 
 def test_every_scheme_is_known_to_ai_check():
