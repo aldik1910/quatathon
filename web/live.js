@@ -38,7 +38,7 @@ function liveStage(data) {
   const canvas = h("canvas", { "aria-hidden": "true" }), pen = canvas.getContext("2d"), field = h("div", { class: "live-field" }, canvas);
   const clock = h("b", { class: "live-clock" }), seen = h("b"), alarms = h("b"), saved = h("b", { class: "live-money" });
   const card = h("div", { class: "live-card", "aria-live": "polite" }), feed = h("ol", { class: "live-feed" });
-  const slider = h("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Время в файле", oninput: () => { stop(); hold = 0; seek(first + span * slider.value / 1000); } });
+  const slider = h("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Время в файле", oninput: () => { const goal = first + span * slider.value / 1000; stop(); hold = 0; seek(goal); } });
   const play = h("button", { type: "button", class: "btn", onclick: () => (playing ? stop() : start()) }), next = h("button", { type: "button", class: "btn quiet", onclick: () => { stop(); hold = 0; if (events[passed]) seek(events[passed].at); } }, "К следующему сигналу");
   const legend = h("ul", { class: "live-legend" }, [["", "серая точка: обычный перевод, чем выше, тем больше сумма"], ["hot", "красная: сигнал, пора проверить"], ["extra", "жёлтая: лишняя тревога"], ["later", "бледная: перевода ещё не было"]].map(([kind, text]) => h("li", {}, h("i", { class: kind }), text)));
   const box = h("div", { class: "live-box" },
