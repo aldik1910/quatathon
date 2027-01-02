@@ -67,7 +67,7 @@ function drawerScene() {
     if (best < 0) return null;
     const item = cases[best];
     return { text: `${item.kind}, ${money(item.amount)}, риск ${item.risk}`, open: () => go("cases", item.key) };
-  }, "Картотека: папка это дело, высота это риск");
+  }, "");
 }
 
 /* Группы: дела и общие счета вращаются, как молекулы */

@@ -3,10 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Outflow</title>
-<meta name="description" content="Outflow проверяет переводы, собирает подозрительные в дела и объясняет каждую оценку. Решение принимает человек.">
+<title>Outflow: подозрительные переводы для аналитика банка</title>
+<meta name="description" content="Для аналитика банка: находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.">
 <meta property="og:title" content="Outflow: куда ушли деньги">
-<meta property="og:description" content="Проверка переводов с понятными причинами и графом пути денег.">
+<meta property="og:description" content="Для аналитика банка: находит подозрительные переводы, объясняет причину и показывает путь денег.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://outflow-trace.vercel.app/">
+<meta property="og:image" content="https://outflow-trace.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -53,7 +59,7 @@
 </header>
 <div class="wrap" id="messages" aria-live="polite"></div>
 <main id="main" tabindex="-1"><div class="wrap loading"><p>Проверяю операции…</p><div class="bones" aria-hidden="true"><i></i><i></i><i></i></div></div></main>
-<footer><div class="wrap"><p>Оценка риска показывает, что проверить первым. Это не обвинение: решение принимает человек.</p><p id="filename"></p><button type="button" class="linkish" id="motion">Выключить анимацию</button></div></footer>
+<footer><div class="wrap"><p>Оценка риска показывает, что проверить первым. Это не обвинение: решение принимает человек.</p><p id="filename"></p><p>Команда PARADOX. <a class="linkish" href="https://github.com/aldik1910/quatathon" target="_blank" rel="noopener">Код на GitHub</a></p><button type="button" class="linkish" id="motion">Выключить анимацию</button></div></footer>
 <div class="drop" id="drop" hidden>Отпустите файл, и Outflow его проверит</div>
 </body>
 </html>
