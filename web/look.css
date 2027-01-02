@@ -299,3 +299,4 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (max-width: 860px) { .debate .sides { grid-template-columns: 1fr; } .debate, .alike { padding: 18px; } }
 /* Низкий экран, например 1280 на 720: числа одной строкой под буквами */
 @media (min-width: 861px) and (min-height: 560px) and (max-height: 720px) { .city-hero .hero-stats { display: flex; bottom: 14px; padding-top: 8px; border-top-width: 3px; } .city-hero .hero-stats > div { display: flex; align-items: baseline; gap: 10px; } .city-hero .hero-stats dt { font-size: 14px; } .city-hero .hero-stats dd { margin: 0; font-size: 30px; } }
+@media (min-width: 861px) { :root:lang(kk) .flow-caption h2 { font-size: min(7.6vw, 13svh); } }   /* «Жинап, шығарып алу» в две строки */
