@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from .rules import CITIES
+from .cases import build_cases
 from .scoring import analyze
 
 START = datetime(2026, 3, 1)
@@ -481,6 +482,34 @@ def check_honest(worlds: int = 20, first: int = FRESH) -> dict:
             result[kind][0] += wrong
             result[kind][1] += total
     return result
+
+
+CHECKS = 10  # столько проверок успевает сделать аналитик
+
+
+def short_day(worlds: int = 20, first: int = FRESH) -> dict:
+    """Времени только на 10 проверок: первые дела Outflow против самых крупных переводов из таблицы.
+
+    В файлах и схемы, и похожие на них честные переводы. Схему считаем найденной, если проверили хотя бы один её перевод:
+    дальше аналитик пройдёт по ней сам. Так таблице даже легче. Деньги схемы это самый крупный её перевод.
+    """
+    total = {"schemes": 0, "money": 0.0}
+    ways = {name: {"checks": 0, "right": 0, "schemes": 0, "money": 0.0} for name in ("cases", "biggest")}
+    for seed in range(first, first + worlds):
+        data = make_world(seed, {**SCHEMES, **HONEST})
+        planted = data[data["label"].str.split("|").str[0].isin(SCHEMES)]
+        label, worth = dict(zip(planted["transaction_id"], planted["label"])), planted.groupby("label")["amount"].max()
+        total["schemes"] += len(worth)
+        total["money"] += float(worth.sum())
+        cases = build_cases(analyze(data.drop(columns="label")))[:CHECKS]
+        for name, checks in (("cases", [case.tx_ids for case in cases]), ("biggest", [[i] for i in data.nlargest(CHECKS, "amount")["transaction_id"]])):
+            hits = [{label[i] for i in ids if i in label} for ids in checks]
+            found, way = set().union(*hits), ways[name]
+            way["checks"] += len(checks)
+            way["right"] += sum(map(bool, hits))
+            way["schemes"] += len(found)
+            way["money"] += float(worth[sorted(found)].sum())
+    return {"checks": CHECKS, **total, **ways}
 
 
 SMALL_FRESH = 900  # на эти файлы не смотрели, когда подбирали правила для небольших сумм

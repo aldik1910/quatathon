@@ -173,3 +173,20 @@ def test_money_melts_while_bank_waits():
     def total(minutes):
         return round(sum([left for after, left in one["left"] if not after or after <= minutes * 60][-1] for one in early))
     assert [total(minutes) for minutes in (0, 15, 30, 60, 120, 240)] == [5143600, 4949900, 4087000, 2154300, 49700, 0]
+
+
+def test_pause_keeps_the_money_and_shows_its_price(demo):
+    """Пауза держит только счета, где лежат деньги дела. В цену входят и лишние тревоги, а переводы из дел обычными не считаем."""
+    from trace_lite.advice import live, pause_price
+    df, ctx, cases = demo
+    result = live(df, ctx, cases)
+    held = {account for one in result["signals"] + result["extra"] for account in one["hold"]}
+    assert result["pause"] == {"minutes": 120, "accounts": len(held), "transfers": 0, "amount": 0.0}
+    late = {one["key"]: dict(map(tuple, one["left"])) for one in result["signals"] if one["early"]}
+    assert sum(steps[0] for steps in late.values()) == 5_143_600
+    # Обычный перевод со счёта на паузе попадает в цену, а тот же перевод после паузы нет
+    row = df[~df["transaction_id"].isin({i for case in cases for i in case.tx_ids})].iloc[500]
+    for minutes, waited in ((119, 1), (121, 0)):
+        since = (row["timestamp"] - pd.Timedelta(minutes=minutes)).isoformat()
+        price = pause_price(df[df["transaction_id"] == row["transaction_id"]], cases, [{"time": since, "hold": [row["sender_account"]]}], [])
+        assert (price["transfers"], price["amount"]) == (waited, row["amount"] * waited)

@@ -25,27 +25,35 @@ function liveVerdict(data) {
   const score = h("p", { class: "live-score" }), sum = h("p", {}), rest = h("p", { class: "mute small-text" }), said = h("output", { for: "wait" });
   const bars = order.map(item => h("a", { href: "#cases/" + encodeURIComponent(item.key), style: `height:${Math.round(18 + 82 * Math.sqrt(item.amount) / top)}%` }, h("i")));
   const slider = h("input", { type: "range", id: "wait", min: 0, max: LIVE_WAITS.length - 1, step: 1, value: 0, oninput: show });
+  // Пауза сдвигает все следующие переводы со счетов дела, поэтому до её конца деньги остаются на месте
+  const { pause } = data, untilGone = minutes => Math.max(0, minutes - (paused ? pause.minutes : 0)), price = h("p", { class: "live-price" });
+  let paused = false;
+  const choice = [[false, "Только ждёт ответа"], [true, `Ставит паузу на ${pause.minutes / 60}\u00a0ч`]].map(([on, name]) => h("button", { type: "button", onclick: () => { paused = on; show(); } }, name));
   function show() {
-    const minutes = LIVE_WAITS[slider.value], kept = order.map(item => Math.min(stillThere(signals.get(item.key), minutes), item.amount));
+    const wait = LIVE_WAITS[slider.value], minutes = untilGone(wait), kept = order.map(item => Math.min(stillThere(signals.get(item.key), minutes), item.amount));
     const inTime = kept.filter(Boolean).length, late = cases.length - inTime, total = kept.reduce((one, two) => one + two, 0);
-    said.textContent = waitText(minutes); slider.setAttribute("aria-valuetext", waitText(minutes));
+    said.textContent = waitText(wait); slider.setAttribute("aria-valuetext", waitText(wait));
+    choice.forEach((button, i) => button.setAttribute("aria-pressed", String(paused === !!i)));
     score.textContent = inTime ? `Да, в ${inTime} из ${plural(cases.length, "дела", "дел", "дел")}` : "Нет, уже поздно";
-    sum.textContent = !inTime ? "За это время все деньги ушли дальше." : minutes ? `Если банк ответит на сигнал ${waitText(minutes)}, можно остановить ${money(total)} из ${money(all)}.` : `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(total)} из ${money(all)}.`;
+    sum.textContent = paused ? `${minutes ? "Пауза закончилась раньше, чем банк ответил." : "На время паузы деньги остались на счетах."} Можно остановить ${money(total)} из ${money(all)}.` : !inTime ? "За это время все деньги ушли дальше." : minutes ? `Если банк ответит на сигнал ${waitText(minutes)}, можно остановить ${money(total)} из ${money(all)}.` : `Сигнал пришёл, пока ушли не все деньги. Так можно было остановить ${money(total)} из ${money(all)}.`;
     rest.hidden = !late || !inTime;
     rest.textContent = minutes ? `В остальных делах, их ${late}, деньги уже ушли или сигнал пришёл поздно.` : `В остальных делах, их ${late}, сигнал пришёл с последним переводом или его не было.`;
+    price.hidden = !paused;
     order.forEach((item, i) => {
       const text = `${item.kind}, ${money(item.amount)}: ${kept[i] ? `можно было остановить ${money(kept[i])}` : signals.get(item.key)?.early ? "банк ответил поздно" : "сигнал пришёл поздно"}`;
       bars[i].title = text; bars[i].setAttribute("aria-label", text); bars[i].firstChild.style.height = `${Math.round(kept[i] / item.amount * 100)}%`;
     });
   }
+  price.replaceChildren(h("b", {}, "Цена паузы. "), `За весь файл на паузе побывали бы ${plural(pause.accounts, "счёт", "счёта", "счетов")}, среди них могут быть и честные люди. `,
+    pause.transfers ? `Обычных переводов задержалось бы ${number(pause.transfers)} на ${money(pause.amount)}.` : "Обычные переводы с них в это время не уходили.", " Сайт сам ничего не останавливает: это расчёт, а можно ли так делать, решает банк.");
   show();
   return h("section", { class: "card live-verdict" },
     h("h2", {}, "Успел бы банк остановить деньги?"), h("div", { class: "live-answer", "aria-live": "polite" }, score, sum, rest),
     h("div", { class: "live-chart" }, h("div", { class: "live-bars", role: "group", "aria-label": "Дела: сколько денег можно было остановить" }, bars),
       h("ul", { class: "live-legend" }, h("li", {}, h("i", { class: "hot" }), "можно было остановить"), h("li", {}, h("i", { class: "gone" }), "уже ушло"), h("li", {}, "Столбик это дело, нажмите на него"))),
-    h("div", { class: "live-wait" }, h("div", { class: "row" }, h("label", { for: "wait" }, "Когда банк ответит на сигнал"), said), slider,
+    h("div", { class: "live-wait" }, h("div", { class: "live-choice" }, h("span", { id: "choice" }, "Что банк делает после сигнала"), h("div", { class: "seg", role: "group", "aria-labelledby": "choice" }, choice)), h("div", { class: "row" }, h("label", { for: "wait" }, "Когда банк ответит на сигнал"), said), slider,
       h("div", { class: "live-ends", "aria-hidden": "true" }, h("span", {}, "сразу"), h("span", {}, waitText(LIVE_WAITS.at(-1)))),
-      h("p", { class: "mute small-text" }, "Двигайте ползунок. Время переводов взято из файла: всё, что ушло до ответа банка, уже не вернуть.")));
+      h("p", { class: "mute small-text" }, "Двигайте ползунок. Время переводов взято из файла: всё, что ушло до ответа банка, уже не вернуть.")), price);
 }
 
 function liveStage(data) {

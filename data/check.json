@@ -140,6 +140,23 @@
   "false": 241,
   "precision": 0.9304874531295068
  },
+ "short_day": {
+  "checks": 10,
+  "schemes": 480,
+  "money": 144357202.0,
+  "cases": {
+   "checks": 200,
+   "right": 193,
+   "schemes": 193,
+   "money": 88205593.0
+  },
+  "biggest": {
+   "checks": 200,
+   "right": 71,
+   "schemes": 49,
+   "money": 38810261.0
+  }
+ },
  "small": {
   "schemes": [
    {
