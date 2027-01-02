@@ -491,6 +491,7 @@ export function cityStory(items) {
   function measure() {
     const width = stage.clientWidth, height = stage.clientHeight;
     size = { width, height };
+    size.text = Math.min(height * (width < height ? 0.6 : 0.42), ...captions.map(caption => caption.offsetTop - 8));   // выше этой линии можно ставить подписи счетов
     camera.aspect = width / height;
     camera.fov = 2 * Math.atan(Math.tan(17.5 * Math.PI / 180) * clamp(1.25 / camera.aspect, 1, 2)) * 180 / Math.PI;
     camera.updateProjectionMatrix();
@@ -606,7 +607,7 @@ export function cityStory(items) {
       flat.copy(label.spot).project(camera);
       const far = camera.position.distanceTo(label.spot), x = (flat.x * 0.5 + 0.5) * size.width, y = (-flat.y * 0.5 + 0.5) * size.height;
       let show = on && flat.z < 1 && label.spot.z > shared.uHead.value + 2 ? part(far, 14, 22) * (1 - part(far, 84, 100)) : 0;
-      if (tall ? y > size.height * 0.6 || x < 50 || x > size.width - 50 : ((x < Math.max(32, (size.width - 1220) / 2) + 470 && y > size.height * 0.42) || x > size.width - 190)) show = 0;   // место занято текстом
+      if (tall ? y > size.text || x < 50 || x > size.width - 50 : ((x < Math.max(32, (size.width - 1220) / 2) + 470 && y > size.text) || x > size.width - 190)) show = 0;   // место занято текстом
       if (show > 0.02) {   // подписи не накладываются друг на друга и на текст дела
         const w = 118, tallness = 44;
         if (taken.some(t => Math.abs(t.x - x) < w && Math.abs(t.y - y) < tallness)) show = 0; else taken.push({ x, y });

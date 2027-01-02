@@ -37,7 +37,7 @@ function placeScene(scene, left, width, height, thick, spread = 1) {
   const { columns, column, rows, sums } = scene, wave = columns.every(list => list.length === 1), spots = new Map();
   columns.forEach((list, c) => list.forEach((account, i) => spots.set(account, {
     x: left + width * lerp(0.24, 0.79, c / (columns.length - 1)),
-    y: wave ? (c % 2 ? 0.05 : -0.05) * height : (i - (list.length - 1) / 2) * spread * Math.min(0.17 * height, 0.5 * height / Math.max(1, list.length - 1)) })));
+    y: wave ? (c % 2 ? 0.05 : -0.05) * height : (i - (list.length - 1) / 2) * spread * (scene.squeeze || 1) * Math.min(0.17 * height, 0.5 * height / Math.max(1, list.length - 1)) })));
   scene.gap = width * 0.55 / (columns.length - 1);
   // Ленты у счёта лежат стопкой, сверху те, что приходят сверху
   const out = new Map(), into = new Map(), slot = (used, account, total, size) => {
@@ -74,8 +74,21 @@ function flowStory(items) {
     const width = stage.clientWidth, height = stage.clientHeight, long = Math.max(width, 900), scale = Math.min(devicePixelRatio || 1, 2);
     canvas.width = width * scale; canvas.height = height * scale;
     const thick = (width < 700 ? 0.17 : 0.24) * height / Math.max(...scenes.map(s => s.most));
-    scenes.forEach((scene, i) => placeScene(scene, i * long, long, height, thick));
     captions.forEach((caption, i) => { caption.style.left = i * long + "px"; caption.style.width = width + "px"; });
+    // Рисунок стоит между подписью дела и нижним меню: если тесно, сжимаем список счетов и сдвигаем его вниз
+    const menu = document.querySelector(".dock"), floor = height - (menu ? menu.offsetHeight : 0) - 10;
+    scenes.forEach((scene, i) => {
+      const roof = captions[i].offsetTop + captions[i].offsetHeight + 16;
+      let top, bottom;
+      for (scene.squeeze = 1; ; scene.squeeze -= 0.05) {
+        placeScene(scene, i * long, long, height, thick);
+        const spots = [...scene.sources, ...scene.middle, ...scene.sinks];
+        top = height * 0.66 + Math.min(...spots.map(s => s.y - Math.max(s.size / 2, 8)));
+        bottom = height * 0.66 + Math.max(...spots.map(s => s.y + Math.max(s.size / 2 + (scene.sources.includes(s) ? 0 : 26), 8)));
+        if (bottom - top <= floor - roof || scene.squeeze < 0.6) break;
+      }
+      scene.shift = Math.max(roof - top, Math.min(0, floor - bottom));
+    });
     size = { thick, width, height, long, scale, inset: parseFloat(getComputedStyle(title.parentNode).paddingLeft), way: scenes.length * long - width, ink: getComputedStyle(document.body).color };
     // Лента начинается под текстом и числами: при длинном заголовке или низком окне она опускается
     placeScene(scenes[0], 0, long, height, thick, 0.75);
@@ -113,6 +126,7 @@ function flowStory(items) {
     scenes.forEach((scene, n) => {
       if (scene.left > pan + width || scene.left + long < pan) return;
       const wide = scene.sources.every(s => s.size > 30), start = n ? scene.left + long * 0.06 : -40, end = scene.left + long * 0.955;
+      pen.save(); pen.translate(0, scene.shift * lift);
       pen.fillStyle = RED;
       scene.ribbons.forEach(ribbon);
       if (wide) scene.sources.forEach(s => pen.fillRect(start, s.y - s.size / 2, s.x - start + 1, s.size));
@@ -139,6 +153,7 @@ function flowStory(items) {
         if (inside) write(money(s.sum), s.x + 22, s.y, Math.min(px, room / 3.8), "#fff", "left", true);
         write(inside ? s.account : `${s.account}, ${money(s.sum)}`, s.x + 22, s.y + s.size / 2 + 18, 15, ink, "left");
       });
+      pen.restore();
     });
     pen.restore();
   }
