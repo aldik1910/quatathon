@@ -10,6 +10,7 @@ import io
 import pandas as pd
 
 from .columns import MAX_COLUMNS, NEEDED, OPTIONAL, describe, guess, mistake, rename, split_choice
+from .excel import ExcelError, excel_to_csv
 from .rules import CITIES
 
 REQUIRED = [
@@ -33,9 +34,20 @@ class NeedColumns(DataError):
         self.found = describe(raw)
 
 
+def plain(content: bytes) -> bytes:
+    """Таблицу Excel превращаем в CSV, остальное возвращаем как есть."""
+    if content.startswith(b"\xd0\xcf\x11\xe0"):   # так начинаются и старые .xls, и файлы под паролем
+        raise DataError("Это старый формат Excel (.xls) или файл с паролем. Откройте его и сохраните как .xlsx или CSV без пароля.")
+    if not content.startswith(b"PK\x03\x04"):
+        return content
+    try:
+        return excel_to_csv(content)
+    except ExcelError as error:
+        raise DataError(str(error)) from None
+
+
 def _decode(content: bytes) -> str:
-    if content.startswith(b"PK\x03\x04") or content.startswith(b"\xd0\xcf\x11\xe0"):
-        raise DataError("Это файл Excel. Откройте его и сохраните как CSV, затем загрузите снова.")
+    content = plain(content)
     if content.startswith((b"\xff\xfe", b"\xfe\xff")):
         encodings = ["utf-16"]
     else:

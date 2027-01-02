@@ -116,7 +116,7 @@ function heroButtons() {
   const item = state.cases[0];
   return h("div", { class: "row" },
     item ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(item.key) }, ownFile ? "Открыть первое дело" : "Открыть пример дела") : h("a", { class: "btn", href: "#risks" }, "Посмотреть операции"),
-    h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой CSV"));
+    h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой файл"));
 }
 function say(text, kind = "", action = null) {
   const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), action, h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
@@ -628,7 +628,7 @@ function cryptoHelp() {
   const rows = [["timestamp", "дата и время перевода", "2026-11-15 16:08"], ["to_wallet", "кошелёк, куда пришли деньги", "W-1007"], ["amount", "сумма в тенге", "658900"],
     ["from_wallet", "кошелёк, откуда пришли. Можно не указывать", "W-1003"], ["amount_sol", "сколько монет Solana. Можно не указывать", "24.4"]];
   return h("div", { class: "card stack" }, h("h3", {}, "Какой нужен файл"),
-    h("p", {}, "Сюда загружают второй файл: переводы на криптокошельки. Банковский файл со счетами загружают кнопкой «Загрузить CSV» рядом с меню."),
+    h("p", {}, "Сюда загружают второй файл: переводы на криптокошельки. Банковский файл со счетами загружают кнопкой «Загрузить файл» рядом с меню."),
     h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Колонка", "Что в ней", "Пример"].map(text => h("th", {}, text)))),
       h("tbody", {}, rows.map(([name, about, example]) => h("tr", {}, h("td", {}, h("b", {}, name)), h("td", {}, about), h("td", {}, example)))))),
     h("div", { class: "row" }, downloadButton("Скачать пример файла", "crypto_demo.csv", () => ["/api/crypto-example.csv"], "btn quiet")),
@@ -1054,7 +1054,7 @@ const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help
   h("p", { class: "note-line" }, h("span", {}, h("b", {}, "Это демо, не загружайте данные настоящих клиентов."), " ", /^(localhost|127\.|\[::1\])/.test(location.hostname)
     ? "Файл обрабатывается на этом компьютере, программа держит его только в памяти."
     : "Файл обрабатывает облачный сервер Vercel в США. Он держит файл только в памяти и не сохраняет на диск.", " ", "Копия останется в вашем браузере, её удалит кнопка «Вернуть пример».")),
-  h("p", {}, "Таблица переводов в формате CSV. Из Excel её можно сохранить через «Сохранить как». Если колонки названы иначе, мы покажем их и спросим, что где. Нужны дата и время, два счёта и сумма, остальное по возможности:"),
+  h("p", {}, "Таблица переводов в формате CSV или Excel (.xlsx). Если колонки названы иначе, мы покажем их и спросим, что где. Нужны дата и время, два счёта и сумма, остальное по возможности:"),
   h("dl", {}, FILE_COLUMNS.map(([name, about, example]) => h("div", {}, h("dt", {}, name), h("dd", {}, about), h("dd", { class: "mute" }, example)))),
   h("p", { class: "small-text mute" }, "В примере 913 вымышленных переводов, его можно сразу загрузить."),
   h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { fileHelp.close(); document.getElementById("file").click(); } }, "Выбрать файл"),
@@ -1069,7 +1069,7 @@ async function upload(file, choice, columns) {
   fileHelp.close();
   document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = true; b.textContent = "Проверяю…"; });
   try {
-    const copy = new Blob([await file.arrayBuffer()]), csv = choice ? withColumns(copy, choice) : copy;  // копия: файл на диске могут изменить или удалить
+    const isExcel = /\.xlsx?$/i.test(file.name), copy = isExcel ? await (await ask("/api/excel", { method: "POST", body: file })).blob() : new Blob([await file.arrayBuffer()]), csv = choice ? withColumns(copy, choice) : copy;  // копия: файл на диске могут изменить или удалить
     const data = await (await ask("/api/file", { method: "POST", body: await packed(csv) })).json();
     if (choice) rememberColumns(columns, choice);
     ownFile = { id: data.file, name: file.name, csv };
@@ -1079,7 +1079,7 @@ async function upload(file, choice, columns) {
     const next = data.cases.length ? "home" : "risks";   // сначала анимация по новому файлу, к делам ведёт кнопка «Разобрать дела»
     if (location.hash === `#${next}`) show(); else go(next);
   } catch (error) { messages.replaceChildren(); if (error.found) askColumns(file, error.found); else say(`Файл не загружен. ${error.message}`, "bad", h("button", { type: "button", onclick: chooseFile }, "Какой нужен файл")); scrollTo(0, 0); }
-  document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить CSV"; });
+  document.querySelectorAll("[data-upload]").forEach(b => { b.disabled = false; b.textContent = "Загрузить файл"; });
 }
 
 document.querySelectorAll("[data-upload]").forEach(b => b.addEventListener("click", chooseFile));
