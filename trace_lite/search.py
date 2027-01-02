@@ -58,7 +58,9 @@ COUNTS = ("дв(?:ух|ум)|екі", "тр(?:ех|ем)|үш", "четыр(?:е
 COUNT = r"(\d+|" + "|".join(COUNTS) + ")"
 OVER, ATLEAST = r"(?:больше|более|свыше)(?: чем)?(?: от)? ", r"(?:минимум|хотя бы|как минимум)(?: от)? "
 OR_MORE, OTHERS = r"(?: и (?:более|больше)| или (?:более|больше))?", r" (?:разн\w+ |различн\w+ |незнаком\w+ )?"
-FROM_MANY = (rf"\bот ({OVER}|{ATLEAST})?{COUNT}{OR_MORE}{OTHERS}(?:человек|людей|отправител\w+|клиент\w+|счетов)\b",
+# «Больше чем от 5 человек»: слово «больше» стоит перед «от», и терять его нельзя
+FROM_MANY = (rf"\b((?:больше|более|свыше)(?: чем)? от |(?:минимум|хотя бы|как минимум) от ){COUNT}{OR_MORE}{OTHERS}(?:человек|людей|отправител\w+|клиент\w+|счетов)\b",
+             rf"\bот ({OVER}|{ATLEAST})?{COUNT}{OR_MORE}{OTHERS}(?:человек|людей|отправител\w+|клиент\w+|счетов)\b",
              rf"\b({OVER}|{ATLEAST}){COUNT}{OTHERS}отправител\w+\b")
 TO_MANY = (rf"\b({OVER}|{ATLEAST})?{COUNT}{OR_MORE}{OTHERS}(?:людям|получателям|клиентам|счетам)\b", rf"\b({OVER}|{ATLEAST}){COUNT}{OTHERS}получател\w+\b")
 SO_MANY = rf"\b({OVER}|{ATLEAST}){COUNT}{OTHERS}(?:человек|людей|клиент\w+)\b"   # сторону подскажет глагол
@@ -89,6 +91,7 @@ class Query:
     date_from: str | None = None
     date_to: str | None = None
     city: str | None = None
+    more_cities: tuple | None = None   # остальные города из вопроса: у перевода в файле один город, подходит любой
     channel: str | None = None
     risk: str | None = None
     kind: str | None = None
@@ -249,10 +252,14 @@ class Reader:
             q.max_amount, q.under = _value(found[2], found[3]), found[1] != "до" or None
 
     def places(self):
+        named = []
         for city in sorted(self.tx["city"].dropna().unique()):
             if self.take(rf"\b(?:{re.escape(_stem(str(city)))}|{CITY_IN_KAZAKH.get(city, re.escape(_stem(str(city))))})\w*"):
-                self.query.city = city
-                break
+                named.append(city)
+        if named:
+            self.query.city, self.query.more_cities = named[0], tuple(named[1:]) or None
+        if len(named) > 1:
+            self.take(r"\bмежду\b|\bарасында\w*"), self.take(r"\b(?:или|мен|пен|бен|және|немесе)\b")
         present = set(self.tx["channel"].dropna())
         for channel, (words, _) in CHANNELS.items():
             if channel in present and self.take(rf"\b(?:{words})\w*"):
@@ -303,7 +310,7 @@ class Reader:
         return self.query, re.sub(r"\s+", " ", FILLER.sub(" ", self.text)).strip()
 
 
-OWN_FIELDS = ("over", "under", "max_age", "min_age", "min_people", "within")   # это читает только программа
+OWN_FIELDS = ("over", "under", "max_age", "min_age", "min_people", "within", "more_cities")   # это читает только программа
 
 
 def _checked(raw: dict, tx: pd.DataFrame, real: dict) -> Query:
@@ -361,6 +368,8 @@ def _by_model(question: str, tx: pd.DataFrame, ask) -> Query | None:
             setattr(q, name, getattr(sure, name))
     for name in OWN_FIELDS:
         setattr(q, name, getattr(sure, name))
+    if sure.more_cities:   # города считает программа: модель умеет назвать только один
+        q.city = sure.city
     if q.min_amount != sure.min_amount:   # «больше» относилось к другому числу
         q.over = None
     if q.max_amount != sure.max_amount:
@@ -408,7 +417,7 @@ def understood(q: Query) -> list[str]:
     if q.hour_from is not None or q.hour_to is not None:
         parts.append(f"с {int(q.hour_from or 0)} до {int(24 if q.hour_to is None else q.hour_to)} часов")
     if q.city:
-        parts.append(f"город {q.city}")
+        parts.append("города: " + ", ".join((q.city, *q.more_cities)) if q.more_cities else f"город {q.city}")
     if q.channel:
         parts.append(CHANNELS.get(q.channel, ("", q.channel))[1])
     if q.sort:
@@ -465,7 +474,7 @@ def run(q: Query, tx: pd.DataFrame, cases: list[Case]) -> dict:
     if q.hour_from is not None or q.hour_to is not None:
         rows = rows[(rows["timestamp"].dt.hour >= (q.hour_from or 0)) & (rows["timestamp"].dt.hour < (24 if q.hour_to is None else q.hour_to))]
     if q.city:
-        rows = rows[rows["city"] == q.city]
+        rows = rows[rows["city"].isin((q.city, *(q.more_cities or ())))]
     if q.channel:
         rows = rows[rows["channel"] == q.channel]
 
@@ -571,4 +580,6 @@ def answer(question: str, tx: pd.DataFrame, cases: list[Case], ask=ask_model, al
             return {**base, "text": "Не получилось понять вопрос. Напишите счёт, сумму, день или город, например: «ночные переводы больше 50 тысяч»."}
         if left:
             note = f"Не поняли слова: {left[:80]}. Ответ без них, проверьте условия."
+    if query.more_cities:
+        note = ("У каждого перевода в файле только один город, поэтому показали переводы из всех названных городов. " + note).strip()
     return {**base, **run(query, tx, cases), "by_ai": by_ai, "note": note}

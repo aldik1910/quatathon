@@ -66,6 +66,10 @@ def read(question, tx):
     ("кто отправил деньги больше чем 4 получателям за неделю", dict(show="senders", min_people=5, within=7)),
     ("счета, которые ночью отправили деньги четырём разным людям", dict(show="senders", min_people=4, hour_from=0, hour_to=6)),
     ("кому прислали деньги больше 5 человек", dict(show="receivers", min_people=6)),
+    ("кому пришли деньги больше чем от 5 человек", dict(show="receivers", min_people=6)),
+    ("кто получил деньги более чем от пяти человек", dict(show="receivers", min_people=6)),
+    ("переводы между Астаной и Алматы", dict(city="Алматы", more_cities=("Астана",))),
+    ("Астана мен Алматы арасындағы аударымдар", dict(city="Алматы", more_cities=("Астана",))),
     ("бір күнде бес адамнан ақша алған шоттар", dict(show="receivers", min_people=5, within=1)),
     ("үш адамнан көп ақша алған шоттар", dict(show="receivers", min_people=4)),
 ])
@@ -193,3 +197,10 @@ def test_ask_api():
     assert "T000277" in good["text"] and good["tx_ids"][0] == "T000277"
     for bad in ({}, {"question": " "}, {"question": 5}, {"question": "я" * 301}):
         assert client.post("/api/ask", json=bad).status_code == 400
+
+
+def test_two_cities_show_both_and_say_why(demo):
+    tx, cases = demo
+    answer = search.answer("переводы между Астаной и Алматы", tx, cases)
+    assert answer["found"] == tx["city"].isin(["Астана", "Алматы"]).sum()
+    assert answer["understood"] == ["города: Алматы, Астана"] and "только один город" in answer["note"] and "Не поняли" not in answer["note"]
