@@ -70,7 +70,7 @@ def test_schemes_stay_in_limits():
 
 
 def test_file_is_not_touched(client, work, fight):
-    assert client.get("/api/results.csv").data == (ROOT / "results.csv").read_bytes()
+    assert client.get("/api/results.csv").text == (ROOT / "results.csv").read_text(encoding="utf-8")   # на Windows Git меняет концы строк
     assert not work.tx["transaction_id"].str.startswith("Ход").any()
 
 
