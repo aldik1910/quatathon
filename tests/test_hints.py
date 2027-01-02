@@ -84,8 +84,17 @@ def test_debate_checks_both_sides(monkeypatch):
 def test_guess_is_not_a_fact(client, text, good):
     work = app_module.demo()
     facts, codes = work.case_facts(next(c for c in work.cases if c.key == CALM)), assistant.Codes()
-    message = assistant._facts(facts, codes)
+    message = debate.message(facts, codes)
     assert (debate.wrong(text, message, facts, codes, "ru", client) == "") == good
+
+
+def test_ai_does_not_see_file_period():
+    """Срок выгрузки ИИ принимал за возраст счёта, а «не переслал дальше» приписывал отправителю."""
+    work = app_module.demo()
+    codes = assistant.Codes()
+    text = debate.message(work.case_facts(next(c for c in work.cases if c.key == CALM)), codes)
+    assert "Все переводы счёта" not in text and "Отправил " not in text
+    assert f"получатель {codes.code['С', 'ACC0069']} не переслал" in text
 
 
 def test_debate_survives_silence(monkeypatch):
@@ -104,7 +113,7 @@ def test_prepared_answers_are_still_true():
         for key, both in cases.items():
             case = next(c for c in work.cases if c.key == key)
             facts, codes = work.case_facts(case), assistant.Codes()
-            text = assistant._facts(facts, codes)
+            text = debate.message(facts, codes)
             assert len(both) == 2
             for client, one in enumerate(both):
                 assert one["by_ai"] and not debate.wrong(codes.hide(one["text"]), text, facts, codes, lang, bool(client))

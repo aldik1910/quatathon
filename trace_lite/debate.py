@@ -46,6 +46,17 @@ def by_facts(advice: dict, reasons: list[str]) -> tuple[str, str]:
     return " ".join(advice["bad"]) or "; ".join(reasons), " ".join(advice["good"]) or "В файле таких фактов не нашлось."
 
 
+def message(facts: dict, codes: Codes) -> str:
+    """Что видит ИИ. Итоги и период всего файла убираем: по ним он писал «счёту почти месяц», хотя это срок выгрузки, а не возраст счёта."""
+    text = _facts(facts, codes)
+    lines = [line for line in text.split("\n") if not line.startswith(("Отправил ", "Все переводы счёта"))]
+    receivers = {row.receiver_account for row in facts["rows"]}
+    if len(receivers) == 1:   # «получатель не переслал дальше»: называем, кто это, иначе ИИ припишет это отправителю
+        only = codes.code["С", receivers.pop()]
+        lines = [line.replace("получатель не переслал", f"получатель {only} не переслал") for line in lines]
+    return "\n".join(lines)
+
+
 def wrong(answer: str, text: str, facts: dict, codes: Codes, lang: str, client: bool) -> str:
     """Что не так с ответом. Пустая строка значит, что ответ можно показать."""
     if lang == "kk" and len(ONLY_KAZAKH.findall(answer)) < len(answer) / 20:
@@ -63,7 +74,7 @@ def wrong(answer: str, text: str, facts: dict, codes: Codes, lang: str, client: 
 
 def _side(rules: str, facts: dict, spare: str, lang: str, ask) -> Draft:
     started, codes, client = time.monotonic(), Codes(), rules is FOR
-    text = _facts(facts, codes)
+    text = message(facts, codes)
     if lang == "kk":
         rules = rules.replace(" на русском языке", "") + KAZAKH
     try:
