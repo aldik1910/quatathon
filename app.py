@@ -5,8 +5,10 @@
 from __future__ import annotations  # чтобы запись «str | None» понимал и Python 3.9
 import gzip
 import hashlib
+import io
 import json
 import os
+import re
 import time
 import zlib
 from collections import OrderedDict, defaultdict, deque
@@ -14,7 +16,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory
+from flask import Flask, Request, Response, abort, jsonify, redirect, request, send_from_directory
 from werkzeug import serving
 
 from trace_lite.advice import advice_lines, advise, first_signal, live, what_clears
@@ -67,7 +69,15 @@ LONG_LIVED = ("/three.js", "/fonts/")  # меняются редко, брауз
 MAX_DRAFTS = 200  # столько готовых справок ИИ помним, чтобы не тратить лимит на одну и ту же дважды
 
 
+class InMemory(Request):
+    """Загруженный файл держим только в памяти. Обычно Flask кладёт большие файлы из форм во временную папку на диске."""
+    def _get_file_stream(self, *args, **kwargs):
+        return io.BytesIO()
+
+
 class Site(Flask):
+    request_class = InMemory
+
     def send_static_file(self, filename):
         """Метку версии считаем по содержимому. На Vercel у всех файлов одна дата, и по дате с размером браузер оставил бы себе старый файл."""
         response = send_from_directory(self.static_folder, filename, conditional=False, etag=False)
@@ -245,7 +255,7 @@ def as_json(work: Workspace) -> Response:
     tables = [json.loads(table.to_json(orient="records")) for table in (transactions, work.accounts)]
     return jsonify(
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
-        big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS, field=field_result(),
+        big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS, field=field_result(), outside=json.loads(OUTSIDE.read_text(encoding="utf-8"))["sets"][0],
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
                 "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"]}
@@ -257,7 +267,12 @@ def as_json(work: Workspace) -> Response:
 
 @app.get("/")
 def page():
-    return app.send_static_file("index.html")
+    """К адресам стилей и программ дописываем версию по содержимому: пока файл не изменился, браузер не спрашивает о нём заново."""
+    web = ROOT / "web"
+    versioned = lambda found: f'{found[1]}{found[2]}?v={file_id((web / found[2]).read_bytes())}"'
+    response = Response(re.sub(r'((?:src|href)=")([\w-]+\.(?:js|css))"', versioned, (web / "index.html").read_text(encoding="utf-8")), mimetype="text/html")
+    response.add_etag()
+    return response.make_conditional(request)
 
 
 @app.get("/jury")
@@ -624,7 +639,11 @@ def protect(response):
                                                    "base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "public, max-age=86400" if request.path.startswith(LONG_LIVED) and response.status_code < 400 else "no-cache"
+    response.headers["Cache-Control"] = "no-cache"
+    if response.status_code < 400 and request.path.startswith(LONG_LIVED):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    elif response.status_code < 400 and request.args.get("v") and request.args["v"] == response.get_etag()[0]:   # версия в адресе та же, что у файла
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return pack(response)
 
 

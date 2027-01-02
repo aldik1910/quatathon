@@ -68,3 +68,17 @@ def test_server_sends_columns_and_opens_chosen_file():
     assert answer.status_code == 400 and len(answer.json["columns"]) == 8 and answer.json["columns"][4]["example"] == OURS["amount"][0]
     opened = client.post("/api/file", data=chosen(table, answer.json["guess"]))
     assert opened.status_code == 200 and len(opened.json["cases"]) == 26
+
+
+@pytest.mark.parametrize("gone", [["city"], ["channel", "city", "sender_account_age_days"], ["transaction_id", "channel", "city", "sender_account_age_days"]])
+def test_file_without_optional_columns_opens_at_once(gone):
+    ready, warnings = load_csv(OURS.drop(columns=gone).to_csv(index=False).encode("utf-8"))
+    usual, _ = load_csv((ROOT / "data" / "transactions.csv").read_bytes())
+    for column in ("timestamp", "sender_account", "receiver_account", "amount"):
+        assert ready[column].tolist() == usual[column].tolist(), column
+    assert ready["transaction_id"].is_unique and any("Карта в двух городах" in text for text in warnings)
+
+
+def test_optional_column_under_another_name_is_still_asked():
+    with pytest.raises(NeedColumns, match="city"):
+        load_csv(OURS.rename(columns={"city": "Город"}).to_csv(index=False).encode("utf-8"))

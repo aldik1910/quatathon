@@ -3,12 +3,13 @@
 Главное правило: если значение можно понять по-разному, строку пропускаем и говорим об этом.
 Молча угадывать нельзя, иначе оценки риска будут посчитаны по неверным данным.
 """
+from __future__ import annotations  # чтобы запись «dict | None» понимал и Python 3.9
 import csv
 import io
 
 import pandas as pd
 
-from .columns import MAX_COLUMNS, NEEDED, describe, mistake, rename, split_choice
+from .columns import MAX_COLUMNS, NEEDED, OPTIONAL, describe, guess, mistake, rename, split_choice
 from .rules import CITIES
 
 REQUIRED = [
@@ -165,11 +166,28 @@ def repeated_numbers(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     return df, warnings
 
 
+def _only_optional_missing(raw: pd.DataFrame) -> dict | None:
+    """Главные колонки названы как надо, не хватает только необязательных: открываем файл сразу, спрашивать не о чем.
+
+    Если недостающая колонка похожа на одну из лишних, например city на «Город», пусть ответит человек.
+    """
+    names = list(raw.columns)
+    missing = [column for column in REQUIRED if column not in names]
+    if not missing or not set(missing) <= set(OPTIONAL) or len(set(names)) < len(names) or any(f"{column}.1" in names for column in REQUIRED):
+        return None
+    extra = [i for i, name in enumerate(names) if name not in REQUIRED]
+    if set(guess([names[i] for i in extra])) & set(missing):
+        return None
+    return {column: names.index(column) for column in REQUIRED if column in names}
+
+
 def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     """Возвращает чистую таблицу и список предупреждений о пропущенных строках."""
     content, choice = split_choice(content)
     raw, broken = read_text_table(content)
     warnings = []
+    if choice is None:
+        choice = _only_optional_missing(raw)
     if choice is not None:
         wrong = mistake(raw, choice)
         if wrong:

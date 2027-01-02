@@ -103,7 +103,6 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 /* Главная */
 .city-hero { grid-template-columns: minmax(0, 1fr) 420px; top: 118px; } .city-hero h1 { max-width: 6em; font-size: min(7.6vw, 13.2svh, 124px); line-height: .92; letter-spacing: -.055em; }
 .city-hero p { font-size: 18px; line-height: 1.5; } .city-hero .row { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; } .city-hero .row .btn:first-child { grid-column: 1 / -1; min-height: 54px; font-size: 17px; } .city-hero .btn { white-space: normal; padding-inline: 10px; }
-.tour-link { text-decoration-color: #ff3a1d; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .band { padding-top: 104px; } .band h2 { font-size: clamp(34px, 4.4vw, 66px); letter-spacing: -.05em; line-height: 1; max-width: 15em; }
 .facts { gap: 0; grid-template-columns: repeat(4, auto); margin-top: 56px; border-block: 1px solid var(--line); } .facts > div { padding: 26px 32px 28px 0; } .facts dd { margin-top: 8px; font-size: clamp(26px, 2.9vw, 42px); }
 :root[data-page=home] .page h2 { font-size: clamp(32px, 3.6vw, 52px); letter-spacing: -.048em; line-height: 1.02; } :root[data-page=home] .page .own-title { margin-top: 112px; }
@@ -122,7 +121,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 
 @media (min-width: 861px) and (max-width: 1240px) { .city-hero { top: 140px; grid-template-columns: minmax(0, 1fr) 390px; gap: 10px 36px; } }
 /* Невысокий экран: кнопки в одну строку, чтобы не закрывать буквы */
-@media (min-width: 861px) and (max-width: 1240px), (min-width: 861px) and (max-height: 840px) { .city-hero p { font-size: 16.5px; } .city-hero .row { grid-template-columns: auto 1fr; margin-top: 4px; } .city-hero .row .btn:first-child { grid-column: auto; min-height: 48px; padding-inline: 20px; font-size: 16px; } .city-hero .row button { display: none; } }
+@media (min-width: 861px) and (max-width: 1240px), (min-width: 861px) and (max-height: 840px) { .city-hero p { font-size: 16.5px; } .city-hero .row { grid-template-columns: auto 1fr; margin-top: 4px; } .city-hero .row .btn:first-child { grid-column: auto; min-height: 48px; padding-inline: 20px; font-size: 16px; } }
 @media (max-width: 860px) {
   .page-head { padding-block: 22px 42px; } .page-head h1 { font-size: 40px; } .page-head .lead { margin-top: 10px; } .page-head .living, .page-head.low .living { height: 128px; } .page > .wrap > .page-head + * { margin-top: 4px; }
   .tab-icon { display: block; opacity: .7; } .tabs a { gap: 10px; border-radius: 12px; } .advice { padding: 20px 18px; }
@@ -138,7 +137,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 
 /* ===== Крупный план: главная и «Дела» читаются с последнего ряда =====
    Светлый лист, огромные плотные заголовки и одно красное поле там, где деньги под подозрением. */
-:root { --poster: "Sofia Condensed", "Arial Narrow", sans-serif; --flood: #ff3a1d; --on-flood: #0b0d10; }
+:root { --poster: "Sofia Condensed", "Arial Narrow", sans-serif; --flood: #ff3a1d; --flood-text: #ec2f10; --on-flood: #0b0d10; }
 :root:lang(kk) { --fit: 7.5; --tall: 1; --poster: "Fira Condensed", "Sofia Condensed", "Arial Narrow", sans-serif; }
 .page-head h1, .city-hero h1, .flow-title h1, .city-wait h1, .band h2, :root[data-page=home] .page h2, .city-caption h2, .flow-caption h2, .city-days h2, .city-lobby h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; letter-spacing: -.012em; line-height: var(--tall, .84); }
 .hero-stats dd, .facts dd, .how-number { font-family: var(--poster); font-weight: 900; letter-spacing: -.01em; line-height: .84; font-variant-numeric: normal; }
@@ -157,17 +156,17 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .case[aria-current=true].done { background: #c9d3d8 !important; } .list .badge { width: 52px; height: 52px; font: 900 32px/1 var(--poster); letter-spacing: 0; }
 
 /* Главная: плакат на весь экран */
-:is(.city-hero, .flow-title) h1 { max-width: none; white-space: nowrap; font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 21.5svh); margin-left: -.02em; } h1 em { font-style: normal; color: var(--flood); }
+:is(.city-hero, .flow-title) h1 { max-width: none; white-space: nowrap; font-size: min(calc((100vw - 2 * var(--side)) / var(--fit, 6.75)), 21.5svh); margin-left: -.02em; } h1 em { font-style: normal; color: var(--flood-text); }
 .city-hero { inset: 0; top: 0; padding: 104px var(--side) 0; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: start; align-items: center; gap: 14px 48px; } .city-hero h1 { grid-column: 1 / -1; grid-row: auto; } .city-hero > p, .flow-intro > p { font-size: 18px; line-height: 1.45; max-width: 37em; }
-.city-hero .row, .flow-intro .row { display: flex; flex-wrap: nowrap; margin: 0; gap: 10px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { width: auto; min-height: 54px; padding-inline: 22px; font-size: 17px; white-space: nowrap; } :is(.city-hero, .flow-intro) .row button { display: none; }
+.city-hero .row, .flow-intro .row { display: flex; flex-wrap: nowrap; margin: 0; gap: 10px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { width: auto; min-height: 54px; padding-inline: 22px; font-size: 17px; white-space: nowrap; }
 .flow-title { display: grid; align-content: start; gap: 14px; } .flow-intro { position: static; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 48px; align-items: center; }
-.hero-stats { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: flex; justify-content: space-between; gap: 20px 40px; margin: 0; padding-top: 16px; border-top: 5px solid var(--ink); } .hero-stats dt { font-size: 17px; font-weight: 600; } .hero-stats dd { margin: 10px 0 0; font-size: min(7.4vw, 12.5svh, 124px); white-space: nowrap; } .hero-stats > div:nth-child(2) dd { color: var(--flood); }
+.hero-stats { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: flex; justify-content: space-between; gap: 20px 40px; margin: 0; padding-top: 16px; border-top: 5px solid var(--ink); } .hero-stats dt { font-size: 17px; font-weight: 600; } .hero-stats dd { margin: 10px 0 0; font-size: min(7.4vw, 12.5svh, 124px); white-space: nowrap; } .hero-stats > div:nth-child(2) dd { color: var(--flood-text); }
 .city-caption h2 { font-size: clamp(56px, min(8.4vw, 13.5svh), 136px); } .flow-caption h2 { font-size: min(10.5vw, 19svh); } .city-caption { width: min(620px, 88vw); } .city-caption p { max-width: 27em; font-size: 20px; } .city-days h2, .city-lobby h2 { font-size: 64px; }
 /* Итог после ночной сцены: красное поле во всю ширину */
 .band { padding: 96px 0 84px; background: var(--flood); color: #0b0d10; --line: #0b0d10; --mute: #0b0d10; --btn: #0b0d10; --btn-text: #fff; } .band h2 { max-width: none; font-size: clamp(72px, 10.6vw, 176px); }
 .facts { border-block-width: 3px; } .facts dt { font-size: 17px; font-weight: 600; } .facts dd { font-size: clamp(44px, 5vw, 78px); margin-top: 12px; }
 :root[data-page=home] .page h2 { font-size: clamp(60px, 7.4vw, 120px); } :root[data-page=home] .page { padding-top: 110px; } :root[data-page=home] .page .lead { font-size: 20px; margin-top: 18px; }
-.how .strong { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--lift); } .how .strong p { font-weight: inherit; } .how-number { font-size: clamp(120px, 15vw, 232px); margin: 6px 0 34px -.02em; } .how .strong .how-number { color: var(--flood); } .how h3 { font-size: 26px; } .how p { font-size: 18px; }
+.how .strong { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--lift); } .how .strong p { font-weight: inherit; } .how-number { font-size: clamp(120px, 15vw, 232px); margin: 6px 0 34px -.02em; } .how .strong .how-number { color: var(--flood-text); } .how h3 { font-size: 26px; } .how p { font-size: 18px; }
 
 
 @media (min-width: 861px) and (max-width: 1240px) { .city-hero { padding-top: 124px; } .flow-title { padding-top: 116px; } }
@@ -257,3 +256,18 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
   .tabs.open { max-height: calc(100svh - 125px); } .tabs.open a { flex-wrap: wrap; align-content: center; gap: 2px 10px; padding-block: 9px; } .tabs.open a::after { content: attr(title); width: 100%; color: var(--mute); font-size: 13px; font-weight: 450; line-height: 1.25; } .under-night .tabs.open a::after { color: #a7b2b8; }
   .tour { bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
+/* Красные слова крупного заголовка чуть темнее поля: на светлом листе нужен контраст не меньше 3:1 */
+:root[data-theme=dark] { --flood-text: #ff3a1d; } .under-night .city-hero { --flood-text: #ff3a1d; }
+/* Первый экран: два действия и проверка на чужих данных */
+.hero-actions { display: grid; gap: 12px; justify-items: start; margin-top: 12px; } .hero-proof.hero-proof { margin: 0; max-width: 30em; font-size: 15px; line-height: 1.4; } .hero-proof b { font-weight: 650; }
+/* В 3D середину занимают буквы, поэтому проверка стоит внизу, над числами */
+.hero-foot { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: grid; gap: 12px; } .hero-foot .hero-stats { position: static; } .hero-foot .hero-proof.hero-proof { max-width: none; }
+.ai-note { margin: 10px 0 0; max-width: 46em; } footer p { margin: 0; }
+@media (max-width: 860px) {
+  .hero-actions { gap: 10px; margin-top: 0; } .hero-actions .row { gap: 8px; } .hero-actions .row .btn.btn.btn { padding-inline: 10px; font-size: min(14.5px, 3.7vw); } .dock.dock { grid-template-columns: repeat(5, auto); } :root:lang(kk) .dock :is(a, button) { font-size: 11.5px; } .hero-proof.hero-proof { font-size: 13.5px; line-height: 1.35; } .hero-foot { bottom: 80px; }
+  /* Вывод по делу всегда под рукой: стоит над нижним меню, пока открыто дело */
+  .decision, .decision.wait { position: sticky; z-index: 6; bottom: calc(70px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border-radius: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / .07), 0 14px 34px -10px rgb(8 10 13 / .55); }
+  .decision > .label, .decision .hint, .decision:not(.decided) .to-note { display: none; } .decision .seg { grid-column: 1 / -1; }
+  .decision .row { display: contents; } .decision .row .btn.quiet { grid-column: 1 / -1; min-height: 36px; } .decision :is(.to-note, .row .btn) { width: 100%; min-height: 44px; padding-inline: 8px; font-size: 14.5px; white-space: nowrap; }
+}
+@media (max-width: 860px) and (max-height: 700px) { .city-hero > p, .flow-intro > p { font-size: 15px; line-height: 1.38; } .flow-intro, .hero-actions { gap: 8px; } .hero-proof.hero-proof { font-size: 13px; } .flow-title .hero-stats { display: none; } }

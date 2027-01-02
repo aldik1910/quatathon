@@ -1,5 +1,5 @@
 // Показ за минуту: проводит по одному делу из открытого файла, от находки до решения. Сам ничего не меняет и не отправляет.
-// Гид: показывает новому человеку сам сайт, куда нажимать и в каком порядке. Открывается при первом заходе и кнопкой «Гид».
+// Гид: показывает новому человеку сам сайт, куда нажимать и в каком порядке. Сам не открывается, только кнопкой «Гид».
 "use strict";
 
 let tour = null;   // { steps, now, box, light }, light есть только у гида
@@ -23,7 +23,6 @@ function tourSteps() {
 function startTour() { openTour("Показ за минуту", tourSteps()); }
 function openTour(name, steps, now = 0, light = null) {
   endTour();
-  hideTip();
   const box = h("section", { class: "tour", role: "dialog", "aria-label": name });
   document.body.append(...[light, box].filter(Boolean));
   tour = { steps, now, box, light };
@@ -37,8 +36,6 @@ const firstVisit = () => { try { return !localStorage.getItem("outflow-guide"); 
 function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.cases[0]) {
   const key = item && "cases/" + encodeURIComponent(item.key);
   return [
-    { target: "[data-upload]", outside: true, title: "Сначала выберите файл",
-      text: ownFile ? "Ваш файл уже открыт. Другой можно загрузить этой кнопкой." : "Нажмите «Загрузить CSV» и выберите таблицу с переводами. Нет своего файла? Жмите «Дальше»: пример уже открыт." },
     item ? { page: "cases", target: ".queue .list", title: "Посмотрите опасные дела", text: "Подозрительные переводы собраны в дела. Число слева это риск от 0 до 100, самые опасные сверху. Нажмите на любое дело." }
       : { page: "risks", target: ".ops", title: "Посмотрите операции", text: "Опасных дел в этом файле нет. Здесь все операции, у каждой есть риск от 0 до 100 и причина." },
     !item ? null : item.tx_ids.length > 1 ? { page: key, target: ".detail .graph", title: "Проследите путь денег", text: "Карточки это счета, стрелки это переводы. Идите по стрелкам и увидите, куда ушли деньги." }
@@ -46,6 +43,7 @@ function guideSteps(item = state.cases.find(c => c.tx_ids.length > 1) || state.c
     item ? { page: key, target: ".detail .decision", above: true, title: "Сделайте вывод", text: "Решаете вы, а не система. Выберите вывод, и он попадёт в отчёт PDF." } : null,
     { page: "ai", target: ".ask-box", title: "Спросите ИИ", text: "Напишите вопрос обычными словами или нажмите на готовый пример. Ответ программа найдёт в открытом файле." },
     { page: "check", target: ".quality", wait: 30000, title: "Проверьте саму систему", text: "Здесь видно, сколько подозрительных операций система находит и как часто ошибается." },
+    { target: "[data-upload]", outside: true, title: "Загрузите свой файл", text: ownFile ? "Ваш файл уже открыт. Другой можно загрузить этой кнопкой." : "До этого вы смотрели пример. Нажмите «Загрузить CSV» и выберите свою таблицу с переводами." },
   ].filter(Boolean);
 }
 function startGuide(now = 0) {
@@ -58,29 +56,7 @@ function startGuide(now = 0) {
     light.hidden = !(place && place.height);
     if (!light.hidden) Object.assign(light.style, { left: place.left - 6 + "px", top: place.top - 6 + "px", width: place.width + 12 + "px", height: place.height + 12 + "px" });
     // Вывод по делу держится у нижнего края, поэтому подсказку поднимаем над ним
-    tour.box.style.bottom = !light.hidden && tour.steps[tour.now].above && innerWidth > 860 ? innerHeight - place.top + 20 + "px" : "";
-    requestAnimationFrame(follow);
-  })();
-}
-// Облачко со стрелкой: показывает новичку, где кнопка гида
-let guideTip = null;
-function hideTip() { if (guideTip) guideTip.remove(); guideTip = null; }
-// Кнопка вверху: облачко под ней закрыло бы заголовок, поэтому пишем у нижнего края, где искать кнопку
-function showTip(text, onclick = hideTip, textBelow = text) {
-  hideTip();
-  const tip = guideTip = h("button", { type: "button", class: "guide-tip", onclick }, text);
-  document.body.append(tip);
-  let side = null;
-  setTimeout(() => { if (guideTip === tip) hideTip(); }, 12000);
-  (function follow() {   // меню на главной и в разделах стоит по-разному, поэтому облачко держится за кнопку
-    if (!tip.isConnected) return;
-    const place = guideButton.getBoundingClientRect(), middle = place.left + place.width / 2, above = place.top > innerHeight / 2;
-    tip.classList.toggle("down", !above);
-    if (side !== above) { side = above; tip.textContent = above ? text : textBelow; }   // сравнивать с текстом нельзя: его мог заменить перевод
-    const left = clamp(middle - tip.offsetWidth / 2, 12, document.documentElement.clientWidth - tip.offsetWidth - 12);
-    tip.classList.toggle("above", above);
-    tip.style.left = left + "px"; tip.style.top = (above ? place.top - tip.offsetHeight - 14 : innerHeight - tip.offsetHeight - 24 - (document.querySelector(".dock")?.offsetHeight || 0)) + "px";
-    tip.style.setProperty("--arrow-x", middle - left + "px");
+    tour.box.style.bottom = !light.hidden && tour.steps[tour.now].above ? innerHeight - place.top + 20 + "px" : "";
     requestAnimationFrame(follow);
   })();
 }
@@ -100,7 +76,6 @@ function endTour() {
   if (tour) tour.box.remove();
   if (tour && tour.light) {
     tour.light.remove();
-    if (firstVisit()) showTip("Запутаетесь? Гид всегда здесь.", hideTip, "Запутаетесь? Нажмите «Гид» вверху.");
     guideButton.classList.remove("new");
     try { localStorage.setItem("outflow-guide", "seen"); } catch (error) { /* запоминать негде */ }
   }

@@ -66,3 +66,28 @@ def test_broken_attached_file_is_explained(client):
     bad = b"a,b\n1,2\n"
     answer = client.post(f"/api/live?file={site.file_id(bad)}", data=attached(bad))
     assert answer.status_code == 400 and answer.get_json()["error"]
+
+
+def test_page_files_have_versions_and_long_cache():
+    """Пока файл не изменился, браузер берёт его у себя. Старая версия в адресе надолго не запоминается."""
+    import re
+    client = site.app.test_client()
+    page = client.get("/").get_data(as_text=True)
+    links = re.findall(r'(?:src|href)="([\w-]+\.(?:js|css)[^"]*)"', page)
+    assert len(links) > 15 and all("?v=" in link for link in links)
+    for link in links:
+        answer = client.get("/" + link)
+        assert answer.status_code == 200 and "immutable" in answer.headers["Cache-Control"], link
+    assert client.get("/app.js?v=old").headers["Cache-Control"] == "no-cache" == client.get("/").headers["Cache-Control"]
+    assert client.get("/og.png").data.startswith(b"\x89PNG") and "/og.png" in page
+
+
+def test_big_file_from_form_stays_in_memory(monkeypatch):
+    """На сайте сказано, что файл не сохраняется на диск: форма больше 500 КБ тоже не уходит во временную папку."""
+    import io
+    import tempfile
+    monkeypatch.setattr(tempfile, "SpooledTemporaryFile", None)
+    monkeypatch.setattr(tempfile, "TemporaryFile", None)
+    source = (site.ROOT / "data" / "transactions.csv").read_bytes()
+    answer = site.app.test_client().post("/api/file", data={"csv": (io.BytesIO(source + b"\n" * 700_000), "own.csv")})
+    assert answer.status_code == 200 and len(answer.get_json()["transactions"]) == 1000
