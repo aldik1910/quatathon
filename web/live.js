@@ -44,7 +44,7 @@ function liveVerdict(data) {
       bars[i].title = text; bars[i].setAttribute("aria-label", text); bars[i].firstChild.style.height = `${Math.round(kept[i] / item.amount * 100)}%`;
     });
   }
-  price.replaceChildren(h("b", {}, "Цена паузы. "), `За весь файл на паузе побывали бы ${plural(pause.accounts, "счёт", "счёта", "счетов")}, среди них могут быть и честные люди. `,
+  price.replaceChildren(h("b", {}, "Цена паузы. "), `Счетов на паузе за весь файл: ${number(pause.accounts)}, среди них могут быть и честные люди. `,
     pause.transfers ? `Обычных переводов задержалось бы ${number(pause.transfers)} на ${money(pause.amount)}.` : "Обычные переводы с них в это время не уходили.", " Сайт сам ничего не останавливает: это расчёт, а можно ли так делать, решает банк.");
   show();
   return h("section", { class: "card live-verdict" },
