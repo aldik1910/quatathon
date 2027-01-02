@@ -53,8 +53,7 @@ function loweredLine(count, changed) {
 
 /* Спор двух ИИ: только в спорном деле, по кнопке. Что делать дальше, говорят правила, а не ИИ */
 const debates = new Map();
-const DEBATE_READY = false;   // кнопка появится, когда ответы настоящего ИИ проверим на живом сайте
-const isDisputed = item => DEBATE_READY && (item.calm && isOpen(item) || work.outcomes[item.key] === state.need_papers);
+const isDisputed = item => item.calm && isOpen(item) || work.outcomes[item.key] === state.need_papers;
 function nextStep(advice) {
   const clears = advice.answers.find(one => one.score < 70);
   return h("div", { class: "verdict" }, h("h4", {}, "Что делать дальше"), h("p", {}, advice.ask),
