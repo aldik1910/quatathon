@@ -62,7 +62,7 @@ function flowStory(items) {
   const scenes = items.map(flowScene), canvas = h("canvas", { "aria-hidden": "true" }), pen = canvas.getContext("2d");
   const title = heroTitle();
   const intro = h("div", { class: "flow-intro" }, h("p", {}, heroText()),
-    h("div", { class: "hero-actions" }, heroButtons(), heroProof()), heroStats());
+    h("div", { class: "hero-actions" }, heroButtons()), heroStats());
   const captions = scenes.map(({ item }) => h("article", { class: "flow-caption" }, h("h2", {}, item.kind), h("div", {}, h("p", {}, item.story),
     h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`))));
   const stage = h("div", { class: "stage" }, canvas, h("div", { class: "flow-title" }, title, intro), captions);

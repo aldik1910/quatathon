@@ -393,7 +393,7 @@ input[type=range] { cursor: pointer; width: 100%; height: 30px; accent-color: va
 
 /* Своё правило команды */
 .own { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: var(--blue-soft); color: var(--ink); font-size: 14px; font-weight: 600; letter-spacing: 0; vertical-align: middle; }
-.own-title { margin-top: 56px; } .own-list { margin-top: 20px; } .own-list .btn { margin-top: 18px; }
+.own-title { margin-top: 56px; }
 /* Признаки: зачем нужен каждый */
 .signs { gap: 18px; margin-top: 56px; } .signs h2 + .lead { margin-top: 10px; } .signs > div:nth-of-type(n+2) > h2 { margin-top: 26px; }
 .points { margin: 0; display: grid; gap: 16px; } .points > div { display: grid; grid-template-columns: 84px 1fr; gap: 18px; } .points dt { font-weight: 600; font-size: 24px; letter-spacing: -.03em; white-space: nowrap; } .points dd { margin: 0; } .points p { margin-top: 2px; max-width: 46em; }

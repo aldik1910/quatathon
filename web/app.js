@@ -107,11 +107,6 @@ const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", n
   .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
 // Первое, что читает новый человек: что сделать и что он получит
 const heroText = () => [h("b", {}, "Для аналитика банка."), " ", "Outflow находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.", " ", ownFile ? "Открыт ваш файл." : "Сейчас открыт пример."];
-// Проверка на данных, которые придумали не мы. Числа приходят из data/outside.json
-function heroProof() {
-  const [one, two] = (state.outside || []).filter(set => !set.tuned).map(({ now, what }) => `${Math.round(now.hits / now.bad * 100)}% плохих ${what}`);   // только наборы, по которым правила не настраивали
-  return one && two ? h("p", { class: "hero-proof" }, `На чужих данных нашли ${one} и ${two}.`, " ", h("a", { class: "linkish", href: "#check/outside" }, "Как проверяли")) : null;
-}
 function heroButtons() {
   const item = state.cases[0];
   return h("div", { class: "row" },
@@ -341,11 +336,7 @@ function homePage() {
       h("div", { class: "how" },
         h("div", { class: "card strong" }, h("b", { class: "how-number", "aria-hidden": "true" }, "70+"), h("h3", {}, "Похоже на схему: 70 баллов и больше"), h("p", {}, "Найдена целая схема, например цепочка посредников или кольцо. Или совпало несколько фактов: сумма в 10 раз больше обычной и новый получатель, карта в двух городах и необычная сумма.")),
         h("div", { class: "card weak" }, h("b", { class: "how-number", "aria-hidden": "true" }, "0–65"), h("h3", {}, "Просто необычно: не больше 65 баллов"), h("p", {}, "Ночь, новый счёт или просто крупная сумма бывают и у честных людей, поэтому одних их мало."))),
-      glossary(), fieldView(),
-      h("h2", { class: "own-title" }, "Что мы придумали сами"),
-      h("div", { class: "how own-list" },
-        h("div", { class: "card" }, h("h3", {}, "Дуэль"), h("p", {}, "Вы собираете свою схему и пробуете обмануть систему. Карта показывает, какие варианты она поймает, а какие пропустит."), h("a", { class: "btn", href: "#duel" }, "Обмануть систему")),
-        h("div", { class: "card" }, h("h3", {}, "Свои правила"), h("p", {}, "Кольцо, «разделили и собрали», раздача и карта в двух городах. Для каждого показано, что система пропустит без него."), h("a", { class: "btn quiet", href: "#check" }, "Что будет без каждого правила")))));
+      glossary(), fieldView()));
   page.addEventListener("shown", () => tale.start && tale.start());
   return page;
 }
