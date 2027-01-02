@@ -279,3 +279,4 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 }
 @media (min-width: 861px) and (max-width: 1240px) { .tabs.tabs a { padding-inline: 7.5px; } .tabs.tabs a:first-child { margin-left: -7.5px; } .tab-split { margin-inline: 5px; } }
 @media (min-width: 1241px) and (max-width: 1399px) { :root[data-page]:lang(kk) .guide-button { padding-inline: 8px; font-size: 14.5px; } }
+@media (max-width: 860px) { .live .page-head h1 { font-size: min(15.4vw, 80px); } }
