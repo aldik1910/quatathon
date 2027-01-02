@@ -445,3 +445,17 @@ def test_key_is_tried_before_measure(monkeypatch, capsys):
     assert ai_check.enter_key(lambda text: next(typed), model) and ai_check.os.environ["GEMINI_API_KEY"] == "good-key"
     printed = capsys.readouterr().out
     assert "Получено знаков: 7" in printed and "bad-key" not in printed and "good-key" not in printed
+
+
+def test_average_sum_is_counted(demo):
+    """Среднюю сумму считает программа. Средний риск, возраст и число это другие вопросы."""
+    ask = lambda text: search.answer(text, demo[0], demo[1], allowed=lambda: False)
+    mean = search.money(demo[0]["amount"].mean())
+    for text in ("средняя сумма перевода", "орташа аударым сомасы"):
+        got = ask(text)
+        assert got["text"].startswith(f"Средняя сумма перевода {mean}.") and got["understood"][-1] == "средняя сумма" and not got["note"]
+    assert "Средняя сумма" not in ask("переводы со средним риском")["text"]
+    for text in ("средний возраст счета", "среднее количество переводов", "кто в среднем получает больше"):
+        got = ask(text)
+        assert "Средняя сумма" not in got["text"] and (got["note"] or "Не получилось" in got["text"])
+    assert ask("средняя сумма перевода между Астаной и Алматы")["found"] < len(demo[0])

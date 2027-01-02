@@ -67,6 +67,7 @@ function flowStory(items) {
     h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`))));
   const stage = h("div", { class: "stage" }, canvas, h("div", { class: "flow-title" }, title, intro), captions);
   const box = h("section", { class: "flow", style: `height:${260 + scenes.length * 130}vh`, "aria-label": "Потоки денег из открытого файла" }, stage);
+  const foot = intro.lastElementChild || intro;
   let size = null, born = null;
 
   function measure() {
@@ -76,6 +77,11 @@ function flowStory(items) {
     scenes.forEach((scene, i) => placeScene(scene, i * long, long, height, thick));
     captions.forEach((caption, i) => { caption.style.left = i * long + "px"; caption.style.width = width + "px"; });
     size = { thick, width, height, long, scale, inset: parseFloat(getComputedStyle(title.parentNode).paddingLeft), way: scenes.length * long - width, ink: getComputedStyle(document.body).color };
+    // Лента начинается под текстом и числами: при длинном заголовке или низком окне она опускается
+    placeScene(scenes[0], 0, long, height, thick, 0.75);
+    const seen = scenes[0].ribbons.filter(r => r.x0 < width).map(r => r.size / 2 - Math.min(r.y0, r.y1)), above = Math.max(...seen, ...scenes[0].sources.map(s => s.size / 2 - s.y));
+    const ends = Math.max(intro.getBoundingClientRect().bottom, foot.getBoundingClientRect().bottom) - title.parentNode.getBoundingClientRect().top + title.parentNode.offsetTop;
+    size.start = Math.max(height * (width < 700 ? 0.84 : 0.79), ends + 14 + above);
   }
   // Изгиб в начале ленты, дальше она прямая: там стоит сумма
   const bend = (r, t) => lerp(r.y0, r.y1, smooth(Math.min(1, t / 0.45))), half = (r, t) => lerp(r.size, r.end, t) / 2;
@@ -97,13 +103,13 @@ function flowStory(items) {
     const lift = smooth(part(p, 0.05, LIFT)), pan = smooth(part(p, LIFT + 0.05, 0.96)) * way;
     title.parentNode.style.transform = `translateY(${-lift * height}px)`;
     title.parentNode.style.visibility = lift >= 1 ? "hidden" : "visible";
-    captions.forEach(caption => { caption.style.transform = `translateX(${-pan}px)`; caption.style.opacity = part(p, LIFT - 0.12, LIFT - 0.02); caption.style.visibility = p > LIFT - 0.12 ? "visible" : "hidden"; });
+    captions.forEach(caption => { caption.style.transform = `translateX(${-pan}px)`; caption.style.opacity = part(p, LIFT - 0.05, LIFT + 0.02); caption.style.visibility = p > LIFT - 0.05 ? "visible" : "hidden"; });
     placeScene(scenes[0], 0, long, height, size.thick, lerp(0.75, 1, lift));   // под заголовком ветки сжаты, при прокрутке расходятся
     pen.setTransform(scale, 0, 0, scale, 0, 0);
     pen.clearRect(0, 0, width, height);
     pen.save();
     pen.beginPath(); pen.rect(0, 0, (time - born) * width * 0.75, height); pen.clip();   // при открытии поток вливается слева
-    pen.translate(-pan, height * lerp(width < 700 ? 0.84 : 0.79, 0.66, lift));
+    pen.translate(-pan, lerp(size.start, height * 0.66, lift));
     scenes.forEach((scene, n) => {
       if (scene.left > pan + width || scene.left + long < pan) return;
       const wide = scene.sources.every(s => s.size > 30), start = n ? scene.left + long * 0.06 : -40, end = scene.left + long * 0.955;
