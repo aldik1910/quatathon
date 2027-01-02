@@ -88,7 +88,7 @@ def test_guess_is_not_a_fact(client, text, good):
     assert (debate.wrong(text, message, facts, codes, "ru", client) == "") == good
 
 
-@pytest.mark.parametrize("text", ["Возможно, [О1] аударымы сыйлық болған шығар.", "[О1] аударымы «Әдеттен тыс сома» деп аталатын схемаға жатады."])
+@pytest.mark.parametrize("text", ["Возможно, [О1] аударымы сыйлық болған шығар.", "[О1] аударымы «Әдеттен тыс сома» деп аталатын схемаға жатады.", "[О1] аударымында «Әдеттен тыс сома» атты схема байқалады."])
 def test_kazakh_answer_mistakes(text):
     work = app_module.demo()
     facts, codes = work.case_facts(next(c for c in work.cases if c.key == CALM)), assistant.Codes()
