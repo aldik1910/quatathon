@@ -269,6 +269,7 @@ def as_json(work: Workspace) -> Response:
     return jsonify(
         file=work.id, warnings=work.warnings, transactions=tables[0], accounts=tables[1],
         big_amount=BIG_AMOUNT, statuses=STATUSES, outcomes=OUTCOMES, need_papers=NEED_PAPERS, field=field_result(), outside=json.loads(OUTSIDE.read_text(encoding="utf-8"))["sets"],
+        short_day=json.loads(CHECK.read_text(encoding="utf-8"))["short_day"],
         cases=[{"key": c.key, "kind": c.kind, "risk": c.risk, "amount": float(c.amount), "accounts": c.accounts,
                 "tx_ids": c.tx_ids, "story": c.story, "start": c.start.isoformat(), "end": c.end.isoformat(),
                 "left": work.advice[c.key]["left"], "calm": work.advice[c.key]["calm"],

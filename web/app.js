@@ -107,11 +107,17 @@ const heroStats = () => h("dl", { class: "hero-stats" }, [["Операций", n
   .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
 // Первое, что читает новый человек: что сделать и что он получит
 const heroText = () => [h("b", {}, "Для аналитика банка."), " ", "Outflow находит подозрительные переводы, объясняет причину и показывает путь денег. Решение принимает человек.", " ", ownFile ? "Открыт ваш файл." : "Сейчас открыт пример."];
+// Польза одной строкой. Числа приходят из data/check.json, подробности в «Проверке»
+function heroProof() {
+  const day = state.short_day, percent = one => Math.round(one.money / day.money * 100);
+  return day ? h("p", { class: "hero-proof" }, h("b", {}, `За ${day.checks} проверок:`), " ", `${percent(day.cases)}% денег из схем по списку Outflow и ${percent(day.biggest)}% по самым крупным переводам.`, " ", "Данные учебные.", " ", h("a", { class: "linkish", href: "#check" }, "Как считали")) : null;
+}
+const heroFoot = () => h("div", { class: "hero-foot" }, heroProof(), heroStats());
 function heroButtons() {
   const item = state.cases[0];
   return h("div", { class: "row" },
     item ? h("a", { class: "btn", href: "#cases/" + encodeURIComponent(item.key) }, ownFile ? "Открыть первое дело" : "Открыть пример дела") : h("a", { class: "btn", href: "#risks" }, "Посмотреть операции"),
-    h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, "Загрузить свой файл"));
+    h("button", { type: "button", class: "btn quiet", onclick: chooseFile }, matchMedia("(max-width: 389px)").matches ? "Загрузить файл" : "Загрузить свой файл"));   // на узком телефоне длинная подпись прижималась к краям
 }
 function say(text, kind = "", action = null) {
   const line = h("div", { class: `note-line ${kind}` }, h("span", {}, text), action, h("button", { type: "button", onclick: () => line.remove() }, "Скрыть"));
