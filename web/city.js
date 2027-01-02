@@ -23,7 +23,7 @@ const MAX_PILLARS = 420, MAX_ARCS = 160, MAX_FLOORS = 25;
 // Когда что показываем: доли прокрутки
 const TIME = { gate: 0.17, story: 0.22, days: [0.62, 0.81], tower: 0.89 };
 /* Перелёты без текста проходим быстрее: [начало, конец, во сколько раз]. PACE это узлы [доля прокрутки, место в истории] */
-const FLIGHTS = [[0.08, 0.185, 2.4], [0.568, 0.62, 2.4], [0.815, 0.91, 2.4]];
+const FLIGHTS = [[0.08, 0.185, 2.4], [0.185, 0.568, 1.5], [0.568, 0.91, 5]];
 const PACE = (() => {
   const knots = [[0, 0]];
   let way = 0, at = 0;
@@ -363,7 +363,7 @@ function buildWorld(renderer, stories, floors) {
   sparks.frustumCulled = false; sparks.renderOrder = 6;
   scene.add(sparks);
 
-  return { scene, outside, inside, letters, floor, curtain, sun, shared, flows, labels, levels, tower, views, grow, total, first, dayOf, sparks, steel, core };
+  return { scene, outside, inside, letters, floor, curtain, sun, shared, flows, labels, levels, tower, views, sparks, steel, core };
 }
 function joinArcs(arcs) {
   const count = arcs.reduce((n, a) => n + a.shape.attributes.position.count, 0), place = new Float32Array(count * 3), uv = new Float32Array(count * 2), days = new Float32Array(count), index = [];
@@ -429,26 +429,16 @@ export function cityStory(items) {
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false });
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const stories = items.slice(0, 2).map(flowScene), floors = state.cases.slice(0, MAX_FLOORS);
+  const stories = items.slice(0, 1).map(flowScene), floors = state.cases.slice(0, MAX_FLOORS);
   const world = buildWorld(renderer, stories, floors), lens = buildLens(renderer), camera = new THREE.PerspectiveCamera(35, 1, 0.1, 900);
   const { shared, views } = world;
 
-  // Текст: заголовок, подписи к двум делам, счётчик дней, выбор этажа
+  // Текст: заголовок, подпись к делу, выбор этажа
   const hero = h("div", { class: "city-hero" }, heroTitle(),
     h("p", {}, heroText()),
     heroButtons(), heroStats());
   const captions = stories.map(({ item }) => h("article", { class: "city-caption" }, h("h2", {}, item.kind), h("p", {}, item.story), h("a", { class: "btn light", href: "#cases/" + encodeURIComponent(item.key) }, `Открыть дело, риск ${item.risk}`)));
   const tags = world.labels.map(label => h("div", { class: `city-tag ${label.kind}${label.risk >= 70 ? " hot" : ""}` }, label.text, label.kind === "account" ? h("small", {}, `риск ${label.risk}`) : null));
-
-  const count = h("b", {}), date = h("p", { class: "date" }), seen = h("dd", {}), found = h("dd", {}), bar = h("i", {}), digits = Math.max(2, String(world.total).length);
-  const kinds = new Map();
-  [...state.cases].sort((a, b) => a.start.localeCompare(b.start)).forEach(c => { if (c.tx_ids.length > 1 && !kinds.has(c.kind)) kinds.set(c.kind, c); });
-  const wanted = ["Сбор и вывод", "Кольцо", "Цепочка посредников", "Разделили и собрали"];
-  const marks = [...kinds.values()].sort((a, b) => wanted.includes(b.kind) - wanted.includes(a.kind)).slice(0, 4).sort((a, b) => a.start.localeCompare(b.start))
-    .map(c => ({ day: world.dayOf(c.start), node: h("li", {}, h("b", {}, c.kind), h("span", {}, `день ${world.dayOf(c.start)}`)) }));
-  const days = h("div", { class: "city-days" }, h("h2", {}, "День за днём"), h("div", { class: "counter" }, h("span", {}, "День"), count, h("span", {}, `из ${world.total}`)), date,
-    h("dl", {}, h("div", {}, h("dt", {}, "Операций"), seen), h("div", {}, h("dt", {}, "С высоким риском"), found)), h("div", { class: "days-bar" }, bar), h("ol", { class: "marks" }, marks.map(m => m.node)),
-    h("p", { class: "city-key" }, "Столб это счёт, высота это оборот. Красная крыша: высокий риск."));
 
   const info = h("div", { class: "pick-info" }), code = i => String(i + 1).padStart(2, "0");
   const doors = floors.map((item, i) => h("a", { class: "door", href: "#cases/" + encodeURIComponent(item.key), "aria-label": `Дело ${code(i)}: ${item.kind}, ${money(item.amount)}, риск ${item.risk}`, onmouseenter: () => pick(i), onfocus: () => pick(i), onclick: event => { event.preventDefault(); enter(i); } }, code(i)));
@@ -463,10 +453,10 @@ export function cityStory(items) {
   function enter(i) { pick(i); entering = { i, at: performance.now() }; setTimeout(() => go("cases", floors[i].key), 620); }
   pick(0);
 
-  const STOPS = [["Начало", 0], ["Путь денег", 0.27], ["По дням", 0.76], ["Дела", 0.97]];
+  const STOPS = [["Начало", 0], ["Путь денег", 0.34], ["Дела", 0.97]];
   const jump = p => { const place = box.getBoundingClientRect(); scrollTo({ top: scrollY + place.top + along(p, 1, 0) * (place.height - stage.clientHeight), behavior: "smooth" }); };
   const rail = h("nav", { class: "city-rail", "aria-label": "Части истории" }, STOPS.map(([name, p]) => h("button", { type: "button", onclick: () => jump(p) }, name)));
-  const layer = h("div", { class: "city-layer" }, tags, hero, captions, days, lobby, rail);
+  const layer = h("div", { class: "city-layer" }, tags, hero, captions, lobby, rail);
   const stage = h("div", { class: "stage city-stage" }, canvas, layer);
   const box = h("section", { class: "city", "aria-label": "История денег из открытого файла" }, stage);
 
@@ -536,18 +526,6 @@ export function cityStory(items) {
   }
   const between = (p, a, b, fade = 0.018) => Math.min(part(p, a - fade, a), 1 - part(p, b, b + fade));
   const reveal = (node, value) => { node.style.opacity = value; node.style.visibility = value > 0.01 ? "visible" : "hidden"; };
-  let shownDay = 0;
-  const numbers = state.transactions.map(row => world.dayOf(row.timestamp));
-  function tick(today) {
-    if (today === shownDay) return;
-    shownDay = today;
-    count.textContent = String(today).padStart(digits, "0");
-    date.textContent = day(new Date(world.first.getTime() + (today - 1) * DAY_MS).toISOString());
-    let all = 0, hot = 0;
-    state.transactions.forEach((row, n) => { if (numbers[n] <= today) { all += 1; if (row.risk_score >= 70) hot += 1; } });
-    seen.textContent = number(all); found.textContent = number(hot);
-    marks.forEach(m => m.node.classList.toggle("on", today >= m.day));
-  }
   function draw(p, time) {
     watch(time);
     follow(p);
@@ -568,11 +546,8 @@ export function cityStory(items) {
     world.flows.forEach(({ map, glow, material }, i) => { map.offset.x = -time * 0.16; glow.offset.x = -time * 0.42; material.emissiveIntensity = night ? 0.8 : lerp(0.3, 0.6, gloom); void i; });
     shared.uHead.value = p > TIME.days[0] - 0.03 ? -1e4 : camera.position.z - lerp(64, 96, part(p, TIME.gate, TIME.story + 0.05));
 
-    const place = part(p, TIME.days[0], TIME.days[1] - 0.01), today = Math.round(1 + place * (world.total - 1));
-    world.grow(p < TIME.days[0] - 0.035 ? world.total : p < TIME.days[0] ? lerp(world.total, 1, ease(part(p, TIME.days[0] - 0.035, TIME.days[0]))) : 1 + place * (world.total - 1));
-    shared.uDay.value = 1 + place * (world.total - 1) + (place >= 1 ? 1 : 0); shared.uArcs.value = over > 0 ? over : 0;
-    bar.style.width = place * 100 + "%";
-    tick(today); rail.style.opacity = part(p, 0.12, 0.2); rail.inert = p < 0.12;
+    shared.uArcs.value = over > 0 ? over : 0;
+    rail.style.opacity = part(p, 0.12, 0.2); rail.inert = p < 0.12;
 
     const here = part(p, TIME.tower, 0.97);
     world.levels.forEach((level, i) => {
@@ -590,7 +565,7 @@ export function cityStory(items) {
       const end = TIME.days[0] - 0.05, from = lerp(TIME.story, end, i / views.length), to = lerp(TIME.story, end, (i + 1) / views.length), show = between(p, from + 0.012, to - 0.016, 0.014);
       reveal(captions[i], show); captions[i].style.transform = `translateY(${(1 - show) * 24}px)`;
     });
-    reveal(days, between(p, TIME.days[0], TIME.days[1] + 0.005)); reveal(lobby, part(p, TIME.tower + 0.02, TIME.tower + 0.05)); lobby.inert = p < TIME.tower + 0.03; hero.inert = leave > 0.8;
+    reveal(lobby, part(p, TIME.tower + 0.02, TIME.tower + 0.05)); lobby.inert = p < TIME.tower + 0.03; hero.inert = leave > 0.8;
     stage.classList.toggle("night", !!night || gloom > 0.7);
     stage.classList.toggle("in-tower", here > 0.5);
     document.documentElement.classList.toggle("under-night", !!night && box.getBoundingClientRect().bottom > 70);

@@ -138,7 +138,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
    Светлый лист, огромные плотные заголовки и одно красное поле там, где деньги под подозрением. */
 :root { --poster: "Sofia Condensed", "Arial Narrow", sans-serif; --flood: #ff3a1d; --flood-text: #ec2f10; --on-flood: #0b0d10; }
 :root:lang(kk) { --fit: 7.5; --tall: 1; --poster: "Fira Condensed", "Sofia Condensed", "Arial Narrow", sans-serif; }
-.page-head h1, .city-hero h1, .flow-title h1, .city-wait h1, .band h2, :root[data-page=home] .page h2, .city-caption h2, .flow-caption h2, .city-days h2, .city-lobby h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; letter-spacing: -.012em; line-height: var(--tall, .84); }
+.page-head h1, .city-hero h1, .flow-title h1, .city-wait h1, .band h2, :root[data-page=home] .page h2, .city-caption h2, .flow-caption h2, .city-lobby h2 { font-family: var(--poster); font-weight: 900; text-transform: uppercase; letter-spacing: -.012em; line-height: var(--tall, .84); }
 .hero-stats dd, .facts dd, .how-number { font-family: var(--poster); font-weight: 900; letter-spacing: -.01em; line-height: .84; font-variant-numeric: normal; }
 
 /* Шапка раздела светлая, как и сам лист. В тёмной теме остаётся тёмной */
@@ -160,7 +160,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 .city-hero .row, .flow-intro .row { display: flex; flex-wrap: nowrap; margin: 0; gap: 10px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { width: auto; min-height: 54px; padding-inline: 22px; font-size: 17px; white-space: nowrap; }
 .flow-title { display: grid; align-content: start; gap: 14px; } .flow-intro { position: static; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 48px; align-items: center; }
 .hero-stats { position: absolute; left: var(--side); right: var(--side); bottom: 26px; display: flex; justify-content: space-between; gap: 20px 40px; margin: 0; padding-top: 16px; border-top: 5px solid var(--ink); } .hero-stats dt { font-size: 17px; font-weight: 600; } .hero-stats dd { margin: 10px 0 0; font-size: min(calc(var(--room) * .074), 12.5svh, 124px); white-space: nowrap; } .hero-stats > div:nth-child(2) dd { color: var(--flood-text); }
-.city-caption h2 { font-size: clamp(56px, min(8.4vw, 13.5svh), 136px); } .flow-caption h2 { font-size: min(10.5vw, 19svh); } .city-caption { width: min(620px, 88vw); } .city-caption p { max-width: 27em; font-size: 20px; } .city-days h2, .city-lobby h2 { font-size: 64px; }
+.city-caption h2 { font-size: clamp(56px, min(8.4vw, 13.5svh), 136px); } .flow-caption h2 { font-size: min(10.5vw, 19svh); } .city-caption { width: min(620px, 88vw); } .city-caption p { max-width: 27em; font-size: 20px; } .city-lobby h2 { font-size: 64px; }
 /* Итог после ночной сцены: красное поле во всю ширину */
 .band { padding: 96px 0 84px; background: var(--flood); color: #0b0d10; --line: #0b0d10; --mute: #0b0d10; --btn: #0b0d10; --btn-text: #fff; } .band h2 { max-width: none; font-size: clamp(72px, 10.6vw, 176px); }
 .facts { border-block-width: 3px; } .facts dt { font-size: 17px; font-weight: 600; } .facts dd { font-size: clamp(44px, 5vw, 78px); margin-top: 12px; }
@@ -173,7 +173,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (max-width: 860px) {
   .page-head { padding-block: 24px 22px; } .page-head h1 { font-size: min(21vw, 92px); } .page-head .lead { margin-top: 14px; font-size: 16px; } .page > .wrap > .page-head + * { margin-top: 20px; }
   :is(.city-hero, .flow-title) h1 { white-space: normal; font-size: min(21.6vw, 12.5svh); } :is(.city-hero, .flow-title) h1 em { display: block; } :root:lang(kk) :is(.city-hero, .flow-title) h1 { font-size: min(18.4vw, 11svh); } :root:lang(kk) .band h2 { font-size: 16vw; } .city-hero { padding-top: 78px; grid-template-columns: 1fr; gap: 12px; } .city-hero > p, .flow-intro > p { font-size: 16px; } .city-hero .row .btn, .city-hero .row .btn:first-child, .flow-intro .btn { min-height: 46px; padding-inline: 12px; font-size: 15px; } .flow-intro { grid-template-columns: 1fr; gap: 12px; margin-top: 0; }
-  .hero-stats { bottom: 24px; padding-top: 12px; } .hero-stats > div:last-child { display: none; } .hero-stats { align-items: flex-end; } .hero-stats dt { font-size: 14px; } .hero-stats dd { font-size: 15.5vw; margin-top: 6px; } .city-caption p { font-size: 17px; } .city-days h2, .city-lobby h2 { font-size: 44px; }
+  .hero-stats { bottom: 24px; padding-top: 12px; } .hero-stats > div:last-child { display: none; } .hero-stats { align-items: flex-end; } .hero-stats dt { font-size: 14px; } .hero-stats dd { font-size: 15.5vw; margin-top: 6px; } .city-caption p { font-size: 17px; } .city-lobby h2 { font-size: 44px; }
   .band { padding: 64px 0 56px; } .band h2 { font-size: 18.5vw; } .facts dd { font-size: 44px; } .facts div:nth-child(3) dd { font-size: 52px; } :root[data-page=home] .page h2 { font-size: 17vw; } :root[data-page=home] .page { padding-top: 64px; } .how h3 { font-size: 22px; } .how p { font-size: 17px; }
 }
 @media (max-height: 720px) { .hero-stats { display: none; } }
@@ -279,7 +279,7 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 @media (min-width: 861px) and (max-width: 1240px) { .tabs.tabs a { padding-inline: 7.5px; } .tabs.tabs a:first-child { margin-left: -7.5px; } .tab-split { margin-inline: 5px; } }
 @media (min-width: 1241px) and (max-width: 1399px) { :root[data-page]:lang(kk) .guide-button { padding-inline: 8px; font-size: 14.5px; } }
 @media (max-width: 860px) { .live .page-head h1 { font-size: min(15.4vw, 80px); } }
-@media (max-width: 860px) { .city-caption { bottom: 92px; } .city-lobby { bottom: 84px; } .city-days { bottom: 84px; } }   /* нижнее меню не закрывает кнопку и этажи */
+@media (max-width: 860px) { .city-caption { bottom: 92px; } .city-lobby { bottom: 84px; } }   /* нижнее меню не закрывает кнопку и этажи */
 .modes { margin-top: 18px; } .modes:first-child { margin: 14px 0 18px; } .modes .seg { max-width: 100%; } @media (max-width: 480px) { .modes .seg { flex-wrap: nowrap; } .modes .seg button { flex: 0 1 auto; padding: 6px 10px; font-size: min(14.5px, 3.8vw); line-height: 1.15; white-space: normal; } }   /* переключатель внутри раздела */
 /* Пауза после сигнала и «Времени только на 10 проверок» */
 .live-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-bottom: 14px; font-weight: 600; } .live-verdict .live-price { grid-column: 1 / -1; max-width: none; margin-top: 16px; }

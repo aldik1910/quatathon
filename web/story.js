@@ -139,83 +139,6 @@ function flowStory(items) {
   return { box, stage, measure, draw };
 }
 
-/* Счётчик дней и один и тот же граф в пять разных дней */
-const FRAMES = 5;
-function accountPlaces() {
-  const places = new Map(), groups = state.cases.filter(c => c.accounts.length > 2).slice(0, 16);
-  groups.forEach((item, g) => {
-    const centre = { x: 130 + (g % 4) * 245 + (Math.floor(g / 4) % 2) * 26, y: 105 + Math.floor(g / 4) * 163 };
-    item.accounts.forEach((account, i) => {
-      const turn = i / item.accounts.length * Math.PI * 2 - Math.PI / 2;
-      if (!places.has(account)) places.set(account, { x: centre.x + Math.cos(turn) * 62, y: centre.y + Math.sin(turn) * 52 });
-    });
-  });
-  state.accounts.forEach(({ account }, i) => {
-    if (places.has(account)) return;
-    const turn = i * 2.39996, reach = Math.sqrt((i + 0.5) / state.accounts.length);
-    places.set(account, { x: 500 + Math.cos(turn) * reach * 480, y: 350 + Math.sin(turn) * reach * 335 });
-  });
-  return places;
-}
-function drawFrame(canvas, places, rows) {
-  const scale = 1.6, pen = canvas.getContext("2d");
-  canvas.width = 1000 * scale; canvas.height = 700 * scale;
-  pen.scale(scale, scale);
-  const risky = rows.filter(row => row.risk_score >= 70), hot = new Set(risky.flatMap(row => [row.sender_account, row.receiver_account]));
-  const lines = (list, color, width) => {
-    pen.strokeStyle = color; pen.lineWidth = width; pen.beginPath();
-    for (const row of list) { const a = places.get(row.sender_account), b = places.get(row.receiver_account); pen.moveTo(a.x, a.y); pen.lineTo(b.x, b.y); }
-    pen.stroke();
-  };
-  lines(rows.slice(-4000), "rgb(230 236 240 / .13)", 1);
-  lines(risky, RED, 2.6);
-  for (const [account, spot] of places) {
-    pen.fillStyle = hot.has(account) ? RED : "#8b979d";
-    pen.beginPath(); pen.arc(spot.x, spot.y, hot.has(account) ? 6.5 : 3, 0, Math.PI * 2); pen.fill();
-  }
-}
-function daysStory() {
-  const tx = state.transactions, first = new Date(tx[0].timestamp.slice(0, 10)), dayOf = time => Math.round((new Date(time.slice(0, 10)) - first) / DAY_MS) + 1;
-  const total = dayOf(tx[tx.length - 1].timestamp);
-  if (total < FRAMES) return null;
-  const places = accountPlaces(), numbers = tx.map(row => dayOf(row.timestamp));
-  const frames = Array.from({ length: FRAMES }, (_, i) => {
-    const until = Math.round(1 + i / (FRAMES - 1) * (total - 1)), canvas = h("canvas", {});
-    drawFrame(canvas, places, tx.filter((row, n) => numbers[n] <= until));
-    return canvas;
-  });
-  // Четыре отметки: первые дни, когда появились разные схемы
-  const kinds = new Map();
-  [...state.cases].sort((a, b) => a.start.localeCompare(b.start)).forEach(c => { if (c.tx_ids.length > 1 && !kinds.has(c.kind)) kinds.set(c.kind, c); });
-  const wanted = ["Сбор и вывод", "Кольцо", "Цепочка посредников", "Разделили и собрали"];
-  const picked = [...kinds.values()].sort((a, b) => wanted.includes(b.kind) - wanted.includes(a.kind)).slice(0, 4).sort((a, b) => a.start.localeCompare(b.start));
-  const marks = picked.map(c => ({ day: dayOf(c.start), node: h("li", {}, h("b", {}, c.kind), h("span", {}, `день ${dayOf(c.start)}`)) }));
-  const digits = String(total).length < 3 ? 2 : String(total).length;
-  const count = h("b", {}), date = h("p", { class: "date" }), seen = h("dd", {}), found = h("dd", {}), bar = h("i", {});
-  const stage = h("div", { class: "stage" }, h("div", { class: "wrap days-grid" },
-    h("div", {}, h("h2", {}, "День за днём"), h("div", { class: "counter" }, h("span", {}, "День"), count, h("span", {}, `из ${total}`)), date,
-      h("dl", {}, h("div", {}, h("dt", {}, "Операций"), seen), h("div", {}, h("dt", {}, "С высоким риском"), found)),
-      h("div", { class: "days-bar" }, bar), h("ol", { class: "marks" }, marks.map(m => m.node))),
-    h("div", { class: "frames", role: "img", "aria-label": "Граф всех счетов: с каждым днём красных связей больше" }, frames)));
-  const box = h("section", { class: "days", "aria-label": "Счётчик дней" }, stage);
-  let shown = 0;
-  function draw(p) {
-    const place = clamp(part(p, 0.04, 0.9)), today = Math.round(1 + place * (total - 1));
-    const at = place * (FRAMES - 1);   // новый кадр проявляется поверх старого, поэтому картинка не темнеет
-    frames.forEach((frame, i) => { frame.style.opacity = i > at ? clamp(at - i + 1) : at - i < 1 ? 1 : 0; });
-    bar.style.width = place * 100 + "%";
-    if (today === shown) return;
-    shown = today;
-    count.textContent = String(today).padStart(digits, "0");
-    date.textContent = day(new Date(first.getTime() + (today - 1) * DAY_MS).toISOString());
-    const rows = tx.filter((row, n) => numbers[n] <= today);
-    seen.textContent = number(rows.length);
-    found.textContent = number(rows.filter(row => row.risk_score >= 70).length);
-    marks.forEach(m => m.node.classList.toggle("on", today >= m.day));
-  }
-  return { box, stage, measure() {}, draw };
-}
-
 /* Выбор дела: длина полосы равна сумме, наведите и нажмите */
 function casePicker() {
   const items = state.cases.slice(0, 15), most = Math.max(...items.map(c => c.amount)), info = h("div", { class: "pick-info" });
@@ -242,13 +165,12 @@ function homeStory() {
   addEventListener("recolor", function recolor() { if (!root.isConnected) removeEventListener("recolor", recolor); else if (redraw) redraw(); else measure(); });
   const measure = () => scenes.forEach(s => s.measure());
   function flat() {
-    const first = items.length ? flowStory(items) : null, days = daysStory();
-    scenes = [first, days].filter(Boolean);
-    root.replaceChildren(...[first && first.box, numbersBand(), days && days.box, state.cases.length ? casePicker() : null].filter(Boolean));
+    const first = items.length ? flowStory(items.slice(0, 1)) : null;
+    scenes = [first].filter(Boolean);
+    root.replaceChildren(...[first && first.box, numbersBand(), state.cases.length ? casePicker() : null].filter(Boolean));
     if (!calm) return;
-    const show = redraw = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } };   // без движения: первый кадр потока и последний день
+    const show = redraw = () => { if (first) { first.measure(); first.draw(0, 0); first.draw(0, 99); } };   // без движения: первый кадр потока
     show(); document.fonts.ready.then(show);
-    if (days) days.draw(1);
   }
   async function build() {
     if (calm || !items.length) return flat();
