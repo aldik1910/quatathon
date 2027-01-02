@@ -18,7 +18,7 @@ PLACE = re.compile(r"\{n?\}")
 HIDDEN = {"Қазақша", "Русский", "Операция-", "Карта:", "Схема", "Нашли", "Подбросили", "все", "Одиночный транзит", "Медленная цепочка", "кошелек", "счет", "ТЕНГЕ", "валюта",
           "время", "дата", "крипто-", "а", "ов", "ом", "кошельком", "к началу:",
           "~покупатель", "~получатель", "~знакомый", "~близкий", "операция", "ответ", "подозрительно", "риск", "да", "нет", "высокий", "низкий", "средний", "обычный", "В файле только номера"}
-PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second", "questions")
+PYTHON = ("rules", "cases", "advice", "proof", "loader", "crypto", "report", "groups", "graph", "duel", "scoring", "answers", "compare", "second", "questions", "excel")
 
 
 def test_places_match():

@@ -53,7 +53,7 @@ def load_crypto(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     for field, names in NAMES.items():
         columns[field] = next((name for name in names if name in raw.columns), None)
     if not columns["to"] and {"sender_account", "receiver_account"} <= set(raw.columns):
-        raise DataError("Вы выбрали банковский файл: в нём счета, а не кошельки. Для него есть кнопка «Загрузить CSV» "
+        raise DataError("Вы выбрали банковский файл: в нём счета, а не кошельки. Для него есть кнопка «Загрузить файл» "
                         "рядом с меню. Сюда нужен другой файл, с переводами на криптокошельки.")
     needed = {"to": "to_wallet (кошелёк, куда пришли деньги)", "amount": "amount (сумма в тенге)",
               "time": "timestamp (дата и время)"}

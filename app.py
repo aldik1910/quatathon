@@ -29,7 +29,7 @@ from trace_lite.duel import AMOUNT, FEES, PAUSES, PEOPLE, blind_spots, make_aren
 from trace_lite.field import field_test
 from trace_lite.groups import build_groups
 from trace_lite.graph import build_graph, describe, layout_account, layout_flow, money_steps, neighborhood
-from trace_lite.loader import DataError, NeedColumns, load_csv
+from trace_lite.loader import DataError, NeedColumns, load_csv, plain
 from trace_lite.outside import FILE as OUTSIDE
 from trace_lite.proof import FILE as PROOF
 from trace_lite.questions import client_questions
@@ -293,6 +293,16 @@ def upload():
         return as_json(open_file(unpack(request.files["csv"].read() if "csv" in request.files else request.get_data())))
     except NeedColumns as error:   # страница спросит человека, какая колонка что значит
         return jsonify(error=str(error), **error.found), 400
+    except DataError as error:
+        abort(400, str(error))
+
+
+@app.post("/api/excel")
+def from_excel():
+    """Страница присылает .xlsx и дальше работает с обычным CSV: так файл не читается заново при каждом вопросе."""
+    not_too_often()
+    try:
+        return Response(plain(unpack(request.get_data())), mimetype="text/csv")
     except DataError as error:
         abort(400, str(error))
 
