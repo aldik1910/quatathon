@@ -268,7 +268,7 @@ def test_mixed_up_files_say_where_to_go():
     answer = client.post("/api/crypto", data={"crypto": (io.BytesIO(bank), "bank.csv")})
     assert answer.status_code == 400 and "банковский файл" in answer.get_json()["error"]
     example = client.get("/api/crypto-example.csv").data
-    with pytest.raises(DataError, match="в разделе «Крипта»"):
+    with pytest.raises(DataError, match="ссылка «Открыть «Крипту»»"):
         load_csv(example)
     assert len(client.post("/api/crypto", data={"crypto": (io.BytesIO(example), "c.csv")}).get_json()["links"]) == 3
 

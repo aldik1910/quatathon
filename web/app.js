@@ -491,13 +491,13 @@ function casesPage(key) {
 const groupName = index => `Группа ${index + 1}`;
 function groupsPage(chosen) {
   const { groups, cases } = state, alone = cases.length - groups.reduce((sum, g) => sum + g.cases.length, 0);
-  if (!groups.length) return simple("Связанных дел нет", "Группа появляется, когда один и тот же счёт участвует в двух и более делах. В этом файле таких счетов нет.");
+  if (!groups.length) return simple("Связанных дел нет", "Группа появляется, когда один и тот же счёт участвует в двух и более делах. В этом файле таких счетов нет.", graphModes("groups"));
   const index = groups[Number(chosen) - 1] ? Number(chosen) - 1 : 0, group = groups[index];
   const byKey = new Map(cases.map(c => [c.key, c])), items = group.cases.map(key => byKey.get(key)), main = group.links[0];
   const first = Object.keys(main.roles).map(key => byKey.get(key));
   const caseLink = item => h("a", { class: "linkish", href: "#cases/" + encodeURIComponent(item.key) }, `${item.kind}, ${day(item.start)}`);
   const page = h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Группы", h("p", { class: "lead" }, `Один счёт может участвовать сразу в нескольких делах. Такие дела собраны вместе: ${plural(cases.length - alone, "дело", "дела", "дел")}, ${plural(groups.length, "группа", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."} Так аналитик не разбирает одну историю по частям.`), moleculesScene(index)),
+    pageHead("Группы", h("div", {}, h("p", { class: "lead" }, `Один счёт может участвовать сразу в нескольких делах. Такие дела собраны вместе: ${plural(cases.length - alone, "дело", "дела", "дел")}, ${plural(groups.length, "группа", "группы", "групп")}. ${groups.length > 1 && groups[0].cases.length > groups[1].cases.length ? "Начните с первой: в ней больше всего дел." : "Начните с первой."} Так аналитик не разбирает одну историю по частям.`), graphModes("groups")), moleculesScene(index)),
     h("div", { class: "split" },
       h("div", { class: "list" }, groups.map((g, i) => h("a", { class: "case", href: `#groups/${i + 1}`, "aria-current": i === index ? "true" : null },
         h("span", { class: "badge count" }, String(g.cases.length)), h("span", {}, h("strong", {}, groupName(i)),
@@ -745,10 +745,10 @@ function risksPage() {
 }
 
 /* Граф */
+const graphModes = mode => h("div", { class: "modes" }, segmented("Что показать", [["path", "Путь денег"], ["account", "Связи счёта"], ["groups", "Группы дел"]], mode, value => value === "groups" ? go("groups") : go("graph", value)));
 function graphPage(mode = "path", id = "") {
-  const modes = segmented("Что показать", [["path", "Путь денег"], ["account", "Связи счёта"]], mode, value => go("graph", value));
   const body = h("div", {});
-  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(mode === "path" ? "Путь денег" : "Связи счёта", h("div", {}, h("p", { class: "lead" }, mode === "path" ? "Выберите крупный перевод: увидите, откуда пришли деньги и куда ушли." : "Выберите счёт: увидите, кто прислал ему деньги и кому он отправил."), h("div", { style: "margin-top:18px" }, modes)), riverScene()), body));
+  const page = h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(mode === "path" ? "Путь денег" : "Связи счёта", h("div", {}, h("p", { class: "lead" }, mode === "path" ? "Выберите крупный перевод: увидите, откуда пришли деньги и куда ушли." : "Выберите счёт: увидите, кто прислал ему деньги и кому он отправил."), graphModes(mode)), riverScene()), body));
   (mode === "account" ? accountView : pathView)(body, id);
   return page;
 }
@@ -979,7 +979,7 @@ function checkPage(chosen) {
     h("div", { class: "jump", role: "group", "aria-label": "Части страницы" }, [["Сколько нашли", () => result], ["Можно ли верить ИИ", () => document.getElementById("why-ai")], ["Чужие данные", () => outside], ["Сверка с ответами", () => compareCard], ["Почему столько баллов", () => document.getElementById("why-points")], ["Каждое правило", () => document.getElementById("why-signs")], ["Что убрали", () => document.getElementById("why-removed")]]
       .map(([name, place]) => h("button", { type: "button", class: "chip", onclick: () => { const spot = place(), closed = spot?.closest("details"); if (closed) closed.open = true; spot?.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }); } }, name))), result, trust, outside, compareCard, signs));
 }
-const simple = (title, text) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("p", { class: "lead" }, text), null)));
+const simple = (title, text, more) => h("section", { class: "page" }, h("div", { class: "wrap" }, pageHead(title, h("div", {}, h("p", { class: "lead" }, text), more), null)));
 
 /* Меню на телефоне: все разделы сразу, без прокрутки вбок */
 const menuButton = document.getElementById("menu"), tabs = document.getElementById("tabs");
@@ -1004,6 +1004,8 @@ document.addEventListener("keydown", event => { if (event.key === "Escape" && ta
 
 /* Переходы и файл */
 const PAGES = { home: homePage, ai: assistantPage, crypto: cryptoPage, cases: casesPage, groups: groupsPage, risks: risksPage, graph: graphPage, live: livePage, duel: duelPage, robot: robotPage, check: checkPage };
+// Эти страницы открываются внутри других разделов, в меню их нет. Старые адреса работают
+const INSIDE = { robot: "duel", groups: "graph", crypto: "" };
 const HOME_TITLE = document.title;
 function show() {
   if (!state) return;
@@ -1011,10 +1013,11 @@ function show() {
   try { parts = location.hash.slice(1).split("/").map(decodeURIComponent); } catch (error) { parts = ["home"]; }
   if (parts[0] === "main") return;
   const name = Object.hasOwn(PAGES, parts[0]) ? parts[0] : "home";
+  const tab = "#" + (INSIDE[name] ?? name);   // какой пункт меню подсветить
   drawing += 1;
   openMenu(false);
   document.documentElement.dataset.page = name === "home" ? "home" : "work";
-  document.title = name === "home" ? HOME_TITLE : `${tabs.querySelector(`[href="#${name}"]`).textContent.trim()} · Outflow`;
+  document.title = name === "home" ? HOME_TITLE : `${name === "crypto" ? "Крипта" : tabs.querySelector(`[href="${tab}"]`).textContent.trim()} · Outflow`;
   const page = PAGES[name](...parts.slice(1).filter(Boolean));
   main.replaceChildren(page);
   scrollTo(0, 0);
@@ -1023,10 +1026,10 @@ function show() {
   main.dataset.section = name;
   page.dispatchEvent(new Event("shown"));
   rollNumbers(page);
-  dock.querySelectorAll("a").forEach(link => link.hash === "#" + name ? link.setAttribute("aria-current", "page") : link.removeAttribute("aria-current"));
+  dock.querySelectorAll("a").forEach(link => link.hash === tab ? link.setAttribute("aria-current", "page") : link.removeAttribute("aria-current"));
   moreButton.classList.toggle("here", name !== "home" && !dock.querySelector("[aria-current]"));
   document.querySelectorAll(".tabs a").forEach(link => {
-    if (link.hash !== "#" + name) { link.removeAttribute("aria-current"); return; }
+    if (link.hash !== tab) { link.removeAttribute("aria-current"); return; }
     link.setAttribute("aria-current", "page");
     link.parentElement.scrollLeft = link.offsetLeft - 18;  // на телефоне вкладки не помещаются в строку
     moveMarker(link);
@@ -1056,6 +1059,7 @@ const fileHelp = h("dialog", { class: "file-help", "aria-labelledby": "file-help
     : "Файл обрабатывает облачный сервер Vercel в США. Он держит файл только в памяти и не сохраняет на диск.", " ", "Копия останется в вашем браузере, её удалит кнопка «Вернуть пример».")),
   h("p", {}, "Таблица переводов в формате CSV или Excel (.xlsx). Если колонки названы иначе, мы покажем их и спросим, что где. Нужны дата и время, два счёта и сумма, остальное по возможности:"),
   h("dl", {}, FILE_COLUMNS.map(([name, about, example]) => h("div", {}, h("dt", {}, name), h("dd", {}, about), h("dd", { class: "mute" }, example)))),
+  h("p", { class: "small-text" }, "Есть файл с криптопереводами?", " ", h("a", { class: "linkish", href: "#crypto", onclick: () => fileHelp.close() }, "Открыть «Крипту»")),
   h("p", { class: "small-text mute" }, "В примере 913 вымышленных переводов, его можно сразу загрузить."),
   h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { fileHelp.close(); document.getElementById("file").click(); } }, "Выбрать файл"),
     downloadButton("Скачать пример", "outflow_example.csv", () => ["/api/example.csv"], "btn quiet"),

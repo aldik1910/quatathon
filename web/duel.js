@@ -221,6 +221,8 @@ function duelTrouble(line, error) {
   line.textContent = error.message;
   line.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth", block: "nearest" });
 }
+// Кто атакует: человек или программа. Робот живёт по прежнему адресу #robot
+const duelModes = mode => h("div", { class: "modes" }, segmented("Кто играет", [["duel", "Играю я"], ["robot", "Играет робот"]], mode, value => go(value)));
 function duelPage(mode) {
   if (mode === "hall") return hallPage();   // большой экран и телефон судьи, см. hall.js
   if (mode === "jury") return juryPage();
@@ -284,13 +286,14 @@ function duelPage(mode) {
       h("div", { class: "duel-verdict" }, h("h2", {}, words.title), h("p", {}, `Высокий риск, то есть 70 и больше, у ${data.caught} из ${plural(data.total, "перевода", "переводов", "переводов")}. Самый высокий балл ${data.highest}, средний по схеме ${data.average}.`), h("p", { class: "duel-cost" }, duelCost(data).join(" "))),
       h("p", {}, duelNote(data, words), data.verdict === "slipped" && medium ? ` Но ${plural(medium, "перевод попал", "перевода попали", "переводов попали")} в средний риск: аналитик увидит их сразу после красных.` : "", advice),
       duelDetails(data),
-      h("p", { class: "small-text mute" }, `Играем от имени ${data.sender}: это обычный клиент из открытого файла, и правила сравнивают суммы с его прошлым. Счета дропов новые, им 14 дней. Дуэль не меняет файл, оценки и results.csv.`)));
+      h("p", { class: "small-text mute" }, `Играем от имени ${data.sender}: это обычный клиент из открытого файла, и правила сравнивают суммы с его прошлым. Счета дропов новые, им 14 дней. Дуэль не меняет файл, оценки и results.csv.`),
+      h("p", {}, h("a", { class: "btn quiet", href: "#robot" }, "А теперь посмотрите, как нас атакует робот"))));
     setTimeout(() => result.firstChild.scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth", block: "start" }), calmMotion.matches ? 0 : 750);
   }
 
   drawBoard(); sync(); refresh();
   return h("section", { class: "page" }, h("div", { class: "wrap" },
-    pageHead("Дуэль", h("div", {}, h("p", { class: "lead" }, "Обманите систему. Вы играете за мошенника: проводите деньги через подставные счета, их называют дропами. Настройте схему, и те же правила, что проверяют файл, попробуют её поймать. Аналитик видит, где система промолчит и смотреть нужно самому."), h("a", { class: "btn quiet duel-hall", href: "#duel/hall" }, "Дуэль с жюри на большом экране")), board),
+    pageHead("Дуэль", h("div", {}, duelModes("duel"), h("p", { class: "lead" }, "Обманите систему. Вы играете за мошенника: проводите деньги через подставные счета, их называют дропами. Настройте схему, и те же правила, что проверяют файл, попробуют её поймать. Аналитик видит, где система промолчит и смотреть нужно самому."), h("a", { class: "btn quiet duel-hall", href: "#duel/hall" }, "Дуэль с жюри на большом экране")), board),
     h("div", { class: "split duel" }, h("div", { class: "card stack duel-setup" },
       controls.nodes, launch, trouble, loophole),
     h("div", { class: "card duel-map" }, h("h3", {}, "Карта слепых зон"), summary, terrain, h("div", { class: "legend" }, DUEL_LEGEND.map(([name, text]) => h("span", {}, h("i", { style: `background:var(--duel-${name})` }), text)), h("span", {}, "Нажмите на столбик, чтобы выбрать вариант")), axes)),
