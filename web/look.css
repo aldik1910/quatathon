@@ -283,3 +283,4 @@ td { padding-block: 11px; } tbody tr { transition: background .15s; } tr.pick:ho
 /* Суммы и счета на пути денег первого экрана */
 .hero-sign { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1; will-change: transform; } .hero-sign.sum { font-family: var(--poster); font-weight: 900; color: #fff; } .hero-sign.account { font-weight: 600; color: var(--ink); }
 @media (max-width: 860px) { .city-caption { bottom: 92px; } .city-lobby { bottom: 84px; } }   /* нижнее меню не закрывает кнопку и этажи */
+.modes { margin-top: 18px; } .modes:first-child { margin: 14px 0 18px; } .modes .seg { max-width: 100%; }   /* переключатель внутри раздела */

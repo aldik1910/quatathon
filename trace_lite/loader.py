@@ -211,7 +211,7 @@ def load_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
             warnings.append("Без колонок канала и города правило «Карта в двух городах» не работает.")
     missing = [column for column in REQUIRED if column not in raw.columns]
     if "sender_account" in missing and {"to_wallet", "wallet"} & set(raw.columns):
-        raise DataError("Вы выбрали файл с криптопереводами. Загрузите его в разделе «Крипта».")
+        raise DataError("Вы выбрали файл с криптопереводами. Нажмите «Загрузить файл», внизу окна есть ссылка «Открыть «Крипту»».")
     if missing:
         text = ("Это не таблица с транзакциями. В первой строке нужны колонки: " + ", ".join(REQUIRED) if len(missing) == len(REQUIRED)
                 else "В файле не хватает колонок: " + ", ".join(missing))
